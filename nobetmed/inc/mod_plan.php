@@ -647,6 +647,8 @@ function a_plan_auto(): void
             $w[$n] = max(0, $nd - $off) / $nd;
         }
         $mem = array_keys(array_filter($w, fn($x) => $x > 0));
+        // Önce alan kişiye ardışık / gün aşırı nöbet vermeden; saat farkı kapanmazsa korumasız ikinci tur (aralık takası sonra düzeltir)
+        $guard = true;
         $t0 = microtime(true);
         for ($it = 0; $it < 400 && count($mem) >= 2 && microtime(true) - $t0 < 10; $it++) {
             $tot = 0.0; $sw = 0.0;
@@ -664,7 +666,7 @@ function a_plan_auto(): void
                 foreach ($auto[$hk] ?? [] as $d => $_) {
                     if (isset($daysOf[$lk][$d]) || isset($reqOf[$lk][$d])) continue;
                     // Alan kişiyi sıkıştırma: ideal aralığı 3+ gün olana ardışık / gün aşırı nöbet verilmez
-                    if ($dist['spread'] !== 'off' && sp_dist($daysOf[$lk], $d) < (($ideal[$lk] ?? 0) >= 3 ? 3 : 2)) continue;
+                    if ($guard && $dist['spread'] !== 'off' && sp_dist($daysOf[$lk], $d) < (($ideal[$lk] ?? 0) >= 3 ? 3 : 2)) continue;
                     $row = $daysOf[$hk][$d];
                     $opts = [[$row, null]];
                     if (shift_periods($row) === ['day', 'night'] && $partD && $partN) { $opts[] = [$partN, $partD]; $opts[] = [$partD, $partN]; }
@@ -684,7 +686,7 @@ function a_plan_auto(): void
                     }
                 }
             }
-            if (!$best) break;
+            if (!$best) { if ($guard) { $guard = false; continue; } break; }
             ['hk' => $hk, 'lk' => $lk, 'd' => $d, 'give' => $give, 'keep' => $keep] = $best;
             if ($keep) { $daysOf[$hk][$d] = $keep; $cells[$hk][$d] = $keep['code']; }
             else { unset($daysOf[$hk][$d], $cells[$hk][$d], $auto[$hk][$d]); }

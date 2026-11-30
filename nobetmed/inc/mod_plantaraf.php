@@ -389,6 +389,8 @@ function a_plan_sides_auto(): void
             foreach ($days as $d) if (isset($p['req'][$d]) || (isset($p['days'][$d]) && ($p['days'][$d]['kind'] ?? '') !== 'shift')) $off++;
             $w[$k] = max(0, $nDays - $off) / $nDays;
         }
+        // Önce alan kişiye ardışık / gün aşırı nöbet vermeden; saat farkı kapanmazsa korumasız ikinci tur (aralık takası sonra düzeltir)
+        $guard = true;
         $t0 = microtime(true);
         for ($it = 0; $it < 300 && microtime(true) - $t0 < 12; $it++) {
             $bestMove = null;
@@ -409,7 +411,7 @@ function a_plan_sides_auto(): void
                     foreach ($auto[$hk] ?? [] as $d => $_) {
                         if (!$free($lk, $d)) continue;
                         // Alan kişiyi sıkıştırma: ideal aralığı 3+ gün olana ardışık / gün aşırı nöbet verilmez
-                        if ($dist['spread'] !== 'off' && sp_dist($P[$lk]['days'], $d) < (($ideal[$lk] ?? 0) >= 3 ? 3 : 2)) continue;
+                        if ($guard && $dist['spread'] !== 'off' && sp_dist($P[$lk]['days'], $d) < (($ideal[$lk] ?? 0) >= 3 ? 3 : 2)) continue;
                         $row = $P[$hk]['days'][$d];
                         $per = shift_periods($row);
                         // Bütün nöbet
@@ -474,7 +476,7 @@ function a_plan_sides_auto(): void
                     }
                 }
             }
-            if (!$bestMove && !$chain) break;
+            if (!$bestMove && !$chain) { if ($guard) { $guard = false; continue; } break; }
             $moves = $chain ?: [[$bestMove['hk'], $bestMove['lk'], $bestMove['d'], $bestMove['give'], $bestMove['keep']]];
             foreach ($moves as [$hk, $lk, $d, $give, $keep]) {
                 if ($keep) {
