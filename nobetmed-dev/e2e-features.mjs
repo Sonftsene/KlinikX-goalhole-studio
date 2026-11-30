@@ -63,7 +63,8 @@ const [dl] = await Promise.all([m.waitForEvent('download'), m.click('.cal-sub [d
 await m.keyboard.press('Escape');
 const ics = fs.readFileSync(await dl.path(), 'utf8');
 const nEv = (ics.match(/BEGIN:VEVENT/g) || []).length;
-if (!ics.startsWith('BEGIN:VCALENDAR') || nEv < 3) fail('ICS hatalı: ' + nEv);
+// Yalnız bugünden sonraki nöbetler dosyaya girer: ay sonunda tek nöbet de olabilir
+if (!ics.startsWith('BEGIN:VCALENDAR') || nEv < 1) fail('ICS hatalı: ' + nEv);
 await m.locator('#calCard .cal-d.has').first().waitFor();
 const calDays = await m.locator('#calCard .cal-d.has').count();
 if (calDays < 5) fail('takvimde renkli gün az: ' + calDays);
@@ -309,7 +310,7 @@ await P.p.click('[data-form=me-email] button[type=submit]');
 await expectText(P.p, 'E-posta adresiniz değiştirildi');
 if ((await apiCall(P.p, 'boot')).me.email !== 'davetli2@test.com') fail('e-posta değişmedi');
 await P.p.goto(BASE + '#/nobetim');
-await P.p.locator('.next-shift, .card.empty').first().waitFor();
+await P.p.locator('.next-shift, .card.empty, .cal-grid').first().waitFor(); // ay sonunda yaklaşan nöbet olmayabilir: takvim de yeter
 const hasNext = await P.p.locator('.next-shift').count();
 const reuse = await P.p.evaluate(async (tok) => { try { await api('invite.get', { token: tok }); return 'ok'; } catch (e) { return e.message; } }, link.split('davet=')[1]);
 if (reuse === 'ok') fail('kişisel davet ikinci kez kullanılabiliyor');

@@ -287,7 +287,7 @@ function rules_fair_stats(int $rid, string $date): array
 {
     $ym = substr($date, 0, 7);
     $tl = swap_timeline($rid, date('Y-m-d', strtotime($date . ' -40 days')), date('Y-m-d', strtotime($date . ' +40 days')));
-    $cross = function_exists('placement_cross_counts') ? placement_cross_counts() : [];
+    $cross = function_exists('placement_cross_counts') ? placement_cross_counts($date) : [];
     $t0 = strtotime($date . ' 00:00');
     $out = [];
     foreach ($tl as $k => $p) {

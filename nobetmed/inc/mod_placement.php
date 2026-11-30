@@ -133,6 +133,13 @@ function pl_row_out(array $row): array
         'start' => $row['start_time'] ?: null, 'end' => $row['end_time'] ?: null];
 }
 
+/** Gece yarısında başlayıp sabah biten parça mı (“24 8”, “0 8”) */
+function pl_is_tail(array $row): bool
+{
+    $st = (string)($row['start_time'] ?? ''); $en = (string)($row['end_time'] ?? '');
+    return in_array($st, ['00:00', '24:00'], true) && $en !== '' && $en <= '08:00' && $en !== '00:00';
+}
+
 /**
  * O gün nöbette olanlar: [anahtar => [key, name, title, side, roster_id, row, periods, shift, team]]
  * Bir kişi iki listede birden görünürse ilk taraf geçerlidir.
@@ -140,11 +147,19 @@ function pl_row_out(array $row): array
 function pl_day_people(string $date): array
 {
     $out = [];
+    $prev = date('Y-m-d', strtotime($date . ' -1 day'));
+    // Ay içinde ikiye bölünmüş 24 (önceki gün 24:00’e kadar, bu gün 00/24’ten 08’e): bu günün parçası ayrı nöbet sayılmaz.
+    // Ayın 1’i hariç: ay sonu / ay başı bölmesi ayrı kalır (4.59.0)
+    $merge = pl_month_mode() && substr($date, 8, 2) !== '01';
     foreach (pl_sides() as $sd) {
         if (!$sd['roster_id']) continue;
-        foreach (pl_tl($sd['roster_id'], $date, $date) as $k => $p) {
+        foreach (pl_tl($sd['roster_id'], $merge ? $prev : $date, $date) as $k => $p) {
             $row = $p['days'][$date] ?? null;
             if (!$row || $row['kind'] !== 'shift' || isset($out[$k])) continue;
+            if ($merge && pl_is_tail($row)) {
+                $pr = $p['days'][$prev] ?? null;
+                if ($pr && ($pr['kind'] ?? '') === 'shift' && (string)($pr['end_time'] ?? '') === '24:00') continue;
+            }
             $per = shift_periods($row);
             if (!$per) continue;
             $out[$k] = ['key' => $k, 'name' => (string)$p['name'], 'title' => $p['title'], 'side' => $sd['key'], 'roster_id' => (int)$sd['roster_id'],
@@ -215,10 +230,18 @@ function pl_needs(string $date): array
  *   'hist' => [[tarih, birim], ...] (tarihe göre), 'adj_cross' => n, 'adj_units' => [birim => n]]]
  * Yalnız çalışılan satırlar (work/called) sayılır. $exclude: bu günün yerleşimi sayılmaz (o gün yeniden dağıtılırken).
  */
-function pl_records(?string $exclude = null): array
+/**
+ * Birim ayarı (4.59.0): taraf sayıları her ay sıfırlanır (nöbet günü 08:00’de başladığından fiilen ayın 1’i 08:00) ve ay
+ * içinde ikiye bölünmüş 24 saat (“8 24” + ertesi gün “24 8” / “0 8”) tarafta tek nöbet sayılır. Ay sonu / ay başı bölmesi ayrı kalır.
+ */
+function pl_month_mode(): bool { return setting('side_month_reset', '0') === '1'; }
+
+/** $ref: sayımın ait olduğu gün (aylık modda yalnız o ayın geçişleri “toplam” sayılır); yoksa $exclude, o da yoksa bugünün nöbet günü */
+function pl_records(?string $exclude = null, ?string $ref = null): array
 {
     static $cache = [];
-    $ck = ($GLOBALS['PL_GEN'] ?? 0) . '|' . (string)$exclude;
+    $refYm = substr($ref ?? $exclude ?? date('Y-m-d', time() - 8 * 3600), 0, 7);
+    $ck = ($GLOBALS['PL_GEN'] ?? 0) . '|' . (string)$exclude . '|' . (pl_month_mode() ? $refYm : '');
     if (isset($cache[$ck])) return $cache[$ck];
     $since = setting('side_since');
     $since = $since !== '' && valid_ymd($since) ? $since : '';
@@ -272,7 +295,12 @@ function pl_records(?string $exclude = null): array
             $rec[$k]['adj_units'][$r['unit']] = ($rec[$k]['adj_units'][$r['unit']] ?? 0) + (int)$r['unit_count'];
         }
     }
-    foreach ($rec as &$x) usort($x['hist'], fn($a, $b) => strcmp($a[0], $b[0]));
+    foreach ($rec as &$x) {
+        usort($x['hist'], fn($a, $b) => strcmp($a[0], $b[0]));
+        // Aylık mod: geçmiş aylar 'months' içinde kalır; adalet sırası ve gösterilen toplam yalnız o ayın geçişleri
+        $x['all_total'] = $x['total'];
+        if (pl_month_mode()) $x['total'] = (int)($x['months'][$refYm] ?? 0);
+    }
     unset($x);
     return $cache[$ck] = $rec;
 }
@@ -301,10 +329,10 @@ function pl_last(?array $r): ?array
 /**
  * Karşı tarafa geçiş sayıları: [swap_key(ad) => toplam]. rules_fair_stats() kullanır — adı/imzası sabit.
  */
-function placement_cross_counts(): array
+function placement_cross_counts(?string $date = null): array
 {
     $out = [];
-    foreach (pl_records() as $k => $r) $out[$k] = (int)$r['total'];
+    foreach (pl_records(null, $date) as $k => $r) $out[$k] = (int)$r['total'];
     return $out;
 }
 
@@ -607,7 +635,7 @@ function pl_users(): array
 function pl_sig(string $date): string
 {
     $parts = [];
-    foreach (['sides', 'pl_counts', 'pl_team', 'duty_excluded', 'side_since'] as $k) $parts[] = (string)setting($k, '');
+    foreach (['sides', 'pl_counts', 'pl_team', 'duty_excluded', 'side_since', 'side_month_reset'] as $k) $parts[] = (string)setting($k, '');
     foreach (all('SELECT unit, day_type, period, count FROM staff_needs ORDER BY unit, day_type, period') as $r) $parts[] = implode(':', $r);
     foreach (all('SELECT id, parsed_file_id, period FROM rosters ORDER BY id') as $r) $parts[] = implode(':', array_map('strval', $r));
     $parts[] = implode(':', array_map('strval', one('SELECT COUNT(*) AS n, MAX(id) AS m, MAX(decided_at) AS d, MAX(applied_at) AS a FROM swap_requests') ?: []));
@@ -629,7 +657,7 @@ function pl_day_payload(string $date, array $me): array
     $pub = is_publisher($me);
     $people = pl_day_people($date);
     $rec = pl_records($date);
-    $recAll = pl_records();
+    $recAll = pl_records(null, $date);
     $users = pl_users();
     $saved = pl_saved($date);
     $n = pl_needs($date);
@@ -660,7 +688,7 @@ function pl_day_payload(string $date, array $me): array
         'needs' => (object)$n['needs'], 'needs_default' => (object)$n['default'], 'needs_source' => $n['source'], 'has_needs' => $n['any'],
         'day_type' => function_exists('day_type') ? day_type($date) : 'weekday', 'holiday' => $hol,
         'saved' => $savedOut, 'saved_by' => $saved ? $saved[0]['by_name'] : null, 'saved_at' => $saved ? $saved[0]['created_at'] : null, 'stale' => $stale,
-        'can_edit' => $pub, 'can_admin' => is_admin($me), 'since' => setting('side_since') ?: null, 'sig' => pl_sig($date),
+        'can_edit' => $pub, 'can_admin' => is_admin($me), 'since' => setting('side_since') ?: null, 'month_reset' => setting('side_month_reset', '0') === '1', 'sig' => pl_sig($date),
     ];
 }
 
@@ -936,7 +964,7 @@ function a_placement_month(): void
     $to = date('Y-m-t', strtotime($from));
     $sides = pl_layout();
     $u2s = pl_unit_side();
-    $rec = pl_records();
+    $rec = pl_records(null, $from);
     // Kayıtlar (ay)
     $placed = [];
     $log = [];
@@ -1003,7 +1031,7 @@ function a_placement_month(): void
         'note' => $pub ? $a['note'] : null, 'by' => $a['by_name'], 'at' => $a['created_at']],
         array_values(array_filter(all('SELECT a.*, u.name AS by_name FROM placement_adjust a LEFT JOIN users u ON u.id = a.created_by ORDER BY a.name, a.id'), fn($a) => !pl_excluded((string)$a['name']))));
     out(['month' => $ym, 'days' => (int)date('t', strtotime($from)), 'sides' => $outSides, 'team' => pl_team_out(), 'placed' => (object)$placed, 'stats' => $stats, 'log' => array_values($log),
-        'adjust' => $adjust, 'exempt' => $pub && function_exists('rules_exempt_list') ? rules_exempt_list() : [], 'since' => setting('side_since') ?: null,
+        'adjust' => $adjust, 'exempt' => $pub && function_exists('rules_exempt_list') ? rules_exempt_list() : [], 'since' => setting('side_since') ?: null, 'month_reset' => setting('side_month_reset', '0') === '1',
         'holidays' => function_exists('holidays_between') ? (object)holidays_between($from, $to) : (object)[], 'can_edit' => $pub, 'can_admin' => is_admin($me)]);
 }
 
@@ -1058,7 +1086,7 @@ function a_placement_today(): void
     $sides = pl_layout();
     if (!pl_layout_ok()) out(['sides' => []]);
     $date = date('Y-m-d');
-    $rec = pl_records();
+    $rec = pl_records(null, $date);
     $saved = array_values(array_filter(array_map(fn($s) => pl_saved_out($s, false) + ['cross_total' => (int)($rec[swap_key((string)$s['name'])]['total'] ?? 0)], pl_saved($date)), fn($s) => $s['status'] !== 'removed'));
     $mine = [];
     foreach ($saved as $s) if ($s['status'] !== 'off' && $s['status'] !== 'standby' && names_match((string)$s['name'], (string)$me['name'])) $mine[] = pl_unit_label($s['unit']) . ($s['period'] !== '24' ? ' ' . ['day' => 'gündüz', 'night' => 'gece'][$s['period']] : '');

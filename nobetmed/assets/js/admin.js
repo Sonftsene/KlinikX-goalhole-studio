@@ -383,6 +383,10 @@ async function drawSettings(body) {
       <div><h3 style="font-size:15px">${icon('clock', 'sm')} Ay sonu ve başındaki 24 saatlik nöbet</h3><p class="small muted">Ay gece yarısında kapanıyorsa nöbetin saatleri iki aya bölünür. Çalışılması gereken saat değişmez; yalnız çalışılan saat ve fazla mesai etkilenir.</p></div>
       ${SW('month_split', A.month_split, 'Ay sınırında 24 saati gece yarısında böl', 'Açıkken ör. 30 Kasım 08-08 nöbetinin 16 saati (08-24) Kasım’a, 8 saati (00-08) Aralık’a yazılır. Kapalıyken nöbetin tamamı başladığı günün ayına sayılır (Excel’de 30 Kasım’a “8 24”, 1 Aralık’a “0 8” ya da “24 8” yazan birimler için de saatler doğru toplanır).')}
     </div>
+    <div class="card card-pad stack" data-sec="nobet">
+      <div><h3 style="font-size:15px">${icon('layers', 'sm')} Taraf sayıları</h3><p class="small muted">Karşı tarafa geçiş sayıları ve bölünmüş 24 saatlik nöbetin tarafta sayılması.</p></div>
+      ${SW('side_month_reset', A.side_month_reset, 'Her ayın 1’inde sabah 08:00’de sıfırla; bölünmüş 24’ü tek nöbet say', 'Açıkken kura ve “en az geçen önce” sırası yalnız o ayın geçişlerine bakar; geçmiş aylar kayıtta kalır ve Taraf sayfasında ay seçilerek görülür. Ay içinde bir gün “8 24”, ertesi gün “24 8” / “0 8” yazılmışsa ertesi günün parçası tarafta ayrı nöbet sayılmaz (nöbet ertesi güne sarkmaz). Ay sonu ile ay başındaki bölme ayrı sayılmaya devam eder.')}
+    </div>
 
     <div class="card card-pad stack" data-sec="bildirim">
       <div class="row between wrap"><div><h3 style="font-size:15px">${icon('send', 'sm')} E-posta bildirimleri</h3><p class="small muted">Bildirimlerin gönderileceği e-posta hesabı.</p></div>

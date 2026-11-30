@@ -227,6 +227,9 @@ function side_counts(string $ym): array
         $c[$k]['total'] = ($c[$k]['total'] ?? 0) + 1;
         if (substr((string)$m['date'], 0, 7) === $ym) $c[$k]['month'] = ($c[$k]['month'] ?? 0) + 1;
     }
+    // Aylık sıfırlama (birim ayarı — 4.59.0): kura önceliği yalnız o ayın geçişleriyle
+    if (setting('side_month_reset', '0') === '1') foreach ($c as &$x) $x['total'] = $x['month'] ?? 0;
+    unset($x);
     return $c;
 }
 
@@ -262,7 +265,7 @@ function a_side_get(): void
         }
         $outSides[] = $sd + ['people' => $people];
     }
-    out(['month' => $ym, 'days' => (int)date('t', strtotime($from)), 'sides' => $outSides, 'since' => setting('side_since') ?: null,
+    out(['month' => $ym, 'days' => (int)date('t', strtotime($from)), 'sides' => $outSides, 'since' => setting('side_since') ?: null, 'month_reset' => setting('side_month_reset', '0') === '1',
         'moves' => array_map(fn($m) => side_move_out($m, $me), $moves), 'can_admin' => is_admin($me), 'can_record' => is_publisher($me) || side_on_duty($me, date('Y-m-d')) !== null,
         'rosters' => is_admin($me) ? array_map(fn($r) => ['id' => (int)$r['id'], 'name' => $r['name']], all("SELECT id, name FROM rosters WHERE kind <> 'tablo' ORDER BY sort, id")) : []]);
 }
@@ -432,9 +435,10 @@ function a_side_settings(): void
     set_setting('sides', json_encode($list, JSON_UNESCAPED_UNICODE));
     $since = s('since', 10);
     set_setting('side_since', valid_ymd($since) ? $since : '');
+    if (s('month_reset', 3) !== '') set_setting('side_month_reset', b('month_reset') ? '1' : '0');
     audit($me, 'settings.save', 'Taraf listesi', implode(' · ', array_map(fn($s) => $s['name'] . ': ' . implode('/', $s['units'])
         . ($s['cross_in'] ? ' (gelen: ' . implode('/', $s['cross_in']) . ')' : '') . ($s['max_streak'] ? ' (üst üste en fazla ' . $s['max_streak'] . ')' : ''), $list)));
-    out(['sides' => sides_cfg(), 'since' => setting('side_since') ?: null]);
+    out(['sides' => sides_cfg(), 'since' => setting('side_since') ?: null, 'month_reset' => setting('side_month_reset', '0') === '1']);
 }
 
 /* =================================================================== */

@@ -1353,3 +1353,10 @@ Ay gece yarısında kapanan birimlerde ayın son günü tutulan 24 saatlik nöbe
 - **Renkli düğmeler:** Beni bul (sarı), Sadece ben (yeşil), Kişi seç (mor); seçili olan dolu renkte.
 - **Çizelge:** hafta sonu ve tatil sütunları gövdede de renkli; kendi satırınız vurgulu.
 
+
+## 81. Taraf sayılarının her ay sıfırlanması ve ay içinde bölünmüş 24 (4.59.0)
+- **Birim ayarı:** Yönetim › Ayarlar › Nöbet › “Taraf sayıları” (ya da Taraf sayfası › Taraflar ve bloklar penceresi). Varsayılan kapalıdır; her birim kendisi açar.
+- **Her ayın 1’inde sabah 08:00’de sıfırlanır:** açıkken karşı tarafa geçiş sayıları, kura ve “en az geçen önce” sırası yalnız o ayın geçişlerine bakar. Nöbet günü 08:00’de başladığından ayın 1’i 08:00’den itibaren yeni ay sayılır. Geçmiş ayların kayıtları silinmez; Taraf sayfasında ay seçilince görülür. Elle girilen geçmiş sayılar (düzeltmeler) bu modda sıraya katılmaz.
+- **Ay içinde bölünmüş 24 tek nöbet:** bir gün “8 24” (ya da “16 24”), ertesi gün “24 8” / “0 8” yazılmışsa ertesi günün parçası tarafta ayrı nöbet sayılmaz, nöbet ertesi güne sarkmaz; yerleşimde kişi yalnız ilk günde görünür.
+- **Ay sonu / ay başı değişmez:** ayın son günü “8 24” + ayın 1’i “24 8” bölmesi eskisi gibi iki ayrı ayda sayılır.
+- Ayar kapalıyken her şey eskisi gibidir (sayılar birikir, parçalar ayrı görünür).
