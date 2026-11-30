@@ -14,6 +14,7 @@
  * Kurallar (dinlenme, üst üste çalışma, 24 çıkışı) önceki ayın son günleriyle birlikte denetlenir.
  */
 declare(strict_types=1);
+require_once __DIR__ . '/plan_space.php';
 
 /** Planlamaya giren taraflar: listesi seçilmiş olanlar (sırasıyla) */
 function pt_sides(): array
@@ -68,6 +69,7 @@ function pt_opts(?array $in = null): array
         'fri_on' => array_key_exists('fri_on', $j) ? !empty($j['fri_on']) : true, 'fri_code' => $s('fri_code'), 'fri_n' => max(1, min(5, (int)($j['fri_n'] ?? 1))),
         'sat_on' => !empty($j['sat_on']), 'sat_code' => $s('sat_code'), 'sat_n' => max(1, min(5, (int)($j['sat_n'] ?? 1))),
         'balance' => array_key_exists('balance', $j) ? !empty($j['balance']) : true,
+        'dist' => sp_opts($j['dist'] ?? []),
     ];
 }
 
@@ -262,7 +264,6 @@ function a_plan_sides_auto(): void
     $cross = [];
     $unfilled = [];
     // Aralık dengesi (4.60.0): tarafın gün gün ihtiyacından kişi başı hedef saat ve ideal nöbet aralığı
-    require_once __DIR__ . '/plan_space.php';
     $nd = count($days);
     $dayIdx = array_flip($days);
     $avail = [];
@@ -289,19 +290,31 @@ function a_plan_sides_auto(): void
         $target[$k] = ($Hs[$sk] ?? 0) * $a / max(1, $sumA[$sk] ?? 1);
         $ideal[$k] = sp_ideal((float)$a, $target[$k], $avgH);
     }
-    $cand = function (string $d, string $per, array $row, callable $okSide, bool $isCross) use (&$P, $field, $free, $canAdd, $hours, $weCount, $last7, &$xplan, $ideal, $target, $dayIdx, $nd, $avgH) {
+    $dist = $opt['dist'];
+    $soonF = $dist['spread'] === 'strict' ? 0.75 : 0.6;
+    $relaxed = 0;
+    $cand = function (string $d, string $per, array $row, callable $okSide, bool $isCross) use (&$P, $field, $free, $canAdd, $hours, $weCount, $last7, &$xplan, $ideal, $target, $dayIdx, $nd, $avgH, $dist, $soonF, $first, &$relaxed) {
         $we = day_type($d) !== 'weekday';
         $c = [];
+        $fit = [];
         foreach ($P as $k => $p) {
             if (!$okSide($p['side']) || !$field($k) || !$free($k, $d) || !$canAdd($k, $d, $row)) continue;
             // Karşıya geçiş sayısı → ideal aralığından erken gelmeyen → (saat açığı + nöbetine kalan gün) → hafta sonu → son 7 gün → kura
             $I = $ideal[$k] ?? 4.0;
-            $dist = sp_dist($p['days'], $d);
-            $soon = $dist < sp_soon_limit($I) ? 1 : 0;
             $exp = ($target[$k] ?? 0) * (($dayIdx[$d] ?? 0) + 1) / max(1, $nd);
-            $score = ($hours($k) - $exp) / $avgH - min($dist / $I, 1.5);
-            $c[] = [[$isCross ? (int)($xplan[$k] ?? 0) : 0, $soon, (int)floor($score * 2), $we ? $weCount($k) : 0, $last7($k, $d), random_int(0, 1000000)], $k];
+            if ($dist['spread'] === 'off') { $soon = 0; $score = ($hours($k) - $exp) / $avgH; }
+            else {
+                $dd = sp_dist($p['days'], $d);
+                $soon = $dd < sp_soon_limit($I, $soonF) ? 1 : 0;
+                $score = ($hours($k) - $exp) / $avgH - min($dd / $I, 1.5);
+            }
+            $x = [[$isCross ? (int)($xplan[$k] ?? 0) : 0, $soon, (int)floor($score * 2), $we ? $weCount($k) : 0, $last7($k, $d), random_int(0, 1000000)], $k];
+            $c[] = $x;
+            $try = $p['days']; $try[$d] = $row; ksort($try);
+            if (sp_viol($try, $first, $dist) <= sp_viol($p['days'], $first, $dist)) $fit[] = $x;
         }
+        if ($c && $fit) return $fit;
+        if ($c && sp_opts_any($dist)) { if ($dist['strict']) return []; $relaxed++; }
         return $c;
     };
     foreach ($days as $d) {
@@ -396,7 +409,7 @@ function a_plan_sides_auto(): void
                     foreach ($auto[$hk] ?? [] as $d => $_) {
                         if (!$free($lk, $d)) continue;
                         // Alan kişiyi sıkıştırma: ideal aralığı 3+ gün olana ardışık / gün aşırı nöbet verilmez
-                        if (sp_dist($P[$lk]['days'], $d) < (($ideal[$lk] ?? 0) >= 3 ? 3 : 2)) continue;
+                        if ($dist['spread'] !== 'off' && sp_dist($P[$lk]['days'], $d) < (($ideal[$lk] ?? 0) >= 3 ? 3 : 2)) continue;
                         $row = $P[$hk]['days'][$d];
                         $per = shift_periods($row);
                         // Bütün nöbet
@@ -409,6 +422,8 @@ function a_plan_sides_auto(): void
                             $gain = 2 * $h * ($gap - $h);
                             if ($bestMove && $gain <= $bestMove['gain']) continue;
                             if (!$canAdd($lk, $d, $give)) continue;
+                            $tl = $P[$lk]['days']; $tl[$d] = $give; ksort($tl);
+                            if (sp_viol($tl, $first, $dist) > sp_viol($P[$lk]['days'], $first, $dist)) continue;
                             $bestMove = ['gain' => $gain, 'hk' => $hk, 'lk' => $lk, 'd' => $d, 'give' => $give, 'keep' => $keep];
                         }
                     }
@@ -446,6 +461,9 @@ function a_plan_sides_auto(): void
                                         if ($d2 === $d1 || !$free($lk, $d2)) continue;
                                         foreach ($partsOf($P[$mk]['days'][$d2]) as [$g2, $k2]) {
                                             if (abs($hOf($g2) - $h) > 0.01 || !$canAdd($lk, $d2, $g2)) continue;
+                                            $tl = $P[$lk]['days']; $tl[$d2] = $g2; ksort($tl);
+                                            $tm = $P[$mk]['days']; $tm[$d1] = $g1; if ($k2) $tm[$d2] = $k2; else unset($tm[$d2]); ksort($tm);
+                                            if (sp_viol($tl, $first, $dist) > sp_viol($P[$lk]['days'], $first, $dist) || sp_viol($tm, $first, $dist) > sp_viol($P[$mk]['days'], $first, $dist)) continue;
                                             $chain = [[$hk, $mk, $d1, $g1, $k1], [$mk, $lk, $d2, $g2, $k2]];
                                             break 8;
                                         }
@@ -473,7 +491,7 @@ function a_plan_sides_auto(): void
     // 4c) Aralık düzeltme: aynı taraftaki iki kişinin aynı kod ve gün türündeki otomatik nöbetleri takas edilir
     //     (saat, hafta sonu sayısı ve tarafın gün gün sayısı aynı kalır); karşıya geçiş nöbetlerine dokunulmaz
     $spaced = 0;
-    if ($ideal) {
+    if ($ideal && $dist['spread'] !== 'off') {
         $xd = [];
         foreach ($cross as $x) $xd[swap_key((string)$x['name'])][$x['date']] = true;
         $dd = []; $au = [];
@@ -484,7 +502,7 @@ function a_plan_sides_auto(): void
         $spaced = sp_smooth($dd, $au, $ideal, $first,
             function ($k, $d) use (&$dd, $P) { return !isset($dd[$k][$d]) && !isset($P[$k]['req'][$d]); },
             fn($k) => $P[$k]['side'],
-            fn($k, $t, $add, $rem) => swap_check($t, [$add], [$rem], $cfg, $P[$k]['name']) === null,
+            function ($k, $t, $add, $rem) use (&$dd, $P, $cfg, $first, $dist) { return swap_check($t, [$add], [$rem], $cfg, $P[$k]['name']) === null && sp_viol($t, $first, $dist) <= sp_viol($dd[$k], $first, $dist); },
             function ($a, $d1, $b, $d2) use (&$cells, $P) {
                 $ra = $P[$a]['rid']; $na = $P[$a]['name']; $rb = $P[$b]['rid']; $nb = $P[$b]['name'];
                 $c1 = $cells[$ra][$na][$d1]; $c2 = $cells[$rb][$nb][$d2];
@@ -530,7 +548,7 @@ function a_plan_sides_auto(): void
     }
     $outCells = [];
     foreach ($cells as $rid => $c) $outCells[$rid] = (object)array_filter($c, fn($x) => (bool)$x);
-    out(['cells' => (object)$outCells, 'filled' => max(0, $filled), 'unfilled' => $unfilled, 'cross' => $cross, 'team' => $teamDone, 'balanced' => $balanced, 'spaced' => $spaced, 'opts' => $opt]);
+    out(['cells' => (object)$outCells, 'filled' => max(0, $filled), 'unfilled' => $unfilled, 'cross' => $cross, 'team' => $teamDone, 'balanced' => $balanced, 'spaced' => $spaced, 'relaxed' => $relaxed, 'opts' => $opt]);
 }
 
 /** Denetim: her liste ayrı (kurallar önceki ayla), gün gün taraf kapsaması ve karşıya geçecek sayısı */

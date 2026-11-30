@@ -107,6 +107,50 @@ try {
   if (w2.maxGap > 7) fail(`gündüz/gece düzeni: ${w2.maxGap} günlük aralık var`);
   if (w2.spread > 16) fail(`gündüz/gece düzeni: saat farkı ${w2.spread}`);
   if (!errors.length) step(`gündüz + gece düzeni (10 kişi, boşluk istekleriyle, 3 deneme): ardışık gün yok, en uzun aralık ${w2.maxGap} gün, saat farkı en çok ${w2.spread}; istek günlerine nöbet yazılmadı`);
+
+  // ---- 3) Dağıtım seçenekleri: gün aşırı hiç, ardışık yok, aynı hafta sonu Cmt+Paz yok, ayda en fazla 3 hafta sonu ----
+  const dist = { spread: 'strict', max_alt: 0, no_consec: true, we_pair: true, we_max: 3, max_week: 2 };
+  let w3 = null;
+  for (let run = 0; run < 3; run++) {
+    const r = await call('plan.auto', { roster_id: ro.id, ym, draft: { people: ppl10, cells: {}, reqs, needs: need2, mode: 'split', full_code: code.c24, day_code: code.c8, night_code: code.c16, balance: true, dist } });
+    const m = measure(ppl10, r.cells);
+    const alt = m.reduce((a, x) => a + x.gaps.filter((g) => g <= 2).length, 0);
+    let pair = 0, weMax = 0, wk = 0;
+    for (const x of ppl10) {
+      const ds = Object.keys(r.cells[x.name] || {}).filter((k) => H[r.cells[x.name][k]]).sort();
+      const we = ds.filter((k) => { const w = new Date(k + 'T12:00:00').getDay(); return w === 0 || w === 6 || hol[k] !== undefined; });
+      weMax = Math.max(weMax, we.length);
+      for (const k of ds) { const w = new Date(k + 'T12:00:00').getDay(); if (w === 6 && ds.includes(d(+k.slice(8) + 1 <= nDays ? +k.slice(8) + 1 : 0))) pair++; }
+      for (let i = 0; i < ds.length; i++) { const c7 = ds.filter((k) => diff(k, ds[i]) >= 0 && diff(k, ds[i]) <= 6).length; if (c7 > 2) wk++; }
+    }
+    const cov = coverOk(ppl10, r.cells, need2, hol);
+    if (!w3 || alt + pair + wk > w3.alt + w3.pair + w3.wk) w3 = { alt, pair, weMax, wk, relaxed: r.relaxed || 0, cov: cov.length + r.unfilled.length, m };
+  }
+  console.log('  seçeneklerle (en kötü deneme):', w3.m.map((x) => `${x.name.replace('Aralık Kişi ', 'K')}: ${x.gaps.join('-')}`).join(' | '), '· esnetilen', w3.relaxed);
+  if (w3.cov) fail(`seçeneklerle kapsama eksik (${w3.cov})`);
+  if (w3.relaxed === 0 && (w3.alt || w3.pair || w3.wk || w3.weMax > 3)) fail(`seçenekler uygulanmadı: gün aşırı ${w3.alt}, Cmt+Paz ${w3.pair}, 7 günde 2+ ${w3.wk}, hafta sonu en çok ${w3.weMax}`);
+  if (w3.relaxed > 0 && w3.alt + w3.pair + w3.wk > w3.relaxed) fail(`esnetilen ${w3.relaxed} vardiyadan fazla aykırılık: ${JSON.stringify({ alt: w3.alt, pair: w3.pair, wk: w3.wk })}`);
+  if (!errors.length) step(`dağıtım seçenekleri (gün aşırı hiç, ardışık yok, aynı hafta sonu Cmt+Paz yok, 7 günde en fazla 2, ayda en fazla 3 hafta sonu): aykırılık ${w3.alt + w3.pair + w3.wk}, hafta sonu en çok ${w3.weMax}, esnetilen ${w3.relaxed}`);
+  // Uyan kimse yoksa boş bırak: 4 kişiyle her gün 2 kişi + gün aşırı hiç → bazı vardiyalar boş kalır, esnetme yok
+  const ppl4 = ppl10.slice(0, 4);
+  const st = await call('plan.auto', { roster_id: ro.id, ym, draft: { people: ppl4, cells: {}, needs: need1, mode: '24', full_code: code.c24, day_code: code.c8, night_code: code.c16, balance: false, dist: { max_alt: 0, strict: true } } });
+  const relax = await call('plan.auto', { roster_id: ro.id, ym, draft: { people: ppl4, cells: {}, needs: need1, mode: '24', full_code: code.c24, day_code: code.c8, night_code: code.c16, balance: false, dist: { max_alt: 0 } } });
+  if (!st.unfilled.length || st.relaxed) fail('“boş bırak” seçeneğinde vardiya boş kalmadı: ' + JSON.stringify({ u: st.unfilled.length, r: st.relaxed }));
+  if (!relax.relaxed) fail('seçenek esnetildiği bildirilmedi');
+  if (!errors.length) step(`yetersiz kişi: “boş bırak” ile ${st.unfilled.length} vardiya boş kaldı; varsayılanda ${relax.relaxed} vardiyada seçenek esnetildi ve bildirildi`);
+  // Seçenekler taslakla kaydedilir
+  const g0 = await call('plan.get', { roster_id: ro.id, ym });
+  await call('plan.save', { roster_id: ro.id, ym, draft: Object.assign({}, g0.draft, { dist }) });
+  const g1 = await call('plan.get', { roster_id: ro.id, ym });
+  if (!g1.draft.dist || g1.draft.dist.max_alt !== 0 || !g1.draft.dist.we_pair) fail('dağıtım seçenekleri taslakta saklanmadı: ' + JSON.stringify(g1.draft.dist));
+  await call('plan.save', { roster_id: ro.id, ym, draft: Object.assign({}, g0.draft, { dist: {} }) });
+  // Arayüz: seçenek kutusu görünür
+  await p.goto(BASE + `#/cizelge/${ro.id}/${ym}`);
+  await p.locator('#plGrid').waitFor();
+  const has = await p.evaluate(() => { const d = document.querySelector('.pl2-dist'); if (!d) return 0; d.closest('details.pl2-set') && (d.closest('details.pl2-set').open = true); d.open = true; return d.querySelectorAll('[data-change=dist-opt]').length; });
+  if (has < 9) fail('çizelgede dağıtım seçenekleri yok: ' + has);
+  await p.locator('.pl2-dist').screenshot({ path: process.argv[3] ? process.argv[3] + '/aralik-secenekler.png' : 'aralik-secenekler.png' }).catch(() => {});
+  if (!errors.length) step(`seçenekler taslakla kaydedildi; çizelge ekranında ${has} seçenek`);
 } catch (e) {
   fail('beklenmeyen hata: ' + e.message);
 }

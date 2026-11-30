@@ -1367,3 +1367,10 @@ Ay gece yarısında kapanan birimlerde ayın son günü tutulan 24 saatlik nöbe
 - **Sonradan düzeltme:** dağıtımdan sonra aynı kod ve aynı gün türündeki (hafta içi / hafta sonu) iki otomatik nöbet kişiler arasında takas edilerek aralıklar düzeltilir. Saatler, hafta sonu sayıları ve günün kapsaması değişmez; her takas birim kurallarıyla denetlenir. Saat eşitleme de alan kişiye ardışık ya da gün aşırı nöbet vermez.
 - **Dokunulmayanlar:** istekler (izin / boşluk günleri), elle yazılan hücreler, karşı tarafa geçiş nöbetleri ve sorumlu nöbetleri.
 - Mesajda “nöbet aralıkları dengelendi (n takas)” görünür.
+- **Dağıtım seçenekleri** (Çizelge ayarları › Dağıtım seçenekleri; taraflı çizelgede üst bölümde). Taslakla birlikte kaydedilir:
+  - **Aralık dengesi:** Normal · Sıkı (eşit aralık her şeyden önce) · Kapalı (eski davranış: yalnız saat sırası).
+  - **Gün aşırı nöbet:** sınırsız / hiç olmasın / ayda en fazla 1–3 (iki nöbet arasında 1 gün ya da daha az boşluk).
+  - **İki nöbet arası en az N boş gün**, **7 günde en fazla N nöbet**, **ayda en fazla N hafta sonu / tatil nöbeti**.
+  - **Ardışık gün nöbet olmasın**, **art arda iki hafta sonu nöbet olmasın**, **aynı hafta sonunda Cumartesi + Pazar olmasın**.
+  - **Uyan kimse yoksa vardiyayı boş bırak:** işaretli değilse vardiya boş kalmasın diye seçenek o gün esnetilir ve mesajda “n vardiyada dağıtım seçeneği esnetildi” yazar; işaretliyse vardiya boş kalır, elle doldurursunuz.
+  - Seçenekler birim kurallarına ek olarak uygulanır; saat eşitleme ve aralık takasları da seçenekleri bozmaz.

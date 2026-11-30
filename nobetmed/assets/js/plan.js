@@ -302,6 +302,7 @@ function planDraw() {
         <label class="small">Gece kodu <select class="select" data-change="pl2-code" data-k="night_code" style="width:auto">${shiftCodes.map((c) => html`<option ${c.code === PL2.d.night_code ? raw('selected') : ''}>${c.code}</option>`)}</select></label>
         <label class="small" title="Otomatik dağıtımda onaylı (ya da elle girilen) yıllık izin isteği olan boş günlere yazılır">İzin kodu <select class="select" data-change="pl2-code" data-k="leave_code" style="width:auto"><option value="">Yazma</option>${PL2.codes.filter((c) => c.kind !== 'shift').map((c) => html`<option value="${c.code}" ${c.code === PL2.d.leave_code ? raw('selected') : ''}>${c.code} · ${c.label}</option>`)}</select></label>
       </div>
+      ${distOptsHtml(PL2.d.dist || {}, 'pl2')}
       ${PL2.rules ? html`<div class="row wrap pl2-rules" style="gap:10px;align-items:center"><span class="small muted">Birim kuralları</span>
         <label class="small">İki nöbet arası en fazla <input class="input" type="number" min="1" max="30" id="pl2RGap" value="${PL2.rules.max_gap}"> gün boşluk</label>
         <label class="small">Nöbet çıkışı en az <input class="input" type="number" min="0" max="48" id="pl2RRest" value="${PL2.rules.rest}"> saat dinlenme</label>
@@ -668,7 +669,7 @@ ACT['pl2-auto'] = async (el) => {
       planDirty();
       PL2.chk = await api('plan.check', { roster_id: PL2.rid, ym: PL2.ym, draft: PL2.d });
       planDraw();
-      toast(`${r.placed ? r.placed + ' izin günü işlendi · ' : ''}${r.filled} nöbet yazıldı${r.full ? ` (${r.full} tanesi 24 saat)` : ''}${r.balanced ? ` · saatler eşitlendi (${r.balanced} değişiklik)` : ''}${r.spaced ? ` · nöbet aralıkları dengelendi (${r.spaced} takas)` : ''}${r.unfilled.length ? ` · ${r.unfilled.length} vardiya kurallara uygun kimse olmadığı için boş kaldı` : ''}`);
+      toast(`${r.placed ? r.placed + ' izin günü işlendi · ' : ''}${r.filled} nöbet yazıldı${r.full ? ` (${r.full} tanesi 24 saat)` : ''}${r.balanced ? ` · saatler eşitlendi (${r.balanced} değişiklik)` : ''}${r.spaced ? ` · nöbet aralıkları dengelendi (${r.spaced} takas)` : ''}${r.relaxed ? ` · ${r.relaxed} vardiyada dağıtım seçeneği esnetildi (uyan kimse yoktu)` : ''}${r.unfilled.length ? ` · ${r.unfilled.length} vardiya kurallara uygun kimse olmadığı için boş kaldı` : ''}`);
     } catch (e) { toast(e.message, 'err'); }
   });
 };
@@ -954,6 +955,7 @@ function pjDraw() {
         <label class="small"><input type="checkbox" data-change="pj-optb" data-k="sat_on" ${o.sat_on ? raw('checked') : ''}> Cumartesi sorumlu</label>
         ${o.sat_on ? html`<label class="small"><input class="input" type="number" min="1" max="5" data-input="pj-optn" data-k="sat_n" value="${o.sat_n || 1}"> kişi ${codeSel('sat_code')}</label>` : ''}
       </div>
+      ${distOptsHtml(o.dist || {}, 'pj')}
       <div class="pl2-brush" role="toolbar" aria-label="Fırça"><span class="tiny faint">Fırça:</span>
         ${PJ.codes.map((c) => html`<button type="button" class="code-chip tone-${planTone(c.code)} ${PJ.brush === c.code ? 'on' : ''}" data-act="pj-brush" data-c="${c.code}" title="${c.label}">${c.code}</button>`)}
         <button type="button" class="btn sm ghost ${PJ.brush === '' ? 'on' : ''}" data-act="pj-brush" data-c="">${icon('x', 'sm')}Sil</button>
@@ -1067,7 +1069,7 @@ ACT['pj-auto'] = async (el) => {
       PJ.sides.forEach((sd) => { const c = (r.cells || {})[sd.roster.id]; sd.draft.cells = c && !Array.isArray(c) ? c : {}; pjDirty(sd); });
       PJ.opts = r.opts || PJ.opts;
       const team = (r.team.fri || []).length + (r.team.sat || []).length;
-      PJ.last = `${r.filled} nöbet yazıldı${r.balanced ? ` · saat eşitleme: ${r.balanced} değişiklik` : ''}${r.spaced ? ` · aralık dengeleme: ${r.spaced} takas` : ''}${r.cross.length ? ` · ${r.cross.length} vardiyada eksik taraf diğer basamaktan tamamlandı (karşıya geçecek)` : ''}${team ? ` · ${team} sorumlu nöbeti` : ''}${r.unfilled.length ? ` · ${r.unfilled.length} vardiya kurallara uygun kimse olmadığı için eksik kaldı` : ''}`;
+      PJ.last = `${r.filled} nöbet yazıldı${r.balanced ? ` · saat eşitleme: ${r.balanced} değişiklik` : ''}${r.spaced ? ` · aralık dengeleme: ${r.spaced} takas` : ''}${r.relaxed ? ` · ${r.relaxed} vardiyada dağıtım seçeneği esnetildi` : ''}${r.cross.length ? ` · ${r.cross.length} vardiyada eksik taraf diğer basamaktan tamamlandı (karşıya geçecek)` : ''}${team ? ` · ${team} sorumlu nöbeti` : ''}${r.unfilled.length ? ` · ${r.unfilled.length} vardiya kurallara uygun kimse olmadığı için eksik kaldı` : ''}`;
       PJ.chk = await api('plan.sides.check', { ym: PJ.ym, drafts: pjDrafts() });
       pjDraw();
       toast('Dağıtıldı');
@@ -1131,3 +1133,34 @@ ACT['pj-needs'] = async () => {
     } catch (err) { toast(err.message, 'err'); }
   }));
 };
+
+/* ---- Dağıtım seçenekleri (4.60.0): otomatik doldurmada kişiyi sıkmamak için sınırlar (tek liste ve taraflı çizelge) ---- */
+const DIST_DEF = { spread: 'normal', max_alt: -1, no_consec: false, min_off: 0, max_week: 0, we_max: 0, we_consec: false, we_pair: false, strict: false };
+function distOptsHtml(o0, scope) {
+  const o = Object.assign({}, DIST_DEF, o0 || {});
+  const sel = (k, opts, title) => html`<select class="select" data-change="dist-opt" data-s="${scope}" data-k="${k}" style="width:auto" ${title ? raw(`title="${title}"`) : ''}>${opts.map(([v, l]) => html`<option value="${v}" ${String(o[k]) === String(v) ? raw('selected') : ''}>${l}</option>`)}</select>`;
+  const chk = (k, l, t) => html`<label class="small" title="${t || ''}"><input type="checkbox" data-change="dist-opt" data-s="${scope}" data-k="${k}" ${o[k] ? raw('checked') : ''}> ${l}</label>`;
+  const n = ['max_alt', 'min_off', 'max_week', 'we_max'].filter((k) => o[k] !== DIST_DEF[k]).length + ['no_consec', 'we_consec', 'we_pair', 'strict'].filter((k) => o[k]).length + (o.spread !== 'normal' ? 1 : 0);
+  return html`<details class="pl2-dist" ${PL2.distOpen ? raw('open') : ''} data-dist-det="1"><summary class="small"><b>Dağıtım seçenekleri</b> <span class="faint">· aralık dengesi, gün aşırı, haftalık ve hafta sonu sınırları${n ? ` · ${n} seçili` : ''}</span></summary>
+    <div class="row wrap" style="gap:10px;margin-top:6px">
+      <label class="small">Aralık dengesi ${sel('spread', [['normal', 'Normal'], ['strict', 'Sıkı (eşit aralık öncelikli)'], ['off', 'Kapalı (yalnız saat sırası)']], 'Nöbetlerin ay boyunca eşit aralıkla gelmesi')}</label>
+      <label class="small">Gün aşırı nöbet ${sel('max_alt', [[-1, 'Sınırsız'], [0, 'Hiç olmasın'], [1, 'Ayda en fazla 1'], [2, 'Ayda en fazla 2'], [3, 'Ayda en fazla 3']], 'İki nöbet arasında yalnız 1 gün (ya da daha az) boşluk')}</label>
+      <label class="small">İki nöbet arası en az ${sel('min_off', [[0, 'Kural kadar'], [1, '1 gün'], [2, '2 gün'], [3, '3 gün'], [4, '4 gün']], 'İki nöbet arasında en az bu kadar boş gün')} boş</label>
+      <label class="small">7 günde en fazla ${sel('max_week', [[0, 'Sınırsız'], [1, '1'], [2, '2'], [3, '3'], [4, '4']], 'Herhangi bir 7 günlük dönemde en fazla bu kadar nöbet')} nöbet</label>
+      <label class="small">Ayda en fazla ${sel('we_max', [[0, 'Sınırsız'], [1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6']], 'Hafta sonu ve resmî tatil nöbeti')} hafta sonu / tatil nöbeti</label>
+      ${chk('no_consec', 'Ardışık gün nöbet olmasın')}
+      ${chk('we_consec', 'Art arda iki hafta sonu nöbet olmasın')}
+      ${chk('we_pair', 'Aynı hafta sonunda Cumartesi + Pazar olmasın')}
+      ${chk('strict', 'Uyan kimse yoksa vardiyayı boş bırak', 'İşaretli değilse vardiya boş kalmasın diye seçenek o gün esnetilir ve sayısı bildirilir')}
+    </div>
+    <p class="tiny faint">Birim kurallarına (dinlenme, üst üste saat, en fazla boş gün) ek olarak uygulanır. İstekler ve elle yazılan hücreler değişmez.</p></details>`;
+}
+CHANGE['dist-opt'] = (el) => {
+  const tgt = el.dataset.s === 'pj' ? PJ.opts : PL2.d;
+  tgt.dist = Object.assign({}, DIST_DEF, tgt.dist || {});
+  const k = el.dataset.k;
+  tgt.dist[k] = el.type === 'checkbox' ? el.checked : (k === 'spread' ? el.value : +el.value);
+  PL2.distOpen = true;
+  if (el.dataset.s === 'pl2') planDirty();
+};
+document.addEventListener('toggle', (e) => { if (e.target && e.target.dataset && e.target.dataset.distDet) PL2.distOpen = e.target.open; }, true);

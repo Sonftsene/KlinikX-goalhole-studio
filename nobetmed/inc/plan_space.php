@@ -43,10 +43,10 @@ function sp_ideal(float $availDays, float $targetHours, float $avgShiftH): float
     return max(1.0, min($availDays, $availDays / $k));
 }
 
-/** Seçimde “çok erken” sınırı: ideal aralığın %60’ı (en az 2 gün = ardışık değil) */
-function sp_soon_limit(float $I): int
+/** Seçimde “çok erken” sınırı: ideal aralığın %60’ı (sıkı dengede %75; en az 2 gün = ardışık değil) */
+function sp_soon_limit(float $I, float $f = 0.6): int
 {
-    return max(2, (int)ceil($I * 0.6));
+    return max(2, (int)ceil($I * $f));
 }
 
 /**
@@ -131,4 +131,73 @@ function sp_smooth(array &$days, array &$auto, array $ideal, string $first, call
         if (!$improved) break;
     }
     return $done;
+}
+
+/**
+ * Dağıtım seçenekleri (4.60.0) — otomatik doldurmada kişiyi sıkmamak için yöneticinin seçtiği sınırlar.
+ * spread: off | normal | strict (aralık dengesi) · max_alt: gün aşırı (ya da daha sık) en fazla N kez, -1 sınırsız
+ * no_consec: ardışık gün yok · min_off: iki nöbet arası en az N boş gün · max_week: 7 günde en fazla N nöbet (0 sınırsız)
+ * we_max: ayda en fazla N hafta sonu / tatil nöbeti (0 sınırsız) · we_consec: art arda iki hafta sonu yok
+ * we_pair: aynı hafta sonunda Cumartesi + Pazar yok · strict: uyan kimse yoksa vardiya boş kalır (yoksa seçenek esnetilir)
+ */
+function sp_opts($in): array
+{
+    $j = is_array($in) ? $in : (is_object($in) ? (array)$in : []);
+    $n = fn(string $k, int $lo, int $hi, int $def) => array_key_exists($k, $j) && is_numeric($j[$k]) ? max($lo, min($hi, (int)$j[$k])) : $def;
+    $sp = (string)($j['spread'] ?? '');
+    return [
+        'spread' => in_array($sp, ['off', 'normal', 'strict'], true) ? $sp : 'normal',
+        'max_alt' => $n('max_alt', -1, 10, -1), 'no_consec' => !empty($j['no_consec']), 'min_off' => $n('min_off', 0, 6, 0),
+        'max_week' => $n('max_week', 0, 7, 0), 'we_max' => $n('we_max', 0, 15, 0),
+        'we_consec' => !empty($j['we_consec']), 'we_pair' => !empty($j['we_pair']), 'strict' => !empty($j['strict']),
+    ];
+}
+
+/** Herhangi bir sınır seçili mi */
+function sp_opts_any(array $o): bool
+{
+    return $o['max_alt'] >= 0 || $o['no_consec'] || $o['min_off'] > 0 || $o['max_week'] > 0 || $o['we_max'] > 0 || $o['we_consec'] || $o['we_pair'];
+}
+
+/** Seçeneklere aykırılık sayısı (yalnız ayın içi; önceki ayın son nöbetleri aralıkta hesaba girer) */
+function sp_viol(array $days, string $first, array $o): int
+{
+    if (!sp_opts_any($o)) return 0;
+    $ds = sp_shift_dates($days);
+    $v = 0;
+    $alt = 0;
+    $n = count($ds);
+    for ($i = 1; $i < $n; $i++) {
+        if ($ds[$i] < $first) continue;
+        $g = sp_diff($ds[$i - 1], $ds[$i]);
+        if ($o['no_consec'] && $g <= 1) $v++;
+        if ($o['min_off'] > 0 && $g - 1 < $o['min_off']) $v++;
+        if ($g <= 2) $alt++;
+    }
+    if ($o['max_alt'] >= 0 && $alt > $o['max_alt']) $v += $alt - $o['max_alt'];
+    if ($o['max_week'] > 0) {
+        for ($i = 0; $i < $n; $i++) {
+            if ($ds[$i] < $first) continue;
+            $c = 0;
+            for ($j = $i; $j >= 0 && sp_diff($ds[$j], $ds[$i]) <= 6; $j--) $c++;
+            if ($c > $o['max_week']) $v++;
+        }
+    }
+    if ($o['we_max'] > 0 || $o['we_consec'] || $o['we_pair']) {
+        $we = 0; $weeks = [];
+        foreach ($ds as $d) {
+            if (day_type($d) === 'weekday') continue;
+            $wk = date('o-W', strtotime($d));
+            if ($d >= $first) $we++;
+            $weeks[$wk][] = $d;
+        }
+        if ($o['we_max'] > 0 && $we > $o['we_max']) $v += $we - $o['we_max'];
+        if ($o['we_pair']) foreach ($weeks as $list) if (count($list) >= 2 && max($list) >= $first) $v++;
+        if ($o['we_consec']) {
+            $mon = array_map(fn($l) => date('Y-m-d', strtotime(min($l) . ' monday this week')), $weeks);
+            sort($mon);
+            for ($i = 1; $i < count($mon); $i++) if (sp_diff($mon[$i - 1], $mon[$i]) === 7 && $mon[$i] >= date('Y-m-d', strtotime($first . ' monday this week'))) $v++;
+        }
+    }
+    return $v;
 }
