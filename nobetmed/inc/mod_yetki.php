@@ -22,6 +22,8 @@ const NM_MODULES = [
     'hbelge' => ['Hastane belgeleri', 'Hastane geneli protokol, talimat, form ve duyurular; birimler arası ortak, okundu onayı', null],
     'cizelge' => ['Nöbet çizelgesi hazırlama', 'Excel kullanmayan birimler için çizelgeyi portalda hazırlama: kural denetimi, otomatik doldurma, yayımlama', 'nobet'],
     'yemek' => ['Yemek listesi', 'Hastane yemek menüsü: aylık listeyi PDF / Excel’den yükleme, gün gün menü, saate göre sıradaki öğün, nöbetteki öğünler', null],
+    // Temel özellik (modül olarak kapatılmaz): yalnız rol yetkisi — Yönetir: yayımlar · Kullanır: öneri gönderir (onaya düşer) · Kapalı: ekleyemez (4.62.0)
+    'icerik' => ['İçerik ekleme', 'Duyuru ve içerik ekleme. Yönetir: doğrudan yayımlar · Kullanır: öneri gönderir, onaya düşer · Kapalı: ekleyemez. Üyelerde başlangıçta kapalı.', null],
     'ucret' => ['Fazla mesai ücreti', 'Kişinin kendi ücretini girip tahmini tutarı görmesi (yalnız kendisi görür)', 'nobet'],
 ];
 
@@ -73,6 +75,7 @@ function nm_mods(): array
         if (is_array($bs['modules'] ?? null)) foreach ($c as $k => $v) if (!in_array($k, $bs['modules'], true)) $c[$k] = false;
     }
     foreach (NM_MODULES as $k => [, , $dep]) if ($dep && empty($c[$dep])) $c[$k] = false; // bağlı olduğu modül kapalıysa
+    $c['icerik'] = true; // duyurular temel özellik: yalnız rol yetkisiyle sınırlanır
     return $c;
 }
 
@@ -101,7 +104,8 @@ function user_perm(?array $u, string $m): string
 {
     if (!$u || !nm_mod_on($m)) return 'off';
     if ($u['role'] === 'admin') return 'manage';
-    $base = $u['role'] === 'editor' ? 'manage' : 'use';
+    // Üye (özel rolü yoksa): modüllerde “Kullanır”, içerik eklemede “Kapalı”
+    $base = $u['role'] === 'editor' ? 'manage' : ($m === 'icerik' ? 'off' : 'use');
     $rp = role_perms(isset($u['role_id']) ? (int)$u['role_id'] : null);
     if ($rp === null) return $base;
     $v = $rp[$m] ?? $base;
@@ -216,6 +220,7 @@ function a_sa_modules_get(): void
     if ($kind === 't') foreach (m_all("SELECT module, on_ FROM module_cfg WHERE scope = 'h' AND sid = ?", [(int)$row['hospital_id']]) as $r) $hosp[$r['module']] = (int)$r['on_'] === 1;
     $o = [];
     foreach (NM_MODULES as $k => [$name, $desc, $dep]) {
+        if ($k === 'icerik') continue; // modül değil, rol yetkisi
         $o[] = ['key' => $k, 'name' => $name, 'desc' => $desc, 'dep' => $dep,
             'value' => array_key_exists($k, $own) ? ($own[$k] ? 'on' : 'off') : ($kind === 'h' ? 'on' : 'inherit'),
             'hospital' => $kind === 't' ? ($hosp[$k] ?? true) : null];

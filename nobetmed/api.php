@@ -1098,7 +1098,10 @@ function a_posts_save(): void
     if ($body === '') fail('İçerik metni boş olamaz.');
     if (!valid_id('categories', $catId)) fail('Geçerli bir bölüm seçin.');
     if ($unitId !== null && !valid_id('units', $unitId)) $unitId = null;
-    $pub = is_publisher($me);
+    // İçerik ekleme rol yetkisi (4.62.0): Yönetir yayımlar, Kullanır onaya gönderir, Kapalı ekleyemez (üyelerin başlangıcı)
+    $ip = function_exists('user_perm') ? user_perm($me, 'icerik') : 'use';
+    $pub = is_publisher($me) || $ip === 'manage';
+    if (!$pub && $ip === 'off') fail('İçerik ekleme yetkiniz yok. Birim yöneticiniz rolünüze bu yetkiyi verebilir.', 403);
     if (!$pub) $pinned = false;
 
     if ($id) {

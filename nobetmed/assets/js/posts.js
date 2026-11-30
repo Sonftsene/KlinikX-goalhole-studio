@@ -21,7 +21,7 @@ function renderShell() {
         <div class="grow"></div>
         <a class="btn ghost icon mobile-only" href="#/telefon" aria-label="Telefon rehberi" title="Telefon rehberi">${icon('phone')}</a>
         <button class="btn ghost icon mobile-only" data-act="search-open" aria-label="Ara">${icon('search')}</button>
-        <button class="btn primary desk-only" data-act="compose">${icon('plus')}Yeni içerik</button>
+        ${canCompose() ? html`<button class="btn primary desk-only" data-act="compose">${icon('plus')}Yeni içerik</button>` : ''}
         ${notifButtonHtml()}
         <a class="top-me" href="#/profil" id="topMe" aria-label="Hesabım" title="Hesabım">${avatar(S.me.name, 'sm')}</a>
         <button class="btn ghost icon desk-only" data-act="theme" aria-label="Tema" id="themeBtn">${icon(isDark() ? 'sun' : 'moon')}</button>
@@ -114,7 +114,7 @@ function renderNav() {
   setHTML($('#bottomNav'), html`
     ${tab('#/', icon('home'), uiL('bn:home', 'Ana sayfa', 'Alt menü (telefon)'), !r[0], c.unread, '', 'home')}
     ${modOn('nobet') ? tab(hubHref(), icon('calendar'), uiL('@nobet', 'Nöbet'), (['nobet', 'nobetim', 'rehber', 'taraf'].includes(r[0]) || NM_EXT.hubTabs.some((t) => t.href === '#/' + r[0])), 0, '', 'nobet') : tab('#/kaydedilenler', icon('bookmark'), 'Kaydedilenler', r[0] === 'kaydedilenler', 0, '', 'nobet')}
-    <button class="plus" data-act="compose" aria-label="Yeni içerik"><span class="pl">${icon('plus')}</span></button>
+    ${canCompose() ? html`<button class="plus" data-act="compose" aria-label="Yeni içerik"><span class="pl">${icon('plus')}</span></button>` : ''}
     ${tab('#/okunacak', icon('checkCircle'), uiL('bn:todo', 'Okunacaklar', 'Alt menü (telefon)'), r[0] === 'okunacak', c.todo, '', 'todo')}
     ${tab('#/menu', icon('grid'), uiL('bn:menu', 'Menü', 'Alt menü (telefon)'), ['menu', 'profil', 'yonetim'].includes(r[0]), isPublisherBase() ? pendingAdmin : 0, 'bn-menu')}`);
 }
@@ -741,7 +741,7 @@ ACT.share = () => {
 };
 
 /* ================= Editör ================= */
-ACT.compose = () => openComposer(null);
+ACT.compose = () => { if (!canCompose()) { toast('İçerik ekleme yetkiniz yok. Birim yöneticiniz rolünüze bu yetkiyi verebilir.', 'err'); return; } openComposer(null); };
 
 function openComposer(post) {
   const editing = !!post;
@@ -780,7 +780,7 @@ function openComposer(post) {
         ${composerExtraFields(post)}
         <div class="form-error hidden" data-err></div>
       </form>`,
-    foot: html`${isPublisher() ? html`<button class="btn desk-only" type="button" data-act="tpl-save" title="Bu metni sonra tekrar kullanmak için saklar">${icon('bookmark', 'sm')}Şablon olarak kaydet</button><div class="grow"></div>` : ''}<button class="btn" data-act="close-modal">Vazgeç</button><button class="btn primary" type="submit" form="composer">${icon('send', 'sm')}${editing ? 'Kaydet' : isPublisher() ? 'Yayımla' : 'Onaya gönder'}</button>`,
+    foot: html`${isPublisher() ? html`<button class="btn desk-only" type="button" data-act="tpl-save" title="Bu metni sonra tekrar kullanmak için saklar">${icon('bookmark', 'sm')}Şablon olarak kaydet</button><div class="grow"></div>` : ''}<button class="btn" data-act="close-modal">Vazgeç</button><button class="btn primary" type="submit" form="composer">${icon('send', 'sm')}${editing ? 'Kaydet' : isPublisher() || canPublishPost() ? 'Yayımla' : 'Onaya gönder'}</button>`,
   });
   const form = m.el.querySelector('#composer');
   form._st = st;

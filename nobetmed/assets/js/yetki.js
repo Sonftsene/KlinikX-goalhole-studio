@@ -36,7 +36,7 @@ ACT['role-remove'] = async (el) => {
 };
 function roleModal(ro) {
   const mods = YT.modules.filter((m) => m.on);
-  const cur = (k) => (ro && ro.perms[k]) || 'use';
+  const cur = (k) => (ro && ro.perms[k]) || (k === 'icerik' ? 'off' : 'use'); // içerik ekleme: üyelerde başlangıçta kapalı
   const m = openModal({ title: ro ? 'Rolü düzenle' : 'Yeni rol', size: 'wide', body: html`<form class="stack" id="roleF">
       <div class="field"><label>Rol adı</label><input class="input" name="name" required minlength="2" maxlength="80" value="${ro ? ro.name : ''}" placeholder="ör. Sorumlu hemşire"></div>
       <div class="role-grid">${mods.map((md) => html`<div class="role-row"><div class="grow"><div class="small"><b>${md.name}</b></div><div class="tiny faint">${md.desc}</div></div>

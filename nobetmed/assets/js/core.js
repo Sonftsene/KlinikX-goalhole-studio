@@ -657,6 +657,9 @@ function routeGone() { const h = location.hash; return () => location.hash !== h
 function routeMod() { return ROUTE_MOD[(location.hash || '').replace(/^#\/?/, '').split(/[/?]/)[0]] || null; }
 /** Yayıncı mı? Modül sayfasında o modüldeki yetkiye göre (ör. üyeye “Eksik personel: Yönetir” verilmiş olabilir) */
 const isPublisher = () => { const m = routeMod(); return m ? canManage(m) : isPublisherBase(); };
+/** İçerik (duyuru) ekleyebilir mi: yönetici / sorumlu ya da rolünde “İçerik ekleme” açık (4.62.0) */
+const canCompose = () => isPublisherBase() || !!(S.perm && S.perm.icerik && S.perm.icerik !== 'off');
+const canPublishPost = () => isPublisherBase() || !!(S.perm && S.perm.icerik === 'manage');
 function catIcon(cat, size = '') {
   return html`<span class="cat-ico ${size} tone-${cat.color}">${icon(cat.icon)}</span>`;
 }

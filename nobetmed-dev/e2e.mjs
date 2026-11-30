@@ -175,6 +175,19 @@ await expectText(m, 'Okudunuz ve onayladınız');
 await m.screenshot({ path: path.join(OUT, 'm-detail.png') });
 await m.keyboard.press('Escape');
 step('üye okundu onayı verdi');
+// 4.62.0: üyeler başlangıçta içerik ekleyemez (düğme yok, sunucu reddeder); yönetici rolle “Kullanır” verince öneri gönderir
+if (await m.locator('.bottom-nav [data-act=compose], .topbar [data-act=compose]').count()) errors.push('üyede içerik ekleme düğmesi görünüyor');
+const noPost = await m.evaluate(() => api('posts.save', { title: 'Yetkisiz içerik', body: 'x', category_id: S.categories[0].id }).then(() => 'kabul', (e) => e.message));
+if (noPost === 'kabul' || !/yetkiniz yok/.test(noPost)) errors.push('üye yetkisiz içerik ekleyebildi: ' + noPost);
+step('üye başlangıçta içerik ekleyemiyor (düğme yok, sunucu reddediyor)');
+await a.evaluate(async () => {
+  const r = await api('roles.save', { name: 'İçerik önerir', perms: { icerik: 'use' } });
+  const users = (await api('admin.users')).users || [];
+  for (const u of users.filter((x) => /Elif|Burak/.test(x.name))) await api('roles.assign', { user_id: u.id, role_id: r.id || (r.role && r.role.id) });
+});
+await m.reload();
+await m.waitForFunction(() => typeof S !== 'undefined' && S.me && S.perm && S.perm.icerik === 'use');
+step('yönetici “İçerik önerir” rolünü (İçerik ekleme: Kullanır) üyeye verdi');
 await m.click('.bottom-nav [data-act=compose]');
 await m.fill('#composer [name=title]', 'Nebülizatör temizliği eğitimi');
 await m.fill('#composer [name=body]', 'Çocuk hastalarda maske uyumu.');
