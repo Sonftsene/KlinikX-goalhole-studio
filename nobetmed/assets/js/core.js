@@ -457,6 +457,11 @@ const ICON_PATHS = {
   timer: 'M10 2h4 M12 14l3-3 M12 22a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z',
   grid: 'M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z',
   history: 'M3 3v5h5 M3.05 13A9 9 0 1 0 6 5.3L3 8 M12 7v5l4 2',
+  camera: 'M3 8.5A2 2 0 0 1 5 6.5h2.2L9 4.5h6l1.8 2H19a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z M12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z',
+  image: 'M4 5h16v14H4z M4 16l5-5 4 4 3-3 4 4 M15.5 9.5h.01',
+  scan: 'M4 8V5a1 1 0 0 1 1-1h3 M16 4h3a1 1 0 0 1 1 1v3 M20 16v3a1 1 0 0 1-1 1h-3 M8 20H5a1 1 0 0 1-1-1v-3 M7 12h10',
+  rotL: 'M3 12a9 9 0 1 0 3-6.7L3 8 M3 3v5h5',
+  rotR: 'M21 12a9 9 0 1 1-3-6.7L21 8 M21 3v5h-5',
 };
 function icon(name, cls = '') {
   const d = ICON_PATHS[name] || ICON_PATHS.folder;

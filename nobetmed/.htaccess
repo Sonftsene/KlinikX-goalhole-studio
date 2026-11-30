@@ -44,7 +44,7 @@ DirectoryIndex index.php
 <IfModule mod_expires.c>
     ExpiresByType application/manifest+json "access plus 7 days"
 </IfModule>
-<FilesMatch "\.(js|css|png|svg|woff2)$">
+<FilesMatch "\.(js|css|png|svg|woff2|traineddata)$">
     <IfModule mod_headers.c>
         Header set Cache-Control "public, max-age=2592000"
     </IfModule>

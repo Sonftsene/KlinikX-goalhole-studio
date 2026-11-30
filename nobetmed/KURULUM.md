@@ -1374,3 +1374,14 @@ Ay gece yarısında kapanan birimlerde ayın son günü tutulan 24 saatlik nöbe
   - **Ardışık gün nöbet olmasın**, **art arda iki hafta sonu nöbet olmasın**, **aynı hafta sonunda Cumartesi + Pazar olmasın**.
   - **Uyan kimse yoksa vardiyayı boş bırak:** işaretli değilse vardiya boş kalmasın diye seçenek o gün esnetilir ve mesajda “n vardiyada dağıtım seçeneği esnetildi” yazar; işaretliyse vardiya boş kalır, elle doldurursunuz.
   - Seçenekler birim kurallarına ek olarak uygulanır; saat eşitleme ve aralık takasları da seçenekleri bozmaz.
+
+## 83. Fotoğraftan nöbet listesi (4.61.0)
+- **Nerede:** Nöbet › Liste. Yayıncıda “Fotoğraftan” düğmesi (ve boş listede “Fotoğrafını çekin, tabloya çevirelim”); listeye fotoğraf yüklenirse “Tabloya çevir / Fotoğraf olarak yükle” sorulur. Herkes elindeki kâğıt listenin fotoğrafını “Fotoğraftan Excel” ile kendi için Excel’e çevirebilir (yüklemez).
+- **Adımlar:** 1) **Fotoğraf** — kamerayla çek ya da galeriden seç (bilgisayarda sürükle-bırak / Ctrl+V). Çekim ipuçları gösterilir. 2) **Kırp** — tablonun dört köşesi otomatik bulunur; büyüteçle elle düzeltilir, sola / sağa döndürülür. Fotoğraf bulanık, karanlık, düşük çözünürlüklü ya da parlamalıysa uyarılır. 3) **Oku** — tablo düzleştirilir, çizgiler, gün başlıkları (1–31), ad sütunu ve hücreler okunur; ay / yıl başlıktaki “AY: … YIL: …” yazısından bulunur. 4) **Kontrol** — düzenlenebilir tablo.
+- **Okunan kodlar:** kod sözlüğündeki her şey — 8 (gündüz), 16 (gece), 24 (tam gün), “8 16”, “16 8”, “8 8”, “8 24”, “24 8”, “0 8”, Yİ, Rp, Nİ, İ, G, N … ve sözlükte olmayan saat aralıkları.
+- **Kontrol ekranı:** belirsiz hücreler sarı, okunamayanlar kırmızı, düzeltilenler mavi. Hücreye dokununca fotoğraftaki hali büyütülmüş görünür; kod düğmeleriyle tek dokunuşta düzeltilir, “Kaydet, sıradaki” ile bir sonraki şüpheliye geçilir. Adlar kayıtlı kişilerle eşleştirilir (✓); satır eklenir / silinir; ay ve yıl değiştirilebilir.
+- **Çapraz denetim:** listedeki “Çalıştığı saat” sütunu (başlığı okunamasa da sayılardan bulunur) ve “TOPLAM” satırı okunur; okunan saatle tutmayan kişi satırı ve gün sütunu kırmızı işaretlenir — gözden kaçan yanlış okumayı yakalar.
+- **Uyarılar:** hücrelerin çoğu belirsizse “daha net çekin”, gün numaraları ya da ay okunamadıysa bildirilir; tablo çizgileri bulunamazsa ne yapılacağı yazılır.
+- **Sonuç:** “Excel indir” ya da “Listeye yükle” (seçili ay için yeni sürüm; nöbetler takvimlere, saat hesaplarına, Kim nöbette ve Taraf’a işlenir). Kontrol edilmeyen yer varsa sorulur.
+- **Gizlilik:** fotoğraf yalnız cihazda okunur (Tesseract, Apache-2.0, assets/vendor/tesseract); sunucuya ya da dış servise gönderilmez, yalnız oluşan Excel yüklenir. Okuma bileşeni (~13 MB) ilk kullanımda indirilir, sonra önbellekten açılır.
+- **Sınır:** çizgisiz (kenarlıksız) ya da el yazısı listeler güvenilir okunmaz; en iyi sonuç için tablo kadrajı doldurmalı, dik açıyla ve aydınlıkta çekilmeli.

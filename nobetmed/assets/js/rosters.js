@@ -130,9 +130,9 @@ function drawRosterInfo() {
       ${f ? html`<button class="btn sm" data-act="rs-full" title="Tam ekran">${icon('expand', 'sm')}<span class="desk-only">Tam ekran</span></button>
         <button class="btn sm icon" data-act="fv-dl" data-url="${f.url}" data-name="${f.name}" title="İndir" aria-label="İndir">${icon('download', 'sm')}</button>` : ''}
       ${isPublisher() ? html`
-        ${r.linked ? '' : html`<label class="btn sm primary">${icon('upload', 'sm')}<span>${!f ? 'Excel yükle' : mo ? `${periodLabel(mo.ym)} için yeni sürüm` : 'Yeni sürüm yükle'}</span><input type="file" hidden accept="${ROSTER_ACCEPT}" data-change="rs-file"></label>`}
+        ${r.linked ? '' : html`<button class="btn sm" data-act="fl-open" title="Kâğıt listenin fotoğrafını tabloya çevir">${icon('camera', 'sm')}<span>Fotoğraftan</span></button><label class="btn sm primary">${icon('upload', 'sm')}<span>${!f ? 'Excel yükle' : mo ? `${periodLabel(mo.ym)} için yeni sürüm` : 'Yeni sürüm yükle'}</span><input type="file" hidden accept="${ROSTER_ACCEPT}" data-change="rs-file"></label>`}
         <button class="btn sm icon" data-act="rs-menu" aria-label="Liste işlemleri">${icon('more', 'sm')}</button>`
-        : r.versions > 1 ? html`<button class="btn sm" data-act="rs-versions">${icon('history', 'sm')}Önceki sürümler</button>` : ''}
+        : html`${f ? html`<button class="btn sm" data-act="fl-open" title="Elinizdeki kâğıt listenin fotoğrafını Excel’e çevirin (yalnız sizde kalır)">${icon('camera', 'sm')}<span class="desk-only">Fotoğraftan Excel</span></button>` : ''}${r.versions > 1 ? html`<button class="btn sm" data-act="rs-versions">${icon('history', 'sm')}Önceki sürümler</button>` : ''}`}
     </div>`);
 }
 
@@ -179,7 +179,8 @@ function showRoster(id) {
       });
     } else {
       setHTML(el, isPublisher()
-        ? html`<label class="dropzone rs-drop">${icon('upload', 'lg')}<div style="margin-top:8px"><b>Excel dosyasını buraya sürükleyin</b> veya tıklayıp seçin</div><div class="hint">.xlsx, .xls, .ods, .csv — renkler, birleşik hücreler ve sütun genişlikleriyle görünür</div><input type="file" hidden accept="${ROSTER_ACCEPT}" data-change="rs-file"></label>`
+        ? html`<label class="dropzone rs-drop">${icon('upload', 'lg')}<div style="margin-top:8px"><b>Excel dosyasını buraya sürükleyin</b> veya tıklayıp seçin</div><div class="hint">.xlsx, .xls, .ods, .csv — renkler, birleşik hücreler ve sütun genişlikleriyle görünür</div><input type="file" hidden accept="${ROSTER_ACCEPT}" data-change="rs-file"></label>
+          <div class="fl-cta"><span class="small">Elinizde yalnız kâğıt liste mi var?</span><button class="btn sm" data-act="fl-open">${icon('camera', 'sm')}Fotoğrafını çekin, tabloya çevirelim</button></div>`
         : r.linked ? html`<div class="card empty"><div class="e-ico">${icon('link', 'lg')}</div><h3>Google E-Tablolar’dan bekleniyor</h3><p class="small">Tablodaki ilk değişiklikte burada görünecek.</p></div>`
         : html`<div class="card empty"><div class="e-ico">${icon('table', 'lg')}</div><h3>Bu liste henüz yüklenmedi</h3><p class="small">Yöneticiniz yüklediğinde burada açık olarak görünecek.</p></div>`);
     }
@@ -213,6 +214,12 @@ async function uploadRosterFile(file, opt = {}) {
   if (!file || RS.busy) return;
   const r = rosterById(RS.active);
   if (!r) return;
+  // Fotoğraf seçildiyse: tabloya çevirmeyi öner (4.61.0)
+  if (/^image\//.test(file.type || '') && !opt.asImage && typeof flOpen === 'function') {
+    const ch = await flAskImage();
+    if (!ch) return;
+    if (ch === 'ocr') { flOpen({ rosterId: r.id, file, ym: opt.ym || '' }); return; }
+  }
   // Hangi ay: verilmediyse dosyanın içinden okunur; açık olan aydan farklıysa sorulur; bulunamazsa ay seçilir
   let ym = opt.ym || null;
   if (!ym) {
