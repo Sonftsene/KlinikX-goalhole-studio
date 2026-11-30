@@ -91,6 +91,7 @@ try {
   await A.p.click('#ulCard [data-act=ul-preset][data-k=standart]');
   await A.p.click('#ulCard [data-act=ul-save]');
   await A.p.getByText('Ana sayfa herkes için kaydedildi').first().waitFor();
+  await A.p.waitForFunction(() => S.ui_layout && S.ui_layout.scope === 'publisher', null, { timeout: 8000 }).catch(() => {}); // kayıttan sonra düzen bir an sonra gelir
   const mine = await A.p.evaluate(() => S.ui_layout);
   if (!mine || mine.scope !== 'publisher' || mine.chips_big) fail('yöneticiye sorumlu düzeni uygulanmadı: ' + JSON.stringify(mine));
   const mm = (await call(M.p, 'boot')).ui_layout;

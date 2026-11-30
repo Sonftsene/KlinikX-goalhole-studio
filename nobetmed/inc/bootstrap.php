@@ -563,7 +563,7 @@ function nm_read_action(string $action): bool
         'mail.log', 'market.home', 'placement.counts', 'placement.today', 'report.reads', 'report.reviews', 'req.panel', 'req.periods',
         'rosters.versions', 'setup.status', 'sp.cfg', 'sp.inbox', 'cal.link', 'placement.sig'];
     // Adı okuma kalıbına uyan ama veri değiştiren uçlar
-    static $writes = ['chat.members', 'notif.policy.save', 'update.check', 'sa.update.check'];
+    static $writes = ['chat.members', 'notif.policy.save', 'update.check', 'sa.update.check', 'update.part', 'sa.update.part'];
     if (in_array($action, $writes, true)) return false;
     if (in_array($action, $reads, true)) return true;
     if (preg_match('/^(boot|live|counts|auth\.|me\.|billing\.|push\.|notif\.|qr\.|sa\.|passkey\.login|person\.card$|meal\.get$|shifts\.|people\.)/', $action)) return true;

@@ -147,18 +147,53 @@ function up_place(string $src, string $dst): void
 
 function up_info(bool $sa): void { up_who($sa); out(up_info_out()); }
 
+/**
+ * Paket parça parça gelir (4.61.0): büyük paket tek istekte sunucunun yükleme sınırına (post_max_size) takılmasın.
+ * Her parça ≤ 1,5 MB base64; i = sıra (0’da dosya sıfırlanır), n = toplam parça.
+ */
+function up_part(bool $sa): void
+{
+    up_who($sa);
+    global $IN;
+    $i = (int)($IN['i'] ?? -1);
+    $n = (int)($IN['n'] ?? 0);
+    if ($i < 0 || $n < 1 || $i >= $n || $n > 200) fail('Paket parçası geçersiz.');
+    $bin = base64_decode((string)($IN['data'] ?? ''), true);
+    if ($bin === false || $bin === '') fail('Paket parçası okunamadı.');
+    $f = up_dir() . '/paket.part';
+    if ($i === 0) @unlink($f);
+    clearstatcache(true, $f);
+    $have = is_file($f) ? filesize($f) : 0;
+    if ($i > 0 && (int)($_SESSION['up_part'] ?? -1) !== $i - 1) fail('Paket parçaları sırasız geldi. Lütfen yeniden yükleyin.', 409);
+    if ($have + strlen($bin) > UP_MAX) fail('Paket çok büyük.');
+    if (file_put_contents($f, $bin, FILE_APPEND | LOCK_EX) === false) fail('Paket kaydedilemedi (data klasörü yazılabilir olmalı).', 500);
+    $_SESSION['up_part'] = $i;
+    $_SESSION['up_parts'] = $n;
+    out(['ok' => true, 'received' => $have + strlen($bin)]);
+}
+
 function up_check(bool $sa): void
 {
     up_who($sa);
     global $IN;
-    $data = (string)($IN['zip'] ?? '');
-    if (!preg_match('#^data:[a-z/.+-]*;base64,#', $data)) fail('Paket okunamadı.');
-    $bin = base64_decode(substr($data, strpos($data, ',') + 1), true);
-    if ($bin === false || strlen($bin) < 1000) fail('Paket okunamadı.');
-    if (strlen($bin) > UP_MAX) fail('Paket çok büyük.');
     $f = up_dir() . '/paket.zip';
-    if (file_put_contents($f, $bin, LOCK_EX) === false) fail('Paket kaydedilemedi (data klasörü yazılabilir olmalı).', 500);
-    unset($bin);
+    if (!empty($IN['part'])) {
+        // Parça parça gelen paket
+        $p = up_dir() . '/paket.part';
+        if (!is_file($p) || (int)($_SESSION['up_part'] ?? -1) !== (int)($_SESSION['up_parts'] ?? 0) - 1) fail('Paket eksik yüklendi. Lütfen yeniden yükleyin.', 409);
+        if (filesize($p) < 1000) fail('Paket okunamadı.');
+        @unlink($f);
+        if (!@rename($p, $f)) fail('Paket kaydedilemedi (data klasörü yazılabilir olmalı).', 500);
+        unset($_SESSION['up_part'], $_SESSION['up_parts']);
+    } else {
+        $data = (string)($IN['zip'] ?? '');
+        if (!preg_match('#^data:[a-z/.+-]*;base64,#', $data)) fail('Paket okunamadı.');
+        $bin = base64_decode(substr($data, strpos($data, ',') + 1), true);
+        if ($bin === false || strlen($bin) < 1000) fail('Paket okunamadı.');
+        if (strlen($bin) > UP_MAX) fail('Paket çok büyük.');
+        if (file_put_contents($f, $bin, LOCK_EX) === false) fail('Paket kaydedilemedi (data klasörü yazılabilir olmalı).', 500);
+        unset($bin);
+    }
     try { $info = up_inspect($f); } catch (Throwable $e) { @unlink($f); throw $e; }
     $info['sha'] = hash_file('sha256', $f);
     $info['name'] = mb_substr(s('name', 120), 0, 120);
@@ -282,11 +317,13 @@ $GLOBALS['NM_BOOT'][] = fn(array $me): array => !nm_multi() && $me['role'] === '
 
 return [
     'sa.update.info' => fn() => up_info(true),
+    'sa.update.part' => fn() => up_part(true),
     'sa.update.check' => fn() => up_check(true),
     'sa.update.apply' => fn() => up_apply(true),
     'sa.update.rollback' => fn() => up_rollback(true),
     'sa.update.maint' => fn() => up_maint(true),
     'update.info' => fn() => up_info(false),
+    'update.part' => fn() => up_part(false),
     'update.check' => fn() => up_check(false),
     'update.apply' => fn() => up_apply(false),
     'update.rollback' => fn() => up_rollback(false),

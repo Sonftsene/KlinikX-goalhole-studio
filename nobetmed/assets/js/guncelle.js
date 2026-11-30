@@ -41,8 +41,16 @@ CHANGE['up-file'] = async (el) => {
   if (!/\.zip$/i.test(f.name)) return toast('ZIP dosyası seçin (dupcii-hostinger.zip).', 'err');
   UPC.busy = 'Paket yükleniyor ve denetleniyor…'; UPC.pkg = null; upDraw();
   try {
-    const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error('Dosya okunamadı.')); r.readAsDataURL(f); });
-    const d = await api(UPC.pre + '.check', { zip: data, name: f.name });
+    // Parça parça (1,5 MB): büyük paket sunucunun tek istek sınırına takılmasın (4.61.0)
+    const buf = new Uint8Array(await f.arrayBuffer());
+    const CH = 1536 * 1024, n = Math.max(1, Math.ceil(buf.length / CH));
+    const b64 = (u) => { let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(s); };
+    for (let i = 0; i < n; i++) {
+      UPC.busy = `Paket yükleniyor… %${Math.round((i / n) * 100)}`; upDraw();
+      await api(UPC.pre + '.part', { i, n, data: b64(buf.subarray(i * CH, (i + 1) * CH)) });
+    }
+    UPC.busy = 'Paket denetleniyor…'; upDraw();
+    const d = await api(UPC.pre + '.check', { part: 1, name: f.name });
     UPC.pkg = d.pkg; UPC.info = d;
   } catch (e) { toast(e.message, 'err'); }
   UPC.busy = false; upDraw();
