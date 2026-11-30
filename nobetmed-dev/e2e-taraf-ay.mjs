@@ -100,9 +100,11 @@ try {
   const mon = await call(A, 'placement.month', { month: ym }).catch(() => null);
   void mon;
   await set(false);
+  // Ayar kapalı: sayılar ay değişince sıfırlanmaz (önceki testlerden kalan geçişler de toplamdadır)
+  const inOff = await cnt(d(10));
   const nextOff = await cnt(first1);
-  if (nextOff !== 1) fail(`ayar kapalıyken sayı birikmedi: ${nextOff}`);
-  step(`aylık sıfırlama: ${ym} içinde Elif’in geçişi 1, ${first1}’de 0 (geçmiş ay kayıtta); ayar kapalıyken birikiyor (${nextOff})`);
+  if (inOff < 1 || nextOff !== inOff) fail(`ayar kapalıyken sayı birikmedi: ay içinde ${inOff}, ayın 1’inde ${nextOff}`);
+  step(`aylık sıfırlama: ${ym} içinde Elif’in geçişi 1, ${first1}’de 0 (geçmiş ay kayıtta); ayar kapalıyken birikiyor (${inOff} → ${nextOff})`);
   await call(A, 'placement.clear', { date: d(5) }).catch(() => {});
 
   // ---- 5) Arayüz ----

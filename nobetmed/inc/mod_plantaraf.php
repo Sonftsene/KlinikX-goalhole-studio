@@ -261,12 +261,46 @@ function a_plan_sides_auto(): void
     $xplan = [];
     $cross = [];
     $unfilled = [];
-    $cand = function (string $d, string $per, array $row, callable $okSide, bool $isCross) use (&$P, $field, $free, $canAdd, $hours, $weCount, $last7, &$xplan) {
+    // Aralık dengesi (4.60.0): tarafın gün gün ihtiyacından kişi başı hedef saat ve ideal nöbet aralığı
+    require_once __DIR__ . '/plan_space.php';
+    $nd = count($days);
+    $dayIdx = array_flip($days);
+    $avail = [];
+    foreach ($P as $k => $p) {
+        if (!$field($k)) continue;
+        $off = 0;
+        foreach ($days as $d) if (isset($p['req'][$d]) || (isset($p['days'][$d]) && ($p['days'][$d]['kind'] ?? '') !== 'shift')) $off++;
+        if ($nd - $off > 0) $avail[$k] = $nd - $off;
+    }
+    $Hs = []; $picks = 0.0; $Hall = 0.0;
+    foreach ($days as $d) foreach ($sides as $sd) {
+        $nq = $needs[$d][$sd['key']] ?? [];
+        $h = 8 * (float)($nq['day'] ?? 0) + 16 * (float)($nq['night'] ?? 0);
+        $Hs[$sd['key']] = ($Hs[$sd['key']] ?? 0) + $h;
+        $Hall += $h;
+        $picks += (float)($nq['day'] ?? 0) * max(1, count($dSet)) + (float)($nq['night'] ?? 0) * max(1, count($nSet));
+    }
+    $avgH = $picks > 0 ? max(1.0, $Hall / $picks) : 12.0;
+    $sumA = [];
+    foreach ($avail as $k => $a) $sumA[$P[$k]['side']] = ($sumA[$P[$k]['side']] ?? 0) + $a;
+    $target = []; $ideal = [];
+    foreach ($avail as $k => $a) {
+        $sk = $P[$k]['side'];
+        $target[$k] = ($Hs[$sk] ?? 0) * $a / max(1, $sumA[$sk] ?? 1);
+        $ideal[$k] = sp_ideal((float)$a, $target[$k], $avgH);
+    }
+    $cand = function (string $d, string $per, array $row, callable $okSide, bool $isCross) use (&$P, $field, $free, $canAdd, $hours, $weCount, $last7, &$xplan, $ideal, $target, $dayIdx, $nd, $avgH) {
         $we = day_type($d) !== 'weekday';
         $c = [];
         foreach ($P as $k => $p) {
             if (!$okSide($p['side']) || !$field($k) || !$free($k, $d) || !$canAdd($k, $d, $row)) continue;
-            $c[] = [[$isCross ? (int)($xplan[$k] ?? 0) : 0, $hours($k), $we ? $weCount($k) : 0, $last7($k, $d), random_int(0, 1000000)], $k];
+            // Karşıya geçiş sayısı → ideal aralığından erken gelmeyen → (saat açığı + nöbetine kalan gün) → hafta sonu → son 7 gün → kura
+            $I = $ideal[$k] ?? 4.0;
+            $dist = sp_dist($p['days'], $d);
+            $soon = $dist < sp_soon_limit($I) ? 1 : 0;
+            $exp = ($target[$k] ?? 0) * (($dayIdx[$d] ?? 0) + 1) / max(1, $nd);
+            $score = ($hours($k) - $exp) / $avgH - min($dist / $I, 1.5);
+            $c[] = [[$isCross ? (int)($xplan[$k] ?? 0) : 0, $soon, (int)floor($score * 2), $we ? $weCount($k) : 0, $last7($k, $d), random_int(0, 1000000)], $k];
         }
         return $c;
     };
@@ -361,6 +395,8 @@ function a_plan_sides_auto(): void
                     if ($gap <= 4) continue;
                     foreach ($auto[$hk] ?? [] as $d => $_) {
                         if (!$free($lk, $d)) continue;
+                        // Alan kişiyi sıkıştırma: ideal aralığı 3+ gün olana ardışık / gün aşırı nöbet verilmez
+                        if (sp_dist($P[$lk]['days'], $d) < (($ideal[$lk] ?? 0) >= 3 ? 3 : 2)) continue;
                         $row = $P[$hk]['days'][$d];
                         $per = shift_periods($row);
                         // Bütün nöbet
@@ -434,6 +470,32 @@ function a_plan_sides_auto(): void
             $balanced++;
         }
     }
+    // 4c) Aralık düzeltme: aynı taraftaki iki kişinin aynı kod ve gün türündeki otomatik nöbetleri takas edilir
+    //     (saat, hafta sonu sayısı ve tarafın gün gün sayısı aynı kalır); karşıya geçiş nöbetlerine dokunulmaz
+    $spaced = 0;
+    if ($ideal) {
+        $xd = [];
+        foreach ($cross as $x) $xd[swap_key((string)$x['name'])][$x['date']] = true;
+        $dd = []; $au = [];
+        foreach ($ideal as $k => $_) {
+            $dd[$k] = $P[$k]['days'];
+            $au[$k] = array_diff_key($auto[$k] ?? [], $xd[$k] ?? []);
+        }
+        $spaced = sp_smooth($dd, $au, $ideal, $first,
+            function ($k, $d) use (&$dd, $P) { return !isset($dd[$k][$d]) && !isset($P[$k]['req'][$d]); },
+            fn($k) => $P[$k]['side'],
+            fn($k, $t, $add, $rem) => swap_check($t, [$add], [$rem], $cfg, $P[$k]['name']) === null,
+            function ($a, $d1, $b, $d2) use (&$cells, $P) {
+                $ra = $P[$a]['rid']; $na = $P[$a]['name']; $rb = $P[$b]['rid']; $nb = $P[$b]['name'];
+                $c1 = $cells[$ra][$na][$d1]; $c2 = $cells[$rb][$nb][$d2];
+                unset($cells[$ra][$na][$d1], $cells[$rb][$nb][$d2]);
+                $cells[$ra][$na][$d2] = $c2; $cells[$rb][$nb][$d1] = $c1;
+            });
+        foreach ($ideal as $k => $_) {
+            $P[$k]['days'] = $dd[$k];
+            $auto[$k] = array_fill_keys(array_keys($au[$k]), true) + array_intersect_key($auto[$k] ?? [], $xd[$k] ?? []);
+        }
+    }
     // 5) Cuma / Cumartesi sorumlular (sırayla; o günün otomatik gündüzü varsa yerine)
     $teamDone = ['fri' => [], 'sat' => []];
     $teamCount = [];
@@ -468,7 +530,7 @@ function a_plan_sides_auto(): void
     }
     $outCells = [];
     foreach ($cells as $rid => $c) $outCells[$rid] = (object)array_filter($c, fn($x) => (bool)$x);
-    out(['cells' => (object)$outCells, 'filled' => max(0, $filled), 'unfilled' => $unfilled, 'cross' => $cross, 'team' => $teamDone, 'balanced' => $balanced, 'opts' => $opt]);
+    out(['cells' => (object)$outCells, 'filled' => max(0, $filled), 'unfilled' => $unfilled, 'cross' => $cross, 'team' => $teamDone, 'balanced' => $balanced, 'spaced' => $spaced, 'opts' => $opt]);
 }
 
 /** Denetim: her liste ayrı (kurallar önceki ayla), gün gün taraf kapsaması ve karşıya geçecek sayısı */

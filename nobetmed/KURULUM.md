@@ -1360,3 +1360,10 @@ Ay gece yarısında kapanan birimlerde ayın son günü tutulan 24 saatlik nöbe
 - **Ay içinde bölünmüş 24 tek nöbet:** bir gün “8 24” (ya da “16 24”), ertesi gün “24 8” / “0 8” yazılmışsa ertesi günün parçası tarafta ayrı nöbet sayılmaz, nöbet ertesi güne sarkmaz; yerleşimde kişi yalnız ilk günde görünür.
 - **Ay sonu / ay başı değişmez:** ayın son günü “8 24” + ayın 1’i “24 8” bölmesi eskisi gibi iki ayrı ayda sayılır.
 - Ayar kapalıyken her şey eskisi gibidir (sayılar birikir, parçalar ayrı görünür).
+
+## 82. Otomatik çizelgede dengeli nöbet aralıkları (4.60.0)
+- **Ne değişti:** “Otomatik doldur” (tek liste çizelgesi ve taraflı çizelge) artık kişinin nöbetlerini ay boyunca olabildiğince **eşit aralıkla** dağıtır. “Gün aşırı üst üste, ardından 4–5 gün boş” gibi sıkıştıran dağılımlar oluşmaz.
+- **Nasıl:** her kişi için ideal aralık hesaplanır (çalışabileceği gün ÷ beklenen nöbet sayısı; izin ve istek günleri düşülür). Seçimde nöbetine en çok gün kalmış ve saati geride olan öne geçer; ideal aralığın %60’ından erken gelecek olan geriye düşer.
+- **Sonradan düzeltme:** dağıtımdan sonra aynı kod ve aynı gün türündeki (hafta içi / hafta sonu) iki otomatik nöbet kişiler arasında takas edilerek aralıklar düzeltilir. Saatler, hafta sonu sayıları ve günün kapsaması değişmez; her takas birim kurallarıyla denetlenir. Saat eşitleme de alan kişiye ardışık ya da gün aşırı nöbet vermez.
+- **Dokunulmayanlar:** istekler (izin / boşluk günleri), elle yazılan hücreler, karşı tarafa geçiş nöbetleri ve sorumlu nöbetleri.
+- Mesajda “nöbet aralıkları dengelendi (n takas)” görünür.

@@ -548,7 +548,29 @@ function a_plan_auto(): void
     foreach ($people as $n) $outOf[$n] = plan_outside($data, $n);
     // Günün kapsaması: nöbet dışı kişinin yalnız ek nöbeti sayılır
     $haveOf = function ($d, $per) use (&$daysOf, $people, $data, $outOf) { $h = 0.0; foreach ($people as $n) if (isset($daysOf[$n][$d]) && plan_counts($data, $n, $d, $daysOf[$n][$d], $outOf[$n])) $h += shift_cover($daysOf[$n][$d])[$per]; return $h; };
-    $pick = function ($d, $row) use (&$daysOf, $people, $reqOf, $cfg, $gapUrgent, $hoursOf, $isWe, $weCount, $last7, $outOf) {
+    // Aralık dengesi (4.60.0): kişinin çalışabileceği gün sayısına göre hedef saat ve ideal nöbet aralığı
+    require_once __DIR__ . '/plan_space.php';
+    $pdays = plan_days($ym);
+    $nd = count($pdays);
+    $dayIdx = array_flip($pdays);
+    $avail = [];
+    foreach ($people as $n) {
+        if ($outOf[$n]) continue;
+        $off = 0;
+        foreach ($pdays as $d) if (isset($reqOf[$n][$d]) || (isset($daysOf[$n][$d]) && ($daysOf[$n][$d]['kind'] ?? '') !== 'shift')) $off++;
+        if ($nd - $off > 0) $avail[$n] = $nd - $off;
+    }
+    $Htot = 0.0; $picks = 0.0;
+    foreach ($pdays as $d) {
+        $nq = $data['needs'][day_type($d)] ?? ['day' => 0, 'night' => 0];
+        $Htot += 8 * (float)$nq['day'] + 16 * (float)$nq['night'];
+        $picks += $fRow ? max((float)$nq['day'], (float)$nq['night']) : (float)$nq['day'] + (float)$nq['night'];
+    }
+    $avgH = $picks > 0 ? max(1.0, $Htot / $picks) : 12.0;
+    $sumA = array_sum($avail) ?: 1;
+    $target = []; $ideal = [];
+    foreach ($avail as $n => $a) { $target[$n] = $Htot * $a / $sumA; $ideal[$n] = sp_ideal((float)$a, $target[$n], $avgH); }
+    $pick = function ($d, $row) use (&$daysOf, $people, $reqOf, $cfg, $gapUrgent, $hoursOf, $isWe, $weCount, $last7, $outOf, $ideal, $target, $dayIdx, $nd, $avgH) {
         $cands = [];
         foreach ($people as $n) {
             if (isset($daysOf[$n][$d]) || isset($reqOf[$n][$d]) || $outOf[$n]) continue;
@@ -556,12 +578,17 @@ function a_plan_auto(): void
             $try[$d] = $row;
             ksort($try);
             if (swap_check($try, [$d], [], $cfg, $n)) continue;
-            // Adalet: boşluk sınırına gelen → ay içinde az saat → (hafta sonu / tatilse) az hafta sonu nöbeti → son 7 günde az nöbet → kura
-            $cands[] = [$gapUrgent($n, $d), $hoursOf($n), $isWe($d) ? $weCount($n) : 0, $last7($n, $d), random_int(0, 1000000), $n];
+            // Adalet: boşluk sınırına gelen → ideal aralığından erken gelmeyen → (saat açığı + nöbetine kalan gün) → hafta sonu sayısı → son 7 gün → kura
+            $I = $ideal[$n] ?? 4.0;
+            $dist = sp_dist($daysOf[$n], $d);
+            $soon = $dist < sp_soon_limit($I) ? 1 : 0;
+            $exp = ($target[$n] ?? 0) * (($dayIdx[$d] ?? 0) + 1) / max(1, $nd);
+            $score = ($hoursOf($n) - $exp) / $avgH - min($dist / $I, 1.5);
+            $cands[] = [$gapUrgent($n, $d), $soon, (int)floor($score * 2), $isWe($d) ? $weCount($n) : 0, $last7($n, $d), random_int(0, 1000000), $n];
         }
         if (!$cands) return null;
         sort($cands);
-        return $cands[0][5];
+        return $cands[0][6];
     };
     $auto = []; // bu dağıtımda yazılan hücreler (eşitleme yalnız bunlara dokunur)
     $assign = function ($n, $d, $row) use (&$daysOf, &$cells, &$filled, &$auto) {
@@ -622,6 +649,8 @@ function a_plan_auto(): void
                 if ($gap <= 4) continue;
                 foreach ($auto[$hk] ?? [] as $d => $_) {
                     if (isset($daysOf[$lk][$d]) || isset($reqOf[$lk][$d])) continue;
+                    // Alan kişiyi sıkıştırma: ideal aralığı 3+ gün olana ardışık / gün aşırı nöbet verilmez
+                    if (sp_dist($daysOf[$lk], $d) < (($ideal[$lk] ?? 0) >= 3 ? 3 : 2)) continue;
                     $row = $daysOf[$hk][$d];
                     $opts = [[$row, null]];
                     if (shift_periods($row) === ['day', 'night'] && $partD && $partN) { $opts[] = [$partN, $partD]; $opts[] = [$partD, $partN]; }
@@ -648,7 +677,21 @@ function a_plan_auto(): void
             $balanced++;
         }
     }
-    out(['cells' => (object)$cells, 'rqw' => (object)$rqw, 'filled' => $filled, 'full' => $full, 'unfilled' => $unfilled, 'placed' => $placed, 'balanced' => $balanced]);
+    // Aralık düzeltme: aynı kod ve gün türündeki iki otomatik nöbet takas edilir (saat, hafta sonu ve kapsama aynı kalır)
+    $spaced = 0;
+    if ($ideal) {
+        $au = array_intersect_key($auto, $ideal);
+        $spaced = sp_smooth($daysOf, $au, $ideal, $first,
+            function ($n, $d) use (&$daysOf, $reqOf) { return !isset($daysOf[$n][$d]) && !isset($reqOf[$n][$d]); },
+            fn($n) => '',
+            fn($n, $t, $add, $rem) => swap_check($t, [$add], [$rem], $cfg, $n) === null,
+            function ($a, $d1, $b, $d2) use (&$cells) {
+                $c1 = $cells[$a][$d1]; $c2 = $cells[$b][$d2];
+                unset($cells[$a][$d1], $cells[$b][$d2]);
+                $cells[$a][$d2] = $c2; $cells[$b][$d1] = $c1;
+            });
+    }
+    out(['cells' => (object)$cells, 'rqw' => (object)$rqw, 'filled' => $filled, 'full' => $full, 'unfilled' => $unfilled, 'placed' => $placed, 'balanced' => $balanced, 'spaced' => $spaced]);
 }
 
 /** Birim kuralları (çizelge ekranından; yönetici ve yayıncı): değişim / ilan / çağrı / çizelge hepsi bunlara uyar */
