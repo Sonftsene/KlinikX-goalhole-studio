@@ -201,3 +201,18 @@ function sp_viol(array $days, string $first, array $o): int
     }
     return $v;
 }
+
+/** Ayın içindeki en uzun nöbet aralığı (gün) */
+function sp_maxgap(array $days, string $first): int
+{
+    $ds = sp_shift_dates($days);
+    $m = 0;
+    for ($i = 1; $i < count($ds); $i++) if ($ds[$i] >= $first) $m = max($m, sp_diff($ds[$i - 1], $ds[$i]));
+    return $m;
+}
+
+/** Hamle sonrası aralık uzamıyor mu: en uzun aralık eskisini ve ideal aralığın 1,6 katını aşmasın */
+function sp_gap_ok(array $old, array $new, string $first, float $I): bool
+{
+    return sp_maxgap($new, $first) <= max(sp_maxgap($old, $first), (int)ceil($I * 1.6));
+}

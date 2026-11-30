@@ -97,7 +97,12 @@ try {
     if (cov.length || r.unfilled.length) fail(`gündüz/gece düzeni: kapsama eksik (${cov.slice(0, 3).join(', ')})`);
     for (const [n, ds] of Object.entries(reqs)) for (const dd of Object.keys(ds)) if (H[(r.cells[n] || {})[dd]]) fail(`${n} boşluk istediği ${dd} günü nöbete yazıldı`);
     const tight1 = m.reduce((a, x) => a + x.gaps.filter((g) => g <= 1).length, 0);
-    const maxGap = Math.max(...m.map((x) => x.max));
+    // İsteğiyle boş kalan günler aralığa eklenir (ör. 3 gün boşluk isteyenin aralığı doğal olarak uzar)
+    const maxGap = Math.max(...m.map((x) => {
+      const ds = Object.keys(r.cells[x.name] || {}).filter((k) => H[r.cells[x.name][k]]).sort();
+      const rq = Object.keys(reqs[x.name] || {});
+      return Math.max(0, ...ds.slice(1).map((k, i) => diff(ds[i], k) - rq.filter((q) => q > ds[i] && q < k).length));
+    }));
     const hs = m.map((x) => x.hours);
     const spread = Math.max(...hs) - Math.min(...hs);
     if (!w2 || tight1 > w2.tight1 || maxGap > w2.maxGap) w2 = { tight1, maxGap, spread, m };

@@ -411,7 +411,7 @@ function a_plan_sides_auto(): void
                     foreach ($auto[$hk] ?? [] as $d => $_) {
                         if (!$free($lk, $d)) continue;
                         // Alan kişiyi sıkıştırma: ideal aralığı 3+ gün olana ardışık / gün aşırı nöbet verilmez
-                        if ($guard && $dist['spread'] !== 'off' && sp_dist($P[$lk]['days'], $d) < (($ideal[$lk] ?? 0) >= 3 ? 3 : 2)) continue;
+                        if ($dist['spread'] !== 'off' && sp_dist($P[$lk]['days'], $d) < ($guard && ($ideal[$lk] ?? 0) >= 3 ? 3 : 2)) continue;
                         $row = $P[$hk]['days'][$d];
                         $per = shift_periods($row);
                         // Bütün nöbet

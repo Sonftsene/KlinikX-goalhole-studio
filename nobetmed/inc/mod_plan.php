@@ -666,7 +666,7 @@ function a_plan_auto(): void
                 foreach ($auto[$hk] ?? [] as $d => $_) {
                     if (isset($daysOf[$lk][$d]) || isset($reqOf[$lk][$d])) continue;
                     // Alan kişiyi sıkıştırma: ideal aralığı 3+ gün olana ardışık / gün aşırı nöbet verilmez
-                    if ($guard && $dist['spread'] !== 'off' && sp_dist($daysOf[$lk], $d) < (($ideal[$lk] ?? 0) >= 3 ? 3 : 2)) continue;
+                    if ($dist['spread'] !== 'off' && sp_dist($daysOf[$lk], $d) < ($guard && ($ideal[$lk] ?? 0) >= 3 ? 3 : 2)) continue;
                     $row = $daysOf[$hk][$d];
                     $opts = [[$row, null]];
                     if (shift_periods($row) === ['day', 'night'] && $partD && $partN) { $opts[] = [$partN, $partD]; $opts[] = [$partD, $partN]; }
@@ -686,7 +686,45 @@ function a_plan_auto(): void
                     }
                 }
             }
-            if (!$best) { if ($guard) { $guard = false; continue; } break; }
+            if (!$best) {
+                // Takas: fazla çalışanın uzun nöbeti ile az çalışanın kısa nöbeti yer değiştirir (ör. 16-08 ↔ 08-16 → 8 saat geçer).
+                // Günlerin kapsaması ve hafta sonu sayıları aynı kalır; ikisine de ardışık gün düşmez, kurallar ve seçenekler denetlenir.
+                $ex = null;
+                foreach ($his as $hk) foreach ($los as $lk) {
+                    if (microtime(true) - $t0 > 10) break 2;
+                    $gap = $dev[$hk] - $dev[$lk];
+                    if ($gap <= 4) continue;
+                    foreach ($auto[$hk] ?? [] as $d1 => $_) {
+                        if (isset($daysOf[$lk][$d1]) || isset($reqOf[$lk][$d1])) continue;
+                        $rA = $daysOf[$hk][$d1];
+                        foreach ($auto[$lk] ?? [] as $d2 => $__) {
+                            if ($d2 === $d1 || isset($daysOf[$hk][$d2]) || isset($reqOf[$hk][$d2]) || $isWe($d1) !== $isWe($d2)) continue;
+                            $rB = $daysOf[$lk][$d2];
+                            $h = (float)($rA['hours'] ?? 0) - (float)($rB['hours'] ?? 0);
+                            if ($h <= 0 || $h >= $gap) continue;
+                            $gain = 2 * $h * ($gap - $h);
+                            if ($ex && $gain <= $ex['gain']) continue;
+                            $tl = $daysOf[$lk]; unset($tl[$d2]); $tl[$d1] = $rA; ksort($tl);
+                            $th = $daysOf[$hk]; unset($th[$d1]); $th[$d2] = $rB; ksort($th);
+                            if ($dist['spread'] !== 'off' && (sp_dist($tl, $d1) < 2 || sp_dist($th, $d2) < 2 || !sp_gap_ok($daysOf[$lk], $tl, $first, $ideal[$lk] ?? 4.0) || !sp_gap_ok($daysOf[$hk], $th, $first, $ideal[$hk] ?? 4.0))) continue;
+                            if (swap_check($tl, [$d1], [$d2], $cfg, $lk) || swap_check($th, [$d2], [$d1], $cfg, $hk)) continue;
+                            if (sp_viol($tl, $first, $dist) > sp_viol($daysOf[$lk], $first, $dist) || sp_viol($th, $first, $dist) > sp_viol($daysOf[$hk], $first, $dist)) continue;
+                            $ex = ['gain' => $gain, 'hk' => $hk, 'lk' => $lk, 'd1' => $d1, 'd2' => $d2, 'tl' => $tl, 'th' => $th];
+                        }
+                    }
+                }
+                if ($ex) {
+                    ['hk' => $hk, 'lk' => $lk, 'd1' => $d1, 'd2' => $d2] = $ex;
+                    $daysOf[$hk] = $ex['th']; $daysOf[$lk] = $ex['tl'];
+                    $cA = $cells[$hk][$d1]; $cB = $cells[$lk][$d2];
+                    unset($cells[$hk][$d1], $cells[$lk][$d2], $auto[$hk][$d1], $auto[$lk][$d2]);
+                    $cells[$hk][$d2] = $cB; $cells[$lk][$d1] = $cA; $auto[$hk][$d2] = 1; $auto[$lk][$d1] = 1;
+                    $balanced++;
+                    continue;
+                }
+                if ($guard) { $guard = false; continue; }
+                break;
+            }
             ['hk' => $hk, 'lk' => $lk, 'd' => $d, 'give' => $give, 'keep' => $keep] = $best;
             if ($keep) { $daysOf[$hk][$d] = $keep; $cells[$hk][$d] = $keep['code']; }
             else { unset($daysOf[$hk][$d], $cells[$hk][$d], $auto[$hk][$d]); }
