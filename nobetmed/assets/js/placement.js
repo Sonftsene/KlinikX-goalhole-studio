@@ -1120,7 +1120,7 @@ NM_EXT.homeCards.push({
     r.sides.forEach((sd) => sd.units.forEach((u) => { sideOf[u] = sd.key; }));
     const person = (s) => {
       const moved = s.status !== 'off' && s.unit !== PL_TEAM && s.side && sideOf[s.unit] && sideOf[s.unit] !== s.side;
-      return html`<span class="pl-hp ${moved ? 'in' : ''} ${s.status === 'off' ? 'off' : ''} ${plIsMe(s.name) ? 'me' : ''}" title="${s.code || PL_PER[s.period]}${moved ? ' · ' + plSideName(s.side, src) + ' listesinden' : ''}"><span class="pl-hpn">${pName(plName(s.name))}</span> <small>(${s.cross_total})</small>${s.period !== '24' && s.status !== 'off' ? html` <small class="pl-hper">${PL_PER_WORD[s.period]}</small>` : ''}${s.status === 'off' ? html` <span class="pl-tag off">Ofl. ${PL_PER_WORD[s.period]}</span>` : ''}${s.status === 'called' && !s.plain ? html` <span class="pl-tag called">Çağrıldı</span>` : ''}</span>`;
+      return html`<span class="pl-hp ${moved ? 'in' : ''} ${s.status === 'off' ? 'off' : ''} ${plIsMe(s.name) ? 'me' : ''}" title="${s.code || PL_PER[s.period]}${moved ? ' · ' + plSideName(s.side, src) + ' listesinden' : ''}"><i class="pl-dot p-${s.status === 'off' ? 'off' : s.period}" aria-hidden="true"></i><span class="pl-hpn">${pName(plName(s.name))}</span> <small>(${s.cross_total})</small>${s.period !== '24' && s.status !== 'off' ? html` <small class="pl-hper">${PL_PER_WORD[s.period]}</small>` : ''}${s.status === 'off' ? html` <span class="pl-tag off">Ofl. ${PL_PER_WORD[s.period]}</span>` : ''}${s.status === 'called' && !s.plain ? html` <span class="pl-tag called">Çağrıldı</span>` : ''}</span>`;
     };
     const body = work.length
       ? html`<div class="pl-hgrid">${units.map((u) => {
@@ -1129,9 +1129,10 @@ NM_EXT.homeCards.push({
         })}</div>
         ${sb.length ? html`<div class="pl-hsb"><span class="tiny faint">(Nöbete gelecek kişi)</span>${sb.map((s) => html`<span class="pl-hp sb ${plIsMe(s.name) ? 'me' : ''}">${pName(plName(s.name))}</span>`)}</div>` : ''}`
       : html`<div class="pl-hempty small muted">${icon('clock', 'sm')}<span class="grow">Bugünün blok yerleşimi henüz yapılmadı${r.on_duty ? ` · ${r.on_duty} kişi nöbette` : ''}.</span>${r.can_edit ? html`<a class="btn sm primary" href="#/taraf/${r.date}">Yerleştir</a>` : ''}</div>`;
+    const legend = work.length ? html`<div class="pl-dlegend tiny"><span><i class="pl-dot p-day"></i>Gündüz</span><span><i class="pl-dot p-night"></i>Gece</span><span><i class="pl-dot p-24"></i>24 saat</span><span class="faint">( ) bu ay geçiş</span></div>` : '';
     setHTML(el, html`<div class="card pl-home"><div class="card-head"><h3>${icon('layers', 'sm')} Bugün bloklar</h3>
       ${r.mine ? html`<span class="badge brand pl-mine">Siz: ${r.mine}</span>` : ''}
-      ${r.can_edit && work.length ? html`<button class="btn ghost icon sm" data-act="pl-share-home" data-date="${r.date}" title="Paylaş" aria-label="Paylaş">${icon('send', 'sm')}</button>` : ''}<a class="small" href="#/taraf/${r.date}">Tümü</a></div>${body}
+      ${r.can_edit && work.length ? html`<button class="btn ghost icon sm" data-act="pl-share-home" data-date="${r.date}" title="Paylaş" aria-label="Paylaş">${icon('send', 'sm')}</button>` : ''}<a class="small" href="#/taraf/${r.date}">Tümü</a></div>${legend}${body}
       <div class="tiny faint pl-hfoot">${work.length ? html`<details class="grow pl-legend"><summary>${icon('info', 'sm')} Simgeler</summary>( ) karşı tarafa toplam geçiş · <span class="pl-hp in sm">renkli</span> karşı taraftan gelen</details>` : html`<span class="grow"></span>`}
         <a class="pl-hist" href="#/taraf/${plAddDays(r.date, -1)}">${icon('history', 'sm')}Geçmiş günler</a></div></div>`);
   },

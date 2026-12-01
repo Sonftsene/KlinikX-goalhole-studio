@@ -57,7 +57,7 @@ try {
   const info = await hc.evaluate((el) => ({ cls: el.className, cols: getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length, h: el.querySelector('.hchip') ? el.querySelector('.hchip').getBoundingClientRect().height : 0, sw: document.documentElement.scrollWidth, w: innerWidth }));
   if (!/\bbig\b/.test(info.cls) || !/hs-xl/.test(info.cls) || !/hs-cols/.test(info.cls)) fail('üyenin ana sayfasında kutu sınıfları yok: ' + info.cls);
   if (info.cols !== 3) fail('telefonda yan yana 3 kutu değil: ' + info.cols);
-  if (info.h < 120) fail('“Çok büyük” kutu yüksekliği küçük: ' + info.h);
+  if (info.h < 100) fail('“Çok büyük” kutu yüksekliği küçük: ' + info.h);
   if (info.sw > info.w + 1) fail('ana sayfada yatay taşma: ' + info.sw);
   await M.screenshot({ path: path.join(OUT, 'tasarim-kutular-telefon.png') });
   step(`kısayol kutusu: yönetici “Çok büyük” + telefonda 3 yan yana seçti; üyede ${info.cols} sütun, kutu ${Math.round(info.h)} px; geçersiz değer temizlendi`);

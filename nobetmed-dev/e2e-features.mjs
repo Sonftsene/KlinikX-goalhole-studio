@@ -43,9 +43,9 @@ await login(m, 'elif@test.com', 'YeniSifre99');
 
 // 1) Ana sayfa: sıradaki nöbet + bugün nöbette
 await m.goto(BASE + '#/');
-await m.locator('#heroShift .hs-t').waitFor();
+await m.locator('#heroShift .hs-t, #heroShift .hs2').waitFor();
 const kpi = await m.locator('#heroShift').innerText();
-if (!/nöbetiniz var|nöbettesiniz/.test(kpi)) fail('Bugün kartı: ' + kpi);
+if (!/nöbetiniz var|nöbettesiniz|Sıradaki nöbet/.test(kpi)) fail('Bugün kartı: ' + kpi);
 if (!(await m.locator('.hero .hchip[href="#/okunacak"]').count())) fail('okunacak çipi yok');
 await m.locator('#todayCard .duty-chip').first().waitFor({ timeout: 8000 }).catch(() => fail('bugün nöbette kartı boş'));
 await m.screenshot({ path: path.join(OUT, 'f-home-mobile.png') });
@@ -421,7 +421,7 @@ if (!(await m.evaluate(() => document.documentElement.classList.contains('fs-lg'
 await m.reload();
 if (!(await m.evaluate(() => document.documentElement.classList.contains('fs-lg')))) fail('büyük yazı hatırlanmadı');
 await m.goto(BASE + '#/');
-await m.locator('#heroShift .hs-t').waitFor();
+await m.locator('#heroShift .hs-t, #heroShift .hs2').waitFor();
 await m.screenshot({ path: path.join(OUT, 'f-home-buyuk.png') });
 await m.goto(BASE + '#/profil/gorunum');
 await m.click('[data-act=pf-set][data-k=fs][data-v=""]');

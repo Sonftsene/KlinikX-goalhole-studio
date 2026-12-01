@@ -1386,3 +1386,16 @@ Ay gece yarısında kapanan birimlerde ayın son günü tutulan 24 saatlik nöbe
 - **Gizlilik:** fotoğraf yalnız cihazda okunur (Tesseract, Apache-2.0, assets/vendor/tesseract); sunucuya ya da dış servise gönderilmez, yalnız oluşan Excel yüklenir. Okuma bileşeni (~13 MB) ilk kullanımda indirilir, sonra önbellekten açılır.
 - **Sınır:** çizgisiz (kenarlıksız) ya da el yazısı listeler güvenilir okunmaz; en iyi sonuç için tablo kadrajı doldurmalı, dik açıyla ve aydınlıkta çekilmeli.
 - **Güncelleme paketi parça parça yüklenir (4.61.0):** paket okuma bileşeniyle büyüdüğü için uygulama içi güncelleme artık 1,5 MB’lık parçalarla gönderilir; sunucunun yükleme sınırı düşük olsa da güncelleme yapılır. (4.60.0 ve öncesinden bu sürüme geçerken eski yükleyici kullanılır: “Paket çok büyük / okunamadı” derse paketi bir kez hPanel Dosya Yöneticisi’yle yükleyin.)
+
+## 84. Sistem yöneticisi: üç seviyeli birim ayarları, birimler arası geçiş, yeni ana sayfa (4.62.0)
+- **Birime yönetici olarak geçiş:** sistem yöneticisi her birime listeye eklenmeden, sanal yönetici olarak girer. Birimin içindeyken üstteki şeritte **Birim değiştir** ile başka birime, hastane ayarlarına ya da tüm birimlerin ayarlarına doğrudan geçer; **Sistem paneli** ile çıkar. Giriş / çıkış birimin ve sistemin günlüğüne yazılır.
+- **Ayarları üç seviyede yönetme:** Sistem paneli › **Tüm birimlerin ayarları** ya da hastanenin **Hastane ayarları** düğmesi bir **şablona** girer: birim yöneticisinin ayar ekranının aynısıdır. Değiştirip üst şeritteki **Ayarları uygula** ile grupları seçin:
+  - Genel · Bildirimler · E-posta sunucusu · Nöbet kuralları · Vardiya kodları · Ana sayfa düzeni · Sayfa ve menü adları · Duyuru bandı · Resmî liste şablonu
+  - Uygulanan grup o kapsamdaki birimlerin kendi ayarına yazılır. **Özel olan geneli geçer:** hastane ayarı tüm birimler ayarını, birim ayarı hastane ayarını geçersiz kılar; daha özel ayarı olan birim üstten yapılan uygulamadan etkilenmez.
+  - **Kilitle:** kilitli grubu birim yöneticisi değiştiremez (sunucu korur); ayar ekranında “Sistem yöneticisi belirledi” yazar, alanlar kapalıdır.
+  - **Tek birim:** birimin içindeyken “Ayarları uygula” o birimin ayarlarını sabitler (üstteki uygulamalar artık değiştirmez) ve isterse kilitler.
+  - **Kaldır:** katman kaldırılınca birimler mevcut değerlerini korur, kilit kalkar.
+  - **Yeni birim** açıldığında geçerli katmanları ilk açılışta kendiliğinden alır.
+  - Birim adı, logo, nöbet listeleri ve taraf bağlantıları, Google Tablo bağlantıları birime özeldir, dağıtılmaz. Modüller ayrı yerde (birim / hastane menüsü › Modüller).
+- **İçerik ekleme yetkisi:** üyeler başlangıçta duyuru / içerik ekleyemez. Roller ekranında bir role “İçerik ekleme” verilir: **Kullanır** öneri gönderir (onaya düşer), **Yönetir** doğrudan yayımlar. Yönetici ve sorumlular her zaman ekler.
+- **Yeni ana sayfa:** sıradaki / şu anki nöbet marka renginde dolu kartta (saat aralığı, kalan süre, ilerleme); büyük kısayollar “Kısayollar” kartında renkli simge kutularıyla (sayılar rozet); Bugün bloklar’da dönem renkli noktayla (gündüz / gece / 24 saat).

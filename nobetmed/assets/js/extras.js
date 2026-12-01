@@ -157,7 +157,9 @@ function heroHtml() {
   return html`<section class="hero" data-home="hero">
     <div class="hero-head"><div><h1>${greeting()}, ${first}</h1><p>${now.getDate()} ${TR_MONTHS[now.getMonth()]} ${now.getFullYear()}, ${TR_DAYS[now.getDay()]}</p></div></div>
     <a class="hero-shift" id="heroShift" href="#/nobetim"><span class="hs-ico tone-slate">${icon('calendar')}</span><span class="grow"><span class="skel" style="display:block;height:18px;width:62%"></span><span class="skel" style="display:block;height:13px;width:40%;margin-top:8px"></span></span></a>
-    <div class="${heroChipsCls()}" style="${heroChipsStyle()}" data-home="chips">${heroChipsHtml()}</div>
+    ${heroChipsBig() ? html`<div class="hc-card"><div class="hc-head"><h2>Kısayollar</h2>${chipCanEdit() ? html`<button type="button" class="hc-edit" data-act="chips-edit">Düzenle</button>` : ''}</div>
+      <div class="${heroChipsCls()}" style="${heroChipsStyle()}" data-home="chips">${heroChipsHtml()}</div></div>`
+    : html`<div class="${heroChipsCls()}" style="${heroChipsStyle()}" data-home="chips">${heroChipsHtml()}</div>`}
   </section>`;
 }
 /* ---------------- Ana sayfa kısayolları (kişiye özel; hesabına kaydedilir) ---------------- */
@@ -197,6 +199,7 @@ function heroChipsHtml() {
   const c = S.counts;
   const pend = (c.pending_posts || 0) + (isAdmin() ? c.pending_users || 0 : 0);
   const cat = chipCatalog();
+  if (heroChipsBig()) return heroTilesHtml(cat, pend);
   const one = (id) => {
     if (id === 'todo') return html`<a class="hchip ${c.todo ? 'warn' : 'ok'}" href="#/okunacak">${icon(c.todo ? 'alert' : 'checkCircle', 'sm')}${c.todo ? html`<span>Okuman gereken <b data-count="todo">${c.todo}</b></span>` : html`<span>Okunacak yok</span>`}</a>`;
     if (id === 'unread') return html`<button class="hchip ${c.unread ? 'brand' : ''}" data-act="feed-filter" data-filter="unread">${icon('bell', 'sm')}<span>Yeni <b data-count="unread">${c.unread}</b></span></button>`;
@@ -206,6 +209,36 @@ function heroChipsHtml() {
     return html`<a class="hchip" href="${x.href}">${x.svg ? raw(x.svg) : icon(x.ic || 'star', 'sm')}<span>${x.label}</span></a>`;
   };
   return html`${chipList().map(one)}${chipCanEdit() ? html`<button type="button" class="hchip ghost" data-act="chips-edit" aria-label="Kısayolları düzenle" title="Kısayolları düzenle">${icon('edit', 'sm')}</button>` : ''}`;
+}
+/** Büyük kısayollar (4.62.0 tasarım): renkli simge kutusu + kısa ad; sayı simgenin köşesinde rozet */
+function heroChipsBig() { const L = S.ui_layout; return !!(L && L.chips_big); }
+const HC_TINT = ['v', 'b', 'g', 'o', 'p', 't'];
+function hcTint(id, label) {
+  const k = trLower(String(label || id));
+  if (/okunacak|onay|bildirim|yeni/.test(k)) return 'p';
+  if (/ilan|değiş|devir|ekstra|ai\b|yapay/.test(k)) return 'o';
+  if (/istek|hasta|izin|okun/.test(k)) return 'g';
+  if (/liste|basamak|çizelge|tablo/.test(k)) return 'b';
+  if (/ayar|profil|hesab|menü/.test(k)) return 's';
+  if (/takvim|nöbet|taraf|kura|blok/.test(k)) return 'v';
+  let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return HC_TINT[h % HC_TINT.length];
+}
+function heroTilesHtml(cat, pend) {
+  const c = S.counts;
+  const tile = (href, act, ic, label, n, tint) => {
+    const inner = html`<span class="hc-ic t-${tint}">${ic}${n ? html`<span class="hc-badge">${n > 99 ? '99+' : n}</span>` : ''}</span><span class="hc-l">${label}</span>`;
+    return act ? html`<button type="button" class="hchip hc-tile" data-act="${act}" data-filter="unread">${inner}</button>` : html`<a class="hchip hc-tile" href="${href}">${inner}</a>`;
+  };
+  const one = (id) => {
+    if (id === 'todo') return tile('#/okunacak', '', icon(c.todo ? 'alert' : 'checkCircle'), 'Okunacak', c.todo, 'p');
+    if (id === 'unread') return tile('', 'feed-filter', icon('bell'), 'Yeni içerik', c.unread, 'p');
+    if (id === 'pend') return isPublisher() && pend ? tile(c.pending_posts ? '#/yonetim/onaylar' : '#/yonetim/kullanicilar', '', icon('inbox'), 'Onay bekleyen', pend, 'o') : '';
+    const x = cat.find((k) => k.id === id);
+    if (!x || !x.href) return '';
+    return tile(x.href, '', x.svg ? raw(x.svg) : icon(x.ic || 'star'), x.label, 0, hcTint(id, x.label));
+  };
+  return html`${chipList().map(one)}`;
 }
 /** Büyük kısayol kutuları: boyut (s/m/l/xl) ve telefonda yan yana kutu sayısı — yöneticinin “Herkes için ana sayfa” ayarı (4.56.0) */
 function heroChipsCls() { const L = S.ui_layout; return 'hero-chips' + (L && L.chips_big ? ' big hs-' + (L.chips_size || 'm') + (L.chips_cols ? ' hs-cols' : '') : ''); }
@@ -247,8 +280,27 @@ ACT['chips-edit'] = () => {
   $('#chSave', m.el).addEventListener('click', () => save(fixed && !sel.length ? null : sel.slice(0, 12)));
   $('#chDef', m.el).addEventListener('click', () => save(null));
 };
+/** Nöbetin başlangıç / bitiş anı (ertesi güne taşan dahil) */
+function hsSpan(e) {
+  if (!e || !e.start || !e.end) return null;
+  const s = parseDT(e.date + ' ' + e.start);
+  let en = parseDT(e.date + ' ' + (e.end === '24:00' ? '23:59' : e.end));
+  if (e.end === '24:00') en = new Date(en.getTime() + 60000);
+  if (en <= s) en = new Date(en.getTime() + DAY_MS);
+  return [s, en];
+}
+const hsDur = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); const h = Math.floor(m / 60); return h ? `${h} sa ${m % 60} dk` : `${m} dk`; };
+/** Ana sayfa nöbet kartı (4.62.0 tasarım): durum etiketi, kod, büyük saat aralığı, kalan süre ve ilerleme */
+function hsCard(kind, pill, code, big, meta, side) {
+  return html`<span class="hs2 hs2-${kind}"><span class="hs2-top"><span class="hs2-pill"><i></i>${pill}</span>${code ? html`<span class="hs2-code">${code}</span>` : ''}</span>
+    <span class="hs2-main"><span class="hs2-big">${big}</span>${side ? html`<span class="hs2-side">${side}</span>` : ''}</span>
+    ${meta ? html`<span class="hs2-meta">${meta}</span>` : ''}</span>`;
+}
 function heroShiftHtml(my) {
   const box = (tone, ic, t, sub) => html`<span class="hs-ico tone-${tone}">${icon(ic)}</span><span class="grow" style="min-width:0"><span class="hs-t">${t}</span><span class="hs-s">${sub}</span></span>${icon('chevR', 'sm')}`;
+  const k = $('#heroShift');
+  const setKind = (c) => { if (k) k.classList.toggle('hs-fill', c); };
+  setKind(false);
   if (!my.has_data) return box('slate', 'table', 'Nöbet listesi bekleniyor', 'Liste yüklenince nöbetleriniz burada görünür.');
   const ent = my.entries || [];
   if (!ent.length) return box('slate', 'search', 'Listede adınız bulunamadı', `Portaldaki adınız (“${S.me.name}”) listedekiyle aynı olmalı.`);
@@ -257,12 +309,22 @@ function heroShiftHtml(my) {
   const sm = monthList.length && typeof summarizeMonth === 'function' ? summarizeMonth(ent, y, mo, holidayMapOrNull()) : null;
   const monthTxt = sm ? ` · Bu ay ${sm.shifts} nöbet, ${sm.hours} saat` : '';
   const cur = currentShift(ent);
-  if (cur) return box(shiftTone(cur), 'clock', 'Şu an nöbettesiniz', html`${codeChip(cur)} ${shiftDesc(cur)} · bitiş ${cur.end}`);
+  if (cur) {
+    const sp = hsSpan(cur);
+    setKind(true);
+    if (!sp) return hsCard('now', 'Şu an nöbettesiniz', cur.code, shiftDesc(cur), `bitiş ${cur.end || ''}`);
+    const now = Date.now(), pc = Math.max(2, Math.min(100, Math.round((now - sp[0]) / (sp[1] - sp[0]) * 100)));
+    return html`${hsCard('now', 'Şu an nöbettesiniz', cur.code, `${cur.start} – ${cur.end}`, (cur.label && cur.label !== cur.code ? cur.label : shiftDesc(cur)) + monthTxt, html`<small>kalan</small><b>${hsDur(sp[1] - now)}</b>`)}<span class="hs2-bar" aria-hidden="true"><i style="width:${pc}%"></i></span>`;
+  }
   const n = nextShift(ent);
   if (!n) return box('slate', 'calendar', 'Yakında nöbetiniz görünmüyor', 'Önümüzdeki günlerde listede nöbetiniz yok' + monthTxt);
   const d = daysUntil(n.date);
   const t = d <= 0 ? (n.start ? `Bugün nöbetiniz var · başlangıç ${n.start}` : 'Bugün nöbetiniz var') : d === 1 ? 'Yarın nöbetiniz var' : `${d} gün sonra nöbetiniz var`;
-  return box(shiftTone(n), 'calendar', t, html`${codeChip(n)} ${dateLabel(n.date).replace(/^(Bugün|Yarın) · /, '')} · ${shiftDesc(n)}${monthTxt}`);
+  setKind(true);
+  const when = d <= 0 ? 'Bugün' : d === 1 ? 'Yarın' : `${d} gün sonra`;
+  const sp = hsSpan(n);
+  return hsCard('next', 'Sıradaki nöbet · ' + when, n.code, dateLabel(n.date).replace(/^(Bugün|Yarın) · /, ''), shiftDesc(n) + monthTxt,
+    sp && d <= 1 && sp[0] > Date.now() ? html`<small>başlamasına</small><b>${hsDur(sp[0] - Date.now())}</b>` : '');
 }
 async function loadHomeExtras() {
   const [my, day] = await Promise.all([loadMyShifts(true), api('shifts.day', { date: ymd(new Date()) }).catch(() => null)]);

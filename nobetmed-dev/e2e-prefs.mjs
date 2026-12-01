@@ -77,7 +77,7 @@ try {
   await m.locator('[data-change=hl-sidefirst]').check({ force: true });
   await m.waitForTimeout(500);
   await m.goto(BASE + '#/');
-  await m.locator('#heroShift .hs-t').waitFor();
+  await m.locator('#heroShift .hs-t, #heroShift .hs2').waitFor();
   if (!(await m.locator('#feedHost.home-hidden').count())) fail('akış gizlenmedi');
   const ordR = await m.locator('#rosterCard').evaluate((e) => +e.style.order);
   const ordT = await m.locator('#todayCard').evaluate((e) => +e.style.order);

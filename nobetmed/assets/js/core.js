@@ -624,7 +624,7 @@ const ROLE_LABEL = { admin: 'Yönetici', editor: 'Sorumlu', member: 'Üye' };
 const ROLE_HINT = {
   admin: 'Tüm ayarlar, kullanıcılar ve içerikler',
   editor: 'Onaysız yayın, içerik onayı ve nöbet çizelgesi',
-  member: 'Görüntüleme; eklediği içerikler onaya gider',
+  member: 'Görüntüleme; içerik ekleyemez (rolle verilebilir)',
 };
 const isAdmin = () => S.me && S.me.role === 'admin';
 /* ---- Yöneticinin verdiği sayfa / menü adları (Ayarlar › Genel › Sayfa ve menü adları; veritabanında, güncellemede korunur) ---- */

@@ -145,6 +145,16 @@ try {
   if ((await err(A.p, 'sa.cfg.apply', { apply: ['genel'] })) === 'kabul') fail('birim yöneticisi katman uygulayabildi');
   if ((await err(A.p, 'sa.enter', { key: 'zzsg' })) === 'kabul') fail('birim yöneticisi şablona girebildi');
   step('birim yöneticisi sistem yöneticisi uçlarını kullanamıyor (şablona giremez, katman uygulayamaz)');
+  // Temizlik: sonraki testler için kayıt / band eski hâline, katmanlar kaldırılır
+  await call(SA.p, 'sa.enter', { key: 'zzsh' + sa.hid });
+  await call(SA.p, 'sa.cfg.apply', { clear: ['genel'] }).catch(() => {});
+  await call(SA.p, 'sa.enter', { key: u3.key });
+  await call(SA.p, 'sa.cfg.apply', { clear: ['genel'] }).catch(() => {});
+  await call(SA.p, 'sa.enter', { key: 'zzsg' });
+  await call(SA.p, 'settings.save', { registration: 'approval', review_warn_days: 14, banner_on: false, banner_text: '' });
+  await call(SA.p, 'sa.cfg.apply', { apply: ['genel', 'bant'], lock: {} });
+  await call(SA.p, 'sa.cfg.apply', { clear: ['genel', 'bant'] });
+  if (peek(sa.tk, 'registration') !== 'approval') fail('temizlik: kayıt ayarı geri alınamadı');
   await call(SA.p, 'sa.exit');
 } catch (e) {
   fail('beklenmeyen hata: ' + e.message);
