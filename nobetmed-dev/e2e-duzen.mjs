@@ -139,7 +139,8 @@ try {
   await call(A.p, 'ui.layout.save', { base: null });
   await M.p.reload(); await M.p.waitForFunction(() => typeof S !== 'undefined' && S.me);
   await homeReady(M.p);
-  if (await M.p.locator('.hero-chips.big').count() || !(await vis(M.p, '#bottomNav .plus'))) fail('düzen kaldırılınca eski hâline dönmedi');
+  // “+” yalnız içerik ekleyebilen üyede (4.62.0: üyeler başlangıçta ekleyemez)
+  if (await M.p.locator('.hero-chips.big').count() || (await vis(M.p, '#bottomNav .plus')) !== (await M.p.evaluate(() => canCompose()))) fail('düzen kaldırılınca eski hâline dönmedi');
   if (!(await M.p.locator('[data-act=chips-edit]').count())) fail('düzen kaldırılınca kısayol düzenleme geri gelmedi');
   step('herkes için düzen kaldırıldı: kısayol düzenleme, “+” ve üst simgeler geri geldi');
 } catch (e) {
