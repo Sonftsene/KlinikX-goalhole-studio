@@ -1742,7 +1742,7 @@ function a_admin_users(): void
         if (!function_exists('user_perm') || !defined('NM_MODULES') || $r['role'] === 'admin') return [];
         $o = [];
         $rn = !empty($r['role_id']) ? (string)(val('SELECT name FROM roles WHERE id = ?', [(int)$r['role_id']]) ?: '') : '';
-        foreach (NM_MODULES as $m => $def) if (nm_mod_on($m) && user_perm($r, $m) === 'off') $o[] = ['key' => $m, 'name' => $def[0], 'why' => $rn !== '' ? '“' . $rn . '” rolünde “Göremez”' : 'yetkisi kapalı'];
+        foreach (NM_MODULES as $m => $def) if ($m !== 'icerik' && nm_mod_on($m) && user_perm($r, $m) === 'off') $o[] = ['key' => $m, 'name' => $def[0], 'why' => $rn !== '' ? '“' . $rn . '” rolünde “Göremez”' : 'yetkisi kapalı'];
         return $o;
     };
     out(['users' => array_map(fn($r) => user_out($r) + ['post_count' => (int)$r['post_count'], 'del_req' => $r['del_req'] ?? null, 'hidden' => $hidden($r)], $rows)]);
