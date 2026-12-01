@@ -666,7 +666,7 @@ function a_plan_auto(): void
                 foreach ($auto[$hk] ?? [] as $d => $_) {
                     if (isset($daysOf[$lk][$d]) || isset($reqOf[$lk][$d])) continue;
                     // Alan kişiyi sıkıştırma: ideal aralığı 3+ gün olana ardışık / gün aşırı nöbet verilmez
-                    if ($dist['spread'] !== 'off' && sp_dist($daysOf[$lk], $d) < ($guard && ($ideal[$lk] ?? 0) >= 3 ? 3 : 2)) continue;
+                    if ($dist['spread'] !== 'off' && sp_dist($daysOf[$lk], $d) < (($ideal[$lk] ?? 0) >= 3 ? 3 : 2)) continue; // saat eşitlemek için de gün aşırı verilmez (ideal aralık 3+ gün)
                     $row = $daysOf[$hk][$d];
                     $opts = [[$row, null]];
                     if (shift_periods($row) === ['day', 'night'] && $partD && $partN) { $opts[] = [$partN, $partD]; $opts[] = [$partD, $partN]; }
@@ -674,7 +674,7 @@ function a_plan_auto(): void
                         $h = (float)($give['hours'] ?? 0);
                         if ($h <= 0 || $h >= $gap) continue;
                         $gain = 2 * $h * ($gap - $h);
-                        if ($best && $gain <= $best['gain']) continue;
+                        if ($best && $gain < $best['gain'] - 1e-9) continue;
                         // Alan: kurallara uymalı; veren: kalan parça / boşalan gün kurala uymalı
                         $tl = $daysOf[$lk]; $tl[$d] = $give; ksort($tl);
                         if (swap_check($tl, [$d], [], $cfg, $lk)) continue;
@@ -682,7 +682,14 @@ function a_plan_auto(): void
                         $th = $daysOf[$hk];
                         if ($keep) { $th[$d] = $keep; ksort($th); if (swap_check($th, [$d], [], $cfg, $hk)) continue; }
                         else { unset($th[$d]); if (swap_check($th, [], [$d], $cfg, $hk)) continue; }
-                        $best = ['gain' => $gain, 'hk' => $hk, 'lk' => $lk, 'd' => $d, 'give' => $give, 'keep' => $keep];
+                        // Eşit kazançta aralığı en az bozan gün seçilir (hep ayın ilk günleri değil)
+                        $pc = 0.0;
+                        if ($dist['spread'] !== 'off') {
+                            $pc = sp_pen(sp_shift_dates($tl), $first, $ideal[$lk] ?? 4.0) - sp_pen(sp_shift_dates($daysOf[$lk]), $first, $ideal[$lk] ?? 4.0)
+                                + sp_pen(sp_shift_dates($th), $first, $ideal[$hk] ?? 4.0) - sp_pen(sp_shift_dates($daysOf[$hk]), $first, $ideal[$hk] ?? 4.0);
+                        }
+                        if ($best && abs($gain - $best['gain']) < 1e-9 && $pc >= $best['pc']) continue;
+                        $best = ['gain' => $gain, 'pc' => $pc, 'hk' => $hk, 'lk' => $lk, 'd' => $d, 'give' => $give, 'keep' => $keep];
                     }
                 }
             }
@@ -744,7 +751,7 @@ function a_plan_auto(): void
                 $c1 = $cells[$a][$d1]; $c2 = $cells[$b][$d2];
                 unset($cells[$a][$d1], $cells[$b][$d2]);
                 $cells[$a][$d2] = $c2; $cells[$b][$d1] = $c1;
-            });
+            }, 6.0, true); // tek listede üçlü döngü takası da denenir
     }
     out(['cells' => (object)$cells, 'rqw' => (object)$rqw, 'filled' => $filled, 'full' => $full, 'unfilled' => $unfilled, 'placed' => $placed, 'balanced' => $balanced, 'spaced' => $spaced, 'relaxed' => $relaxed]);
 }

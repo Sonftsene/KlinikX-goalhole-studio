@@ -71,13 +71,17 @@ function sp_pen(array $dates, string $first, float $I): float
  * $ideal: [kişi => gün], $free(kişi, gün): o gün boş ve isteği yok mu, $group(kişi): takasın serbest olduğu grup (taraf),
  * $ruleOk(kişi, günler, eklenen, çıkan): kurala uyar mı, $apply(a, d1, b, d2): hücreleri yazar. Dönen: takas sayısı.
  */
-function sp_smooth(array &$days, array &$auto, array $ideal, string $first, callable $free, callable $group, callable $ruleOk, callable $apply, float $budget = 6.0): int
+function sp_smooth(array &$days, array &$auto, array $ideal, string $first, callable $free, callable $group, callable $ruleOk, callable $apply, float $budget = 6.0, bool $cycles = false): int
 {
     $t0 = microtime(true);
     $keys = array_map('strval', array_keys($ideal)); // “12” gibi yalnız rakam adlar int anahtara dönmesin (strict_types)
     $pen = [];
     $dates = [];
     foreach ($keys as $k) { $dates[$k] = sp_shift_dates($days[$k] ?? []); $pen[$k] = sp_pen($dates[$k], $first, $ideal[$k]); }
+    // Hafta sonu / tatil nöbeti sayısı: farklı gün türleri arasında takas, bu sayılar adil kaldıkça serbest
+    $isWe = fn(string $d): bool => day_type($d) !== 'weekday';
+    $wec = [];
+    foreach ($keys as $k) $wec[$k] = count(array_filter($dates[$k], fn($d) => $d >= $first && $isWe($d)));
     $swap = function (array $ds, string $out, string $in): array {
         $o = array_values(array_filter($ds, fn($x) => $x !== $out));
         $o[] = $in;
@@ -102,7 +106,13 @@ function sp_smooth(array &$days, array &$auto, array $ideal, string $first, call
                     foreach (array_keys($auto[$b]) as $d2) {
                         if ($d2 === $d1) continue;
                         $r2 = $days[$b][$d2] ?? null;
-                        if (!$r2 || ($r2['code'] ?? '') !== ($r1['code'] ?? '') || day_type($d1) !== day_type($d2)) continue;
+                        if (!$r2 || ($r2['code'] ?? '') !== ($r1['code'] ?? '')) continue;
+                        // Gün türü farklıysa (ör. tatil ↔ hafta içi) iki kişinin hafta sonu sayısı aradaki farkı büyütmemeli
+                        $w1 = $isWe($d1); $w2 = $isWe($d2);
+                        if ($w1 !== $w2) {
+                            $wa = $wec[$a] - (int)$w1 + (int)$w2; $wb = $wec[$b] - (int)$w2 + (int)$w1;
+                            if (abs($wa - $wb) > max(1, abs($wec[$a] - $wec[$b]))) continue;
+                        }
                         if (!$free($a, $d2) || !$free($b, $d1)) continue;
                         $na = $swap($dates[$a], $d1, $d2);
                         $nb = $swap($dates[$b], $d2, $d1);
@@ -117,12 +127,27 @@ function sp_smooth(array &$days, array &$auto, array $ideal, string $first, call
                     }
                 }
             }
-            if (!$best) continue;
+            if (!$best) {
+                // İkili takas yetmedi: üç kişi arasında döngü (a → b → c → a). Ay başında üst üste tatil / hafta sonu
+                // gibi durumlarda ikili takasla çözülemeyen gün aşırı nöbetler böyle açılır.
+                $cyc = $cycles && $pen[$a] >= 2 ? sp_cycle($a, $keys, $days, $auto, $dates, $pen, $wec, $ideal, $first, $free, $group, $ruleOk, $isWe, $t0, $budget) : null;
+                if (!$cyc) continue;
+                [$b, $c, $d1, $d2, $d3] = $cyc['m'];
+                foreach ([$a, $b, $c] as $k) { $days[$k] = $cyc['days'][$k]; $dates[$k] = $cyc['dates'][$k]; $pen[$k] = $cyc['pen'][$k]; $wec[$k] = $cyc['wec'][$k]; }
+                unset($auto[$a][$d1], $auto[$b][$d2], $auto[$c][$d3]);
+                $auto[$a][$d3] = 1; $auto[$b][$d1] = 1; $auto[$c][$d2] = 1;
+                $apply($a, $d1, $b, $d2); // a ← d2, b ← d1
+                $apply($a, $d2, $c, $d3); // a ← d3, c ← d2
+                $done++;
+                $improved = true;
+                continue;
+            }
             ['b' => $b, 'd1' => $d1, 'd2' => $d2] = $best;
             $days[$a] = $best['ta']; $days[$b] = $best['tb'];
             unset($auto[$a][$d1], $auto[$b][$d2]);
             $auto[$a][$d2] = 1; $auto[$b][$d1] = 1;
             $dates[$a] = $best['na']; $dates[$b] = $best['nb'];
+            $wec[$a] += (int)$isWe($d2) - (int)$isWe($d1); $wec[$b] += (int)$isWe($d1) - (int)$isWe($d2);
             $pen[$a] = $best['pa']; $pen[$b] = $best['pb'];
             $apply($a, $d1, $b, $d2);
             $done++;
@@ -131,6 +156,59 @@ function sp_smooth(array &$days, array &$auto, array $ideal, string $first, call
         if (!$improved) break;
     }
     return $done;
+}
+
+/** Üçlü döngü takası: a d1’i b’ye, b d2’yi c’ye, c d3’ü a’ya verir (aynı kod; saatler değişmez). En iyi kazanç ya da null */
+function sp_cycle(string $a, array $keys, array $days, array $auto, array $dates, array $pen, array $wec, array $ideal, string $first, callable $free, callable $group, callable $ruleOk, callable $isWe, float $t0, float $budget): ?array
+{
+    $swap = function (array $ds, string $out, string $in): array {
+        $o = array_values(array_filter($ds, fn($x) => $x !== $out));
+        $o[] = $in;
+        sort($o);
+        return $o;
+    };
+    $best = null;
+    foreach (array_keys($auto[$a] ?? []) as $d1) {
+        $d1 = (string)$d1;
+        $r1 = $days[$a][$d1] ?? null;
+        if (!$r1 || ($r1['kind'] ?? '') !== 'shift') continue;
+        foreach ($keys as $b) {
+            if ($b === $a || empty($auto[$b]) || $group($a) !== $group($b) || !$free($b, $d1)) continue;
+            if (microtime(true) - $t0 > $budget) return $best;
+            foreach (array_keys($auto[$b]) as $d2) {
+                $d2 = (string)$d2;
+                $r2 = $days[$b][$d2] ?? null;
+                if ($d2 === $d1 || !$r2 || ($r2['code'] ?? '') !== ($r1['code'] ?? '')) continue;
+                $nb = $swap($dates[$b], $d2, $d1);
+                $pb = sp_pen($nb, $first, $ideal[$b]);
+                foreach ($keys as $c) {
+                    if ($c === $a || $c === $b || empty($auto[$c]) || $group($c) !== $group($a) || !$free($c, $d2)) continue;
+                    foreach (array_keys($auto[$c]) as $d3) {
+                        $d3 = (string)$d3;
+                        $r3 = $days[$c][$d3] ?? null;
+                        if ($d3 === $d1 || $d3 === $d2 || !$r3 || ($r3['code'] ?? '') !== ($r1['code'] ?? '') || !$free($a, $d3)) continue;
+                        $na = $swap($dates[$a], $d1, $d3);
+                        $nc = $swap($dates[$c], $d3, $d2);
+                        $pa = sp_pen($na, $first, $ideal[$a]);
+                        $pc = sp_pen($nc, $first, $ideal[$c]);
+                        $gain = $pen[$a] + $pen[$b] + $pen[$c] - $pa - $pb - $pc;
+                        if ($gain < 0.5 || ($best && $gain <= $best['gain'])) continue;
+                        // hafta sonu / tatil sayıları: üç kişinin arasındaki fark büyümemeli
+                        $w = [$a => $wec[$a] - (int)$isWe($d1) + (int)$isWe($d3), $b => $wec[$b] - (int)$isWe($d2) + (int)$isWe($d1), $c => $wec[$c] - (int)$isWe($d3) + (int)$isWe($d2)];
+                        $w0 = [$wec[$a], $wec[$b], $wec[$c]];
+                        if (max($w) - min($w) > max(1, max($w0) - min($w0))) continue;
+                        $ta = $days[$a]; unset($ta[$d1]); $ta[$d3] = $r3; ksort($ta);
+                        $tb = $days[$b]; unset($tb[$d2]); $tb[$d1] = $r1; ksort($tb);
+                        $tc = $days[$c]; unset($tc[$d3]); $tc[$d2] = $r2; ksort($tc);
+                        if (!$ruleOk($a, $ta, $d3, $d1) || !$ruleOk($b, $tb, $d1, $d2) || !$ruleOk($c, $tc, $d2, $d3)) continue;
+                        $best = ['gain' => $gain, 'm' => [$b, $c, $d1, $d2, $d3], 'days' => [$a => $ta, $b => $tb, $c => $tc],
+                            'dates' => [$a => $na, $b => $nb, $c => $nc], 'pen' => [$a => $pa, $b => $pb, $c => $pc], 'wec' => $w];
+                    }
+                }
+            }
+        }
+    }
+    return $best;
 }
 
 /**
