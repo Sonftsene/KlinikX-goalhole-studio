@@ -30,7 +30,7 @@ const pad = (n) => String(n).padStart(2, '0');
 const TR_M = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 
 let A = null;
-let rid = 0;
+let rid = 0, rid2 = 0;
 try {
   A = await login('ayse@test.com', 'Sifre1234');
   const E = await login('elif@test.com', 'YeniSifre99');
@@ -143,10 +143,40 @@ try {
   if (w2 && w2.night < 8) fail('taşan gece saati bu aya yazılmadı: ' + JSON.stringify(w2));
   step(`resmî liste: ${ym1} çalışılan ${w1 && w1.work} (gece ${w1 && w1.night}), ${ym2} çalışılan ${w2 && w2.work} (gece ${w2 && w2.night})`);
   step(`çizelge (${ym2}): önceki ayın son günü (${L} ${pe && pe.code}) ve ayar geldi; resmî listede taşan 8 saat bu aya yazılır`);
+
+  // 6) Excel’de ayın son günü “8 24”, ertesi ayın 1’i “24 8” (4.62.1): 1’indeki parça o günün 00:00–08:00’i (2’sinin gecesi değil),
+  //    takvimde önceki günün nöbetinin devamı olarak bağlı görünür; saatler iki güne ayrı kalır
+  rid2 = (await call(A, 'rosters.save', { name: 'Gece yarısı bölme' })).id;
+  const D1 = `${ym2}-01`;
+  for (const [ym, ents] of [[ym1, [{ name: 'Elif Yılmaz', date: L, code: '8 24', label: 'Gündüz + akşam (08-24)', kind: 'shift', start: '08:00', end: '24:00', hours: 16 }]],
+    [ym2, [{ name: 'Elif Yılmaz', date: D1, code: '24 8', label: 'Gece yarısı (24-08)', kind: 'shift', start: '24:00', end: '08:00', hours: 8 }]]]) {
+    const fid = await A.evaluate(async (t) => (await uploadFile(new File([`%PDF-1.4\n% ${t} ${Math.random()}\n`], `${t}.pdf`, { type: 'application/pdf' }))).id, 'gece-yarisi-' + ym);
+    await call(A, 'rosters.upload', { id: rid2, attachment_id: fid, ym, primary: true });
+    await call(A, 'rosters.shifts', { roster_id: rid2, file_id: fid, period: ym, entries: ents, primary: true });
+  }
+  await E.reload(); await E.waitForFunction(() => typeof S !== 'undefined' && S.me);
+  const gy = await E.evaluate(async ([L, D1]) => {
+    await loadMyShifts(true);
+    const es = MY.entries.filter((e) => e.roster === 'Gece yarısı bölme');
+    const a = es.find((e) => e.date === L), b = es.find((e) => e.date === D1);
+    const pr = b && shiftPair(b, es), sp = b && hsSpan(b);
+    return { bStart: b && b.start, bH: b && b.hours, aH: a && a.hours, pair: !!(pr && pr.a === a), note: b ? fmtVal(shiftPairNote(b, es)) : '', noteA: a ? fmtVal(shiftPairNote(a, es)) : '', spanDay: sp ? ymd(sp[0]) : null, spanH: sp ? (sp[1] - sp[0]) / 3600000 : null };
+  }, [L, D1]);
+  if (gy.bStart !== '00:00' || gy.spanDay !== D1 || gy.spanH !== 8) fail('“24 8” 1’inin gece yarısından sonrası (ertesi gün) sanılıyor: ' + JSON.stringify(gy));
+  if (!gy.pair || !/devamı/.test(gy.note) || !/kadar sürer/.test(gy.noteA)) fail('bölünmüş nöbet önceki günle bağlanmadı: ' + JSON.stringify(gy));
+  if (gy.aH !== 16 || gy.bH !== 8) fail('bölünmüş nöbetin saatleri değişti: ' + JSON.stringify(gy));
+  await E.goto(BASE + '#/nobetim');
+  await E.locator('.cal-head').waitFor({ timeout: 10000 });
+  for (let k = 0; k < 4 && !(await E.locator('.cal-head b', { hasText: TR_M[mo2 - 1] + ' ' + y2 }).count()); k++) { await E.click('[data-act=cal-mv][data-d="1"]'); await E.waitForTimeout(300); }
+  if (!(await E.locator(`.cal-d.cont[data-d="${D1}"]`).count())) fail('takvimde 1’indeki parça önceki güne bağlı görünmüyor');
+  await E.click(`.cal-d[data-d="${D1}"]`);
+  await E.locator('#dayPanel .dm-pair').first().waitFor({ timeout: 5000 }).catch(() => fail('gün panelinde bağlantı notu yok'));
+  await E.locator('#calCard').screenshot({ path: path.join(OUT, 'ay-bol-gece-yarisi.png') }).catch(() => {});
+  step(`“8 24” (${L}) + “24 8” (${D1}): 1’indeki parça 00:00–08:00 (o gün), takvimde ve gün panelinde önceki günün nöbetinin devamı; saatler 16 + 8 ayrı`);
 } catch (e) {
   fail('beklenmeyen hata: ' + e.message);
 }
-try { if (A) { await call(A, 'settings.save', { month_split: false }); if (rid) await call(A, 'rosters.delete', { id: rid }); } } catch (e) { /* */ }
+try { if (A) { await call(A, 'settings.save', { month_split: false }); if (rid) await call(A, 'rosters.delete', { id: rid }); if (rid2) await call(A, 'rosters.delete', { id: rid2 }); } } catch (e) { /* */ }
 await browser.close();
 if (errors.length) { console.log('\nHATALAR:\n' + errors.join('\n')); process.exit(1); }
 console.log('\nTAMAM: ay sınırı bölme testleri geçti');

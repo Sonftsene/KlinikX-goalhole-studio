@@ -14,7 +14,7 @@ mb_internal_encoding('UTF-8');
 
 const NM_VERSION = '4.62.1';
 // Veritabanı şema sürümü: tabloya/sütuna her eklemede ARTIRIN (yoksa güncellenen sitelerde nm_migrate çalışmaz)
-const NM_SCHEMA = 22;
+const NM_SCHEMA = 23;
 const NM_ROOT = __DIR__ . '/..';
 require_once __DIR__ . '/tenant.php';
 
@@ -488,6 +488,14 @@ function nm_migrate(PDO $pdo): void
     if ($version < 22) {
         // “24 8” gece yarısından sabaha: o günün 00:00’ı (24:00 başlangıç ertesi gün sanılıyordu — 4.62.0)
         try { $pdo->exec("UPDATE roster_shifts SET start_time = '00:00' WHERE start_time = '24:00'"); } catch (Throwable $e) { /* */ }
+    }
+    if ($version < 23) {
+        // Google’a bağlı listelerin eşitlemesi “24 8”i yine 24:00 başlangıçla yazıyordu (4.62.1); kodlar sözlüğü de düzeltilir
+        try { $pdo->exec("UPDATE roster_shifts SET start_time = '00:00' WHERE start_time = '24:00'"); } catch (Throwable $e) { /* */ }
+        try {
+            $sc = $pdo->query("SELECT v FROM settings WHERE k = 'shift_codes'")->fetchColumn();
+            if (is_string($sc) && str_contains($sc, '"start":"24:00"')) $pdo->prepare("UPDATE settings SET v = ? WHERE k = 'shift_codes'")->execute([str_replace('"start":"24:00"', '"start":"00:00"', $sc)]);
+        } catch (Throwable $e) { /* */ }
     }
     if ($incomplete) return; // sonraki istekte yeniden denenecek
     $st = $pdo->prepare("UPDATE settings SET v = ? WHERE k = 'schema_version'");

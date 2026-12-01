@@ -123,6 +123,7 @@ async function loadMyShifts(force) {
   MY.pending = (async () => {
     try {
       const r = await api('shifts.my');
+      (r.entries || []).forEach((e) => { if (e.start === '24:00') e.start = '00:00'; }); // “24 8”: o günün gece yarısı
       Object.assign(MY, r, { at: Date.now() });
     } catch (e) { if (!MY.entries) MY.entries = []; }
     return MY;
@@ -280,10 +281,32 @@ ACT['chips-edit'] = () => {
   $('#chSave', m.el).addEventListener('click', () => save(fixed && !sel.length ? null : sel.slice(0, 12)));
   $('#chDef', m.el).addEventListener('click', () => save(null));
 };
+/** Ay sonunda iki güne bölünmüş 24 saat (ör. 30’u 08-24 + 1’i 24-08 / 00-08): saatler iki güne ayrı sayılır,
+ * ekranda tek nöbet gibi bağlanır. Dönen: { a: ilk gün parçası, b: gece yarısından sonraki parça } ya da null */
+const shEndsMid = (e) => !!e && e.kind === 'shift' && !!e.start && (e.end === '24:00' || (e.end === '00:00' && e.start !== '00:00'));
+const shStartsMid = (e) => !!e && e.kind === 'shift' && (e.start === '00:00' || e.start === '24:00');
+const ymdPlus = (d, n) => { const x = parseDT(d); x.setDate(x.getDate() + n); return ymd(x); };
+function shiftPair(e, list) {
+  if (!e || e.kind !== 'shift') return null;
+  const all = list || MY.entries || [];
+  const same = (x) => x !== e && x.kind === 'shift' && (!e.roster || !x.roster || x.roster === e.roster);
+  if (shEndsMid(e)) { const n = ymdPlus(e.date, 1); const b = all.find((x) => same(x) && x.date === n && shStartsMid(x)); if (b) return { a: e, b }; }
+  if (shStartsMid(e)) { const p = ymdPlus(e.date, -1); const a = all.find((x) => same(x) && x.date === p && shEndsMid(x)); if (a) return { a, b: e }; }
+  return null;
+}
+/** Bölünmüş nöbetin bağlantı notu (gün paneli / kartlar) */
+function shiftPairNote(e, list) {
+  const pr = shiftPair(e, list);
+  if (!pr) return '';
+  const dShort = (d) => { const x = parseDT(d); return `${x.getDate()} ${TR_MONTHS_S[x.getMonth()]}`; };
+  return pr.b === e
+    ? html`<div class="tiny dm-pair">${icon('history', 'sm')}<span>${dShort(pr.a.date)} ${pr.a.start}’de başlayan nöbetin devamı · tek nöbet: ${dShort(pr.a.date)} ${pr.a.start} → ${dShort(pr.b.date)} ${pr.b.end}</span></div>`
+    : html`<div class="tiny dm-pair">${icon('chevR', 'sm')}<span>Gece yarısından sonra ${dShort(pr.b.date)} ${pr.b.end}’e kadar sürer (${pr.b.code} olarak ertesi güne yazılı; saatler iki güne ayrı sayılır)</span></div>`;
+}
 /** Nöbetin başlangıç / bitiş anı (ertesi güne taşan dahil) */
 function hsSpan(e) {
   if (!e || !e.start || !e.end) return null;
-  const s = parseDT(e.date + ' ' + e.start);
+  const s = parseDT(e.date + ' ' + (e.start === '24:00' ? '00:00' : e.start));
   let en = parseDT(e.date + ' ' + (e.end === '24:00' ? '23:59' : e.end));
   if (e.end === '24:00') en = new Date(en.getTime() + 60000);
   if (en <= s) en = new Date(en.getTime() + DAY_MS);
@@ -310,11 +333,15 @@ function heroShiftHtml(my) {
   const monthTxt = sm ? ` · Bu ay ${sm.shifts} nöbet, ${sm.hours} saat` : '';
   const cur = currentShift(ent);
   if (cur) {
-    const sp = hsSpan(cur);
+    // Ay sonunda bölünmüş 24 saat: iki parça tek nöbet gibi (başlangıç ilk günün, bitiş ertesi günün saati)
+    const pr = shiftPair(cur, ent);
+    const sp = pr ? [hsSpan(pr.a) && hsSpan(pr.a)[0], hsSpan(pr.b) && hsSpan(pr.b)[1]] : hsSpan(cur);
     setKind(true);
-    if (!sp) return hsCard('now', 'Şu an nöbettesiniz', cur.code, shiftDesc(cur), `bitiş ${cur.end || ''}`);
+    if (!sp || !sp[0] || !sp[1]) return hsCard('now', 'Şu an nöbettesiniz', cur.code, shiftDesc(cur), `bitiş ${cur.end || ''}`);
     const now = Date.now(), pc = Math.max(2, Math.min(100, Math.round((now - sp[0]) / (sp[1] - sp[0]) * 100)));
-    return html`${hsCard('now', 'Şu an nöbettesiniz', cur.code, `${cur.start} – ${cur.end}`, (cur.label && cur.label !== cur.code ? cur.label : shiftDesc(cur)) + monthTxt, html`<small>kalan</small><b>${hsDur(sp[1] - now)}</b>`)}<span class="hs2-bar" aria-hidden="true"><i style="width:${pc}%"></i></span>`;
+    const big = pr ? `${pr.a.start} – ${pr.b.end}` : `${cur.start} – ${cur.end}`;
+    const meta = pr ? `${pr.a.code} + ${pr.b.code} · ay sonunda iki güne bölündü${monthTxt}` : (cur.label && cur.label !== cur.code ? cur.label : shiftDesc(cur)) + monthTxt;
+    return html`${hsCard('now', 'Şu an nöbettesiniz', pr ? pr.a.code : cur.code, big, meta, html`<small>kalan</small><b>${hsDur(sp[1] - now)}</b>`)}<span class="hs2-bar" aria-hidden="true"><i style="width:${pc}%"></i></span>`;
   }
   const n = nextShift(ent);
   if (!n) return box('slate', 'calendar', 'Yakında nöbetiniz görünmüyor', 'Önümüzdeki günlerde listede nöbetiniz yok' + monthTxt);
@@ -323,7 +350,9 @@ function heroShiftHtml(my) {
   setKind(true);
   const when = d <= 0 ? 'Bugün' : d === 1 ? 'Yarın' : `${d} gün sonra`;
   const sp = hsSpan(n);
-  return hsCard('next', 'Sıradaki nöbet · ' + when, n.code, dateLabel(n.date).replace(/^(Bugün|Yarın) · /, ''), shiftDesc(n) + monthTxt,
+  const npr = shiftPair(n, ent);
+  const nDesc = npr && npr.a === n ? `${shiftDesc(n)} · ertesi gün ${npr.b.end}’e kadar (${npr.b.code})` : shiftDesc(n);
+  return hsCard('next', 'Sıradaki nöbet · ' + when, n.code, dateLabel(n.date).replace(/^(Bugün|Yarın) · /, ''), nDesc + monthTxt,
     sp && d <= 1 && sp[0] > Date.now() ? html`<small>başlamasına</small><b>${hsDur(sp[0] - Date.now())}</b>` : '');
 }
 async function loadHomeExtras() {
@@ -442,13 +471,16 @@ function drawCalendar() {
   const hol = holidayMapOrNull() || {};
   const sm = monthList.length && typeof summarizeMonth === 'function' ? summarizeMonth(MY.entries || [], y, m, holidayMapOrNull()) : null;
   const cells = [];
+  let anyCont = false;
   for (let i = 0; i < lead; i++) cells.push(html`<span class="cal-d empty" aria-hidden="true"></span>`);
   for (let d = 1; d <= days; d++) {
     const ds = `${pre}-${pad(d)}`;
     const list = byDate[ds] || [];
     const main = list.find((e) => e.kind === 'shift') || list[0];
     const mv = (MY.moves || {})[ds];
-    cells.push(html`<button type="button" class="cal-d ${main ? 'has tone-' + shiftTone(main) : ''} ${ds === today ? 'today' : ''} ${ds === CAL.sel ? 'sel' : ''} ${hol[ds] ? (hol[ds].half ? 'holiday-half' : 'holiday') : ''}" data-act="cal-day" data-d="${ds}" title="${hol[ds] ? hol[ds].name : ''}" aria-label="${dateLabel(ds)}${hol[ds] ? ' · ' + hol[ds].name : ''}${main ? ' · ' + main.code + ' ' + shiftDesc(main) : ''}${mv ? ' · ' + mv.unit : ''}"><span class="cd-n">${d}</span>${main ? html`<span class="cd-c">${main.code}</span>` : ''}${mv ? html`<span class="cd-mv" title="${mv.unit}">${unitShort(mv.unit)}</span>` : ''}</button>`);
+    const cont = main && shiftPair(main) && shiftPair(main).b === main; // önceki günün nöbetinin devamı (gece yarısından sonrası)
+    if (cont) anyCont = true;
+    cells.push(html`<button type="button" class="cal-d ${main ? 'has tone-' + shiftTone(main) : ''} ${ds === today ? 'today' : ''} ${ds === CAL.sel ? 'sel' : ''} ${hol[ds] ? (hol[ds].half ? 'holiday-half' : 'holiday') : ''} ${cont ? 'cont' : ''}" data-act="cal-day" data-d="${ds}" title="${hol[ds] ? hol[ds].name : cont ? 'Önceki günün nöbetinin devamı' : ''}" aria-label="${dateLabel(ds)}${hol[ds] ? ' · ' + hol[ds].name : ''}${main ? ' · ' + main.code + ' ' + shiftDesc(main) : ''}${cont ? ' · önceki günün nöbetinin devamı' : ''}${mv ? ' · ' + mv.unit : ''}">${cont ? html`<span class="cd-cont" aria-hidden="true"></span>` : ''}<span class="cd-n">${d}</span>${main ? html`<span class="cd-c">${main.code}</span>` : ''}${mv ? html`<span class="cd-mv" title="${mv.unit}">${unitShort(mv.unit)}</span>` : ''}</button>`);
   }
   const used = new Map();
   monthList.forEach((e) => used.set(e.kind + '|' + e.code, e));
@@ -458,7 +490,7 @@ function drawCalendar() {
       <div class="row wrap cal-sumrow" style="gap:6px">${(sm.unknown || []).length ? html`<span class="badge warn" title="Bu kodların saati bilinmiyor; 0 sayıldı">${icon('alert', 'sm')}${sm.unknown.join(', ')}: saati bilinmiyor</span>` : ''}<button type="button" class="btn sm ghost" data-act="cal-sum">${icon('list', 'sm')}Saat dökümü</button></div>`
       : html`<p class="tiny faint cal-none">Bu ay için listede nöbetiniz yok.</p>`}
     <div class="cal-grid" role="grid">${['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'].map((w) => html`<span class="cal-w">${w}</span>`)}${cells}</div>
-    ${used.size ? html`<div class="cal-legend">${[...used.values()].map((e) => html`<span>${codeChip(e)}<span>${shiftDesc(e) || (e.kind === 'role' ? 'Görev' : e.kind === 'leave' ? 'İzin' : 'Nöbet')}</span></span>`)}</div>` : ''}
+    ${used.size ? html`<div class="cal-legend">${[...used.values()].map((e) => html`<span>${codeChip(e)}<span>${shiftDesc(e) || (e.kind === 'role' ? 'Görev' : e.kind === 'leave' ? 'İzin' : 'Nöbet')}</span></span>`)}${anyCont ? html`<span><span class="cd-cont-l" aria-hidden="true"></span><span>Önceki günün nöbetinin devamı (gece yarısından sonrası; saatleri o güne sayılır)</span></span>` : ''}</div>` : ''}
     ${Object.keys(hol).some((d) => d.startsWith(pre)) ? html`<div class="cal-legend">${Object.keys(hol).filter((d) => d.startsWith(pre)).map((d) => html`<span><span class="hol-mark"></span><span>${+d.slice(8)} ${TR_MONTHS_S[m - 1]} · ${hol[d].name}</span></span>`)}</div>` : ''}`);
   CAL.sum = sm ? { sm, y, m, hol } : null;
   if (typeof mountPayBox === 'function') mountPayBox(y, m, monthList, sm);
@@ -511,7 +543,7 @@ async function loadDayPanel() {
   const head = html`<div class="card-head"><h3>${dateLabel(CAL.sel)}</h3></div>`;
   const mv = (MY.moves || {})[CAL.sel];
   const canSwap = CAL.sel >= ymd(new Date()) && modOn('ilan');
-  const mineHtml = mine.length ? html`<div class="day-mine">${mine.map((e) => html`<div class="dm-row">${codeChip(e, true)}<div class="grow"><b>${shiftDesc(e) || e.code}</b><div class="tiny faint">${[e.hours && !/saat/i.test(e.label || '') ? e.hours + ' saat' : '', e.roster].filter(Boolean).join(' · ')}</div></div>
+  const mineHtml = mine.length ? html`<div class="day-mine">${mine.map((e) => html`<div class="dm-row">${codeChip(e, true)}<div class="grow"><b>${shiftDesc(e) || e.code}</b>${shiftPairNote(e)}<div class="tiny faint">${[e.hours && !/saat/i.test(e.label || '') ? e.hours + ' saat' : '', e.roster].filter(Boolean).join(' · ')}</div></div>
         ${e.kind === 'shift' && canSwap ? html`<div class="dm-acts"><button class="btn sm" data-act="swap-open" data-d="${e.date}">${icon('history', 'sm')}<span>Değiş / Devret</span></button>${NM_EXT.dayActions.map((f) => f(e, CAL.sel))}</div>` : ''}</div>`)}
       ${mv ? html`<div class="dm-move">${icon('layers', 'sm')}<span>Çalıştığınız blok: <b>${mv.unit}</b>${mv.method === 'kura' ? ' (kura)' : ''}${mv.counted ? ' · karşı tarafa geçiş sayıldı' : ''}</span></div>` : ''}</div>`
     : html`<div class="list-row small muted">O gün nöbetiniz yok.</div>`;

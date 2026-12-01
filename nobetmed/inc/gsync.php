@@ -321,7 +321,7 @@ function gs_apply_roster(array $r, array $model, array $tabs, int $attId, int $o
             $st->execute([$rid, $attId, mb_substr((string)$e['name'], 0, 120), mb_substr((string)($e['title'] ?? ''), 0, 80) ?: null, $e['date'],
                 mb_substr((string)$e['code'], 0, 20), mb_substr((string)($e['label'] ?? ''), 0, 60) ?: null,
                 in_array($e['kind'] ?? '', ['shift', 'leave', 'off', 'role'], true) ? $e['kind'] : 'shift',
-                isset($e['hours']) && is_numeric($e['hours']) ? (int)$e['hours'] : null, $hm($e['start'] ?? null), $hm($e['end'] ?? null)]);
+                isset($e['hours']) && is_numeric($e['hours']) ? (int)$e['hours'] : null, ($hm($e['start'] ?? null) === '24:00' ? '00:00' : $hm($e['start'] ?? null)), $hm($e['end'] ?? null)]); // “24 8”: o günün 00:00’ı
         }
         $cur = substr($today, 0, 7);
         $period = isset($months[$cur]) ? $cur : (string)array_key_last($months);

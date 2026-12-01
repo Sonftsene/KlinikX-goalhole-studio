@@ -655,6 +655,7 @@ function a_shiftcodes_save(): void
         $seen[mb_strtolower($code)] = 1;
         $kind = in_array($c['kind'] ?? '', ['shift', 'leave', 'off'], true) ? $c['kind'] : 'shift';
         $start = $kind === 'shift' ? $hm($c['start'] ?? null) : null;
+        if ($start === '24:00') $start = '00:00'; // “24 8”: o günün gece yarısı (saat hesabı aynı: 8 saat)
         $end = $kind === 'shift' ? $hm($c['end'] ?? null) : null;
         $hours = 0;
         if ($start && $end) {

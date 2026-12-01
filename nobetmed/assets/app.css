@@ -2523,3 +2523,10 @@ html { scroll-padding-top: calc(var(--topbar) + env(safe-area-inset-top) + 12px)
 .rs-linkcur { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; padding: 6px 10px; border-radius: 10px; background: var(--surface-2); }
 .rs-linkcur > svg.i { width: 14px; height: 14px; color: var(--c-amber, #d97706); }
 .rs-linkcur .btn.sm { padding: 3px 10px; }
+/* Ay sonunda bölünmüş 24 saat: gece yarısından sonraki parça önceki güne bağlı görünür (4.62.1) */
+.cal-d.cont { position: relative; }
+.cal-d .cd-cont { position: absolute; left: -7px; top: 50%; width: 14px; height: 5px; margin-top: -2.5px; border-radius: 3px; background: var(--brand); box-shadow: 0 0 0 2px var(--surface); }
+.cal-d.cont { border-left: 3px solid var(--brand); }
+.cd-cont-l { display: inline-block; width: 14px; height: 5px; border-radius: 3px; background: var(--brand); vertical-align: middle; }
+.dm-pair { display: flex; align-items: center; gap: 6px; margin-top: 3px; color: var(--text-2, inherit); }
+.dm-pair svg.i { width: 13px; height: 13px; flex: none; }
