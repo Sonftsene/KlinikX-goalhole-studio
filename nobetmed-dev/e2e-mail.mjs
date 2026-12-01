@@ -2,6 +2,7 @@
 // Önce: config.php içinde INITIAL_ADMIN_* dolu bir kopya ve sahte SMTP sunucusu (fake-smtp.py) çalışıyor olmalı.
 // ADMIN_EMAIL=... ADMIN_PASS=... node e2e-mail.mjs <site adresi> <eml klasörü> <smtp portu> <ekran görüntüsü klasörü>
 import { createRequire } from 'node:module';
+import { fxMonth } from './fxay.mjs'; // listeler içinde bulunulan aya taşınır
 import fs from 'node:fs';
 import path from 'node:path';
 const require = createRequire(import.meta.url);
@@ -138,7 +139,7 @@ step('üye geçici şifreyle girip kendi şifresini belirledi');
 
 /* 6) Nöbet listesi yükle -> otomatik duyuru + e-posta */
 await a.goto(BASE + '#/nobet');
-await a.setInputFiles('.rs-actions input[data-change=rs-file]', path.join(FX, 'ornek-cizelge-kasim-3-basamak.xlsx'));
+await a.setInputFiles('.rs-actions input[data-change=rs-file]', fxMonth('ornek-cizelge-kasim-3-basamak.xlsx'));
 await text(a, 'duyuru yayımlandı');
 await waitMail((m) => m.to === 'elif@ornek.com' && /Nöbet listesi güncellendi/.test(m.subject), 'nöbet listesi e-postası');
 check(!mails().some((x) => x.to === ADMIN_EMAIL && /Nöbet listesi/.test(x.subject)), 'yükleyen kişiye de e-posta gitti');
@@ -191,7 +192,7 @@ await m.click('[data-act=nmode][data-m=instant]');
 await text(m, 'Bildirim tercihiniz kaydedildi');
 const before2 = mails().length;
 await a.goto(BASE + '#/nobet');
-await a.setInputFiles('.rs-actions input[data-change=rs-file]', path.join(FX, 'ornek-cizelge-kasim-2-basamak.xlsx'));
+await a.setInputFiles('.rs-actions input[data-change=rs-file]', fxMonth('ornek-cizelge-kasim-2-basamak.xlsx'));
 await text(a, 'duyuru yayımlandı');
 await new Promise((r) => setTimeout(r, 1500));
 check(!mails().slice(before2).some((x) => /Nöbet listesi güncellendi/.test(x.subject)), 'kapalı olay için e-posta gitti');

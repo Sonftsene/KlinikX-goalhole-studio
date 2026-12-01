@@ -1,0 +1,21 @@
+// Test listelerini içinde bulunulan aya taşır (fixay.py). Testler “bugün / yarın kim nöbette” gibi adımlarda gerçek
+// tarihe bakar; sabit Kasım 2026 listeleri ay değişince boş kalır. Nöbet günü 08:00’de başladığı için ay, (şimdi − 8 saat) ayıdır.
+//   import { fxMonth } from './fxay.mjs'; path = fxMonth('personel-nobet-kasim-2026.xlsx')
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+const DIR = path.dirname(new URL(import.meta.url).pathname);
+export function fxYm(now = new Date()) {
+  const d = new Date(now.getTime() - 8 * 3600e3);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+export function fxMonth(name, ym = fxYm()) {
+  const src = path.join(DIR, 'fixtures', name);
+  if (ym === '2026-11') return src;
+  const out = path.join(os.tmpdir(), 'nm-fixay-' + ym);
+  fs.mkdirSync(out, { recursive: true });
+  const dst = path.join(out, name); // dosya adı aynı kalır (ekte ve sürüm geçmişinde görünür)
+  if (!fs.existsSync(dst) || fs.statSync(dst).mtimeMs < fs.statSync(src).mtimeMs) execFileSync('python3', [path.join(DIR, 'fixay.py'), src, dst, ym]);
+  return dst;
+}

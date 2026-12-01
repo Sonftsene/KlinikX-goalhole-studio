@@ -1,5 +1,6 @@
 // Uçtan uca test: node e2e.mjs http://127.0.0.1:8088/ <çıktı klasörü>
 import { createRequire } from 'node:module';
+import { fxMonth } from './fxay.mjs'; // listeler içinde bulunulan aya taşınır
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 import path from 'node:path';
@@ -65,7 +66,7 @@ await a.goto(BASE + '#/');
 await a.click('.topbar [data-act=compose]');
 await a.fill('#composer [name=title]', 'Yüksek riskli ilaçlarda çift kontrol');
 await a.fill('#composer [name=body]', 'İnsülin, heparin ve KCl için çift hemşire imzası zorunludur.\nDetaylar ekte. https://ornek.com');
-await a.setInputFiles('#fileInput', [path.join(FX, 'cift-kontrol-protokolu.pdf'), path.join(FX, 'personel-nobet-kasim-2026.xlsx'), path.join(FX, 'basinc-yarasi-onleme.docx'), path.join(DIR, 'fixture.png'), BIG, ODD]);
+await a.setInputFiles('#fileInput', [path.join(FX, 'cift-kontrol-protokolu.pdf'), fxMonth('personel-nobet-kasim-2026.xlsx'), path.join(FX, 'basinc-yarasi-onleme.docx'), path.join(DIR, 'fixture.png'), BIG, ODD]);
 await a.waitForFunction(() => document.querySelectorAll('#attList .att').length === 6 && !document.querySelector('#attList .bar'), null, { timeout: 120000 });
 const upErr = await a.locator('#attList').innerText();
 if (/sınır|desteklenmiyor|başarısız|hata/i.test(upErr)) errors.push('yükleme hatası: ' + upErr);
@@ -216,7 +217,7 @@ await a.goto(BASE + '#/nobet');
 await a.waitForSelector('#rsTabs');
 const tabs = await a.locator('#rsTabs button').allInnerTexts();
 if (tabs.length !== 2) errors.push('iki liste bekleniyordu: ' + tabs);
-await a.setInputFiles('.rs-actions input[data-change=rs-file]', path.join(FX, 'hemsire-nobet-kasim-2026.xlsx'));
+await a.setInputFiles('.rs-actions input[data-change=rs-file]', fxMonth('hemsire-nobet-kasim-2026.xlsx'));
 await expectText(a, 'güncellendi');
 await a.locator('.rs-view:not(.hidden) .xv-grid').waitFor({ timeout: 15000 });
 const hs = await a.evaluate(() => {
@@ -230,7 +231,7 @@ await a.click('.xv-me');
 await a.screenshot({ path: path.join(OUT, 'd-roster.png') });
 step('hemşire listesi Excel olarak açıldı (renk, birleşik hücre, dondurma, sayfa sekmeleri)');
 await a.click('#rsTabs button >> nth=1');
-await a.setInputFiles('.rs-actions input[data-change=rs-file]', path.join(FX, 'personel-nobet-kasim-2026.xlsx'));
+await a.setInputFiles('.rs-actions input[data-change=rs-file]', fxMonth('personel-nobet-kasim-2026.xlsx'));
 await a.locator('.rs-view:not(.hidden) .xv-grid >> text=DESTEK PERSONELİ').waitFor({ timeout: 15000 });
 // yeniden adlandır
 await a.click('[data-act=rs-menu]');
@@ -249,7 +250,7 @@ await a.locator('.rs-view:not(.hidden) .xv-grid >> text=DESTEK PERSONELİ').wait
 console.log('  listeler arası geçiş:', t1 + ' ms');
 if (t1 > 600) errors.push('liste geçişi yavaş: ' + t1);
 // Resmi "Aylık Nöbet Ücret Çizelgesi" şablonu: logo, koşullu renkler, dikey başlıklar, gizli satırlar
-await a.setInputFiles('.rs-actions input[data-change=rs-file]', path.join(FX, 'ornek-cizelge-kasim-2-basamak.xlsx'));
+await a.setInputFiles('.rs-actions input[data-change=rs-file]', fxMonth('ornek-cizelge-kasim-2-basamak.xlsx'));
 await a.locator('.rs-view:not(.hidden) .xv-grid >> text=AYLIK NÖBET ÜCRET ÇİZELGESİ').waitFor({ timeout: 15000 });
 const cz = await a.evaluate(() => {
   const g = document.querySelector('.rs-view:not(.hidden) .xv-grid');
@@ -262,7 +263,7 @@ console.log('  çizelge şablonu:', JSON.stringify(cz));
 if (cz.g88 !== 'rgb(203, 232, 196)' || cz.g816 !== 'rgb(251, 231, 181)' || cz.g168 !== 'rgb(245, 194, 207)' || !cz.logo || !cz.rot || !cz.hiddenRowsGone || !cz.legend) errors.push('çizelge şablonu eksik görünüyor: ' + JSON.stringify(cz));
 step('resmi çizelge şablonu: logo, kod renkleri, dikey başlık, gizli satırlar');
 // yeni sürüm + sürüm geçmişi
-await a.setInputFiles('.rs-actions input[data-change=rs-file]', path.join(FX, 'personel-nobet-kasim-2026.xlsx'));
+await a.setInputFiles('.rs-actions input[data-change=rs-file]', fxMonth('personel-nobet-kasim-2026.xlsx'));
 await expectText(a, 'güncellendi');
 await a.click('[data-act=rs-menu]');
 await a.click('.menu >> text=Önceki sürümler');
