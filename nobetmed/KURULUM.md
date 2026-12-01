@@ -1423,3 +1423,4 @@ Ay gece yarısında kapanan birimlerde ayın son günü tutulan 24 saatlik nöbe
 ## 87. Taraf: bölünmüş 24’ün ertesi günkü parçası geçiş sayılmaz (4.62.2)
 - Önceki günün gece yarısına kadar süren nöbetinin devamı olan 00-08 parçası (“24 8”, “0 8”) taraf yerleşiminde ayrı nöbet ve ayrı karşıya geçiş sayılmaz; nöbet ve geçiş başladığı günde bir kez sayılır. Ay içinde de, ay sonu (30/31) + ayın 1’i bölmesinde de, “her ayın 1’inde sıfırla” açık ya da kapalı fark etmez.
 - Daha önce kaydedilmiş günlerde (ör. 1 Aralık) bu parça için sayılmış geçişler toplamdan kendiliğinden düşer; yeniden kaydetmek gerekmez.
+- **Otomatik çizelge düzeltmesi:** 4.62.0’da eklenen üç kişilik döngüsel takas, nadiren bir kişinin aynı gündeki başka nöbetinin üstüne yazıp o günün ihtiyacını uyarısız eksik bırakabiliyordu; giderildi (aynı denemenin 10 tekrarında kapsama hep tam).

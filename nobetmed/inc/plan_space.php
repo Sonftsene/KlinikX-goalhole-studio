@@ -179,6 +179,8 @@ function sp_cycle(string $a, array $keys, array $days, array $auto, array $dates
                 $d2 = (string)$d2;
                 $r2 = $days[$b][$d2] ?? null;
                 if ($d2 === $d1 || !$r2 || ($r2['code'] ?? '') !== ($r1['code'] ?? '')) continue;
+                // Takas iki adımda yazılır (a önce d2’yi alır, sonra c’ye verir): a’nın d2’de başka nöbeti olmamalı, yoksa üstüne yazılır
+                if (isset($days[$a][$d2])) continue;
                 $nb = $swap($dates[$b], $d2, $d1);
                 $pb = sp_pen($nb, $first, $ideal[$b]);
                 foreach ($keys as $c) {
