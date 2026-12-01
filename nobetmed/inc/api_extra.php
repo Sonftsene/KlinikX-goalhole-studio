@@ -133,7 +133,7 @@ function a_shifts_mine2(): void
 {
     $me = need_user();
     $from = date('Y-m-d', strtotime('first day of last month'));
-    $to = date('Y-m-d', strtotime('+70 days'));
+    $to = date('Y-m-t', strtotime('+70 days')); // son ay yarım kalmasın: aylık saat özeti o ayın tamamıyla hesaplanır
     $rows = shifts_for_user($me, $from, $to);
     $moves = [];
     foreach (all('SELECT date, name, user_id, unit, to_side, from_side, counted, method FROM side_moves WHERE date >= ? AND date <= ?', [$from, $to]) as $m) {
