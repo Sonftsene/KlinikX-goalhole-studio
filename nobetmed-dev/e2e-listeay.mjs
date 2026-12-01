@@ -15,6 +15,8 @@ const fail = (s) => { errors.push(s); console.log('✗', s); };
 async function ctx(tag, mobile) {
   const c = await browser.newContext(mobile ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: { width: 1360, height: 900 } });
   await c.addInitScript(() => { try { localStorage.setItem('nm-tour', 'done'); } catch (e) { /* */ } });
+  // Senaryo Kasım 2026 “bu ay”, Aralık “sıradaki ay” varsayar: gerçek tarih Kasım’ı geçtiyse tarayıcı saati Kasım ortasına sabitlenir
+  if (Date.now() >= new Date('2026-12-01T00:00:00').getTime()) await c.clock.setFixedTime(new Date('2026-11-16T10:00:00'));
   const p = await c.newPage();
   p.on('pageerror', (e) => errors.push(`[${tag}] pageerror: ${e.message}`));
   return { c, p };
