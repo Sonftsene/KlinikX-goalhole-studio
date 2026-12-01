@@ -913,7 +913,7 @@ function plDrawMonth() {
         <td><b class="${r.month ? 'pl-hot' : 'faint'}">${r.month}</b></td><td><b>${r.total}</b></td>
         ${units.map((u) => html`<td class="${(r.units[u.unit] || 0) ? '' : 'faint'}">${r.units[u.unit] || 0}</td>`)}
         <td>${r.last_unit ? html`<span class="pl-ul sm tone-${plUnitInfo(r.last_unit, d).tone}" title="${plLabel(r.last_unit, d)}">${plLetter(r.last_unit, d)}</span> <span class="tiny faint">${plShortDate(r.last_date)}</span>` : html`<span class="faint">—</span>`}</td></tr>`)}</tbody></table></div>
-    <p class="tiny faint pl-foot">Geçiş: karşı taraftaki blokta gece içeren nöbet (16-08 veya 24 saat). 08-16, ${d.team.name} ve oflanan dönem sayılmaz.${d.since ? ` Sayım ${fmtDate(d.since, true)} tarihinden beri.` : ''}${d.month_reset ? ' Sayılar her ayın 1’inde 08:00’de sıfırlanır (geçmiş aylar kayıtta); ay içinde bölünmüş 24 tek nöbet sayılır.' : ''}</p></div>`;
+    <p class="tiny faint pl-foot">Geçiş: karşı taraftaki blokta gece içeren nöbet (16-08 veya 24 saat). 08-16, ${d.team.name} ve oflanan dönem sayılmaz.${d.since ? ` Sayım ${fmtDate(d.since, true)} tarihinden beri.` : ''}${d.month_reset ? ' Sayılar her ayın 1’inde 08:00’de sıfırlanır (geçmiş aylar kayıtta).' : ''} Bölünmüş 24’ün ertesi günkü 00-08 parçası ayrıca geçiş sayılmaz.</p></div>`;
 
   // Sorumlular ekibi
   const team = d.team;
@@ -1090,7 +1090,7 @@ ACT['pl-setup'] = async () => {
       <div class="stack" id="plSidesL">${list.map(row)}</div>
       <div><button type="button" class="btn sm" id="plSideAdd">${icon('plus', 'sm')}Taraf ekle</button></div>
       <div class="field"><label>Sayımın başlangıcı <span class="faint">(isteğe bağlı)</span></label><input class="input" type="date" id="plSince" value="${g.since || ''}" style="max-width:200px"><p class="hint">Yeni bir dönem başlatmak için tarih seçin; bu tarihten önceki yerleşimler sayılmaz (elle girilen geçmiş sayılar her zaman eklenir).</p></div>
-      <label class="row small" style="gap:8px;align-items:flex-start"><input type="checkbox" id="plMonthReset" ${g.month_reset ? raw('checked') : ''}><span><b>Her ayın 1’inde 08:00’de sıfırla; bölünmüş 24’ü tek nöbet say</b><br><span class="faint">Sıra yalnız o ayın geçişlerine bakar, geçmiş aylar kayıtta kalır. Ay içinde “8 24” + ertesi gün “24 8” tarafta tek nöbettir; ay sonu / ay başı bölmesi ayrı sayılır.</span></span></label></div>`,
+      <label class="row small" style="gap:8px;align-items:flex-start"><input type="checkbox" id="plMonthReset" ${g.month_reset ? raw('checked') : ''}><span><b>Her ayın 1’inde 08:00’de sıfırla</b><br><span class="faint">Sıra yalnız o ayın geçişlerine bakar, geçmiş aylar kayıtta kalır. Bölünmüş 24 (“8 24” + ertesi gün “24 8” / “0 8”, ay sonu ve ay başı dahil) her zaman tek nöbettir; geçiş başladığı günde bir kez sayılır.</span></span></label></div>`,
     foot: html`<button class="btn" data-act="close-modal">Vazgeç</button><button class="btn primary" id="plSidesSave">Kaydet</button>` });
   const L = $('#plSidesL', m.el);
   L.addEventListener('click', (e) => { const b = e.target.closest('[data-rm]'); if (b) b.closest('.pl-side-f').remove(); });

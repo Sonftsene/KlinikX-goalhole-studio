@@ -2,8 +2,8 @@
 // e2e.mjs ve e2e-features.mjs SONRASI aynı sitede çalışır (taraf ayarlarını geçici değiştirir, sonunda geri koyar):
 //   node e2e-taraf-ay.mjs http://localhost:8240/ <çıktı klasörü> <site klasörü>
 // 1) Ayar açıkken ay içinde “8 24” + ertesi gün “24 8” / “0 8”: ertesi günün parçası tarafta ayrı nöbet değil.
-// 2) Ay sonu “8 24” + ayın 1’i “24 8”: ayın 1’indeki parça ayrı sayılmaya devam eder.
-// 3) Ayar kapalıyken ertesi günün parçası eskisi gibi ayrı görünür.
+// 2) Ay sonu “8 24” + ayın 1’i “24 8”: ayın 1’indeki parça da ayrı nöbet / geçiş sayılmaz (4.62.2).
+// 3) Ayar kapalıyken de ertesi günün parçası ayrı görünmez (4.62.2).
 // 4) Geçiş sayıları ay değişince sıfırlanır (ayar açık), geçmiş ay kayıtta kalır; ayar kapalıyken birikir.
 // 5) Ayar yönetici ayarlarında (Nöbet) ve Taraf ayar penceresinde.
 import { createRequire } from 'node:module';
@@ -63,6 +63,7 @@ try {
     { name: E, date: d(10), ...S824 }, { name: E, date: d(11), ...S248 },
     { name: E, date: d(20), ...S824 }, { name: E, date: d(21), ...S08 },
     { name: E, date: d(last), ...S824 }, { name: E, date: first1, ...S248 },
+    { name: E, date: `${ym1}-03`, ...N }, // yeni ayda geçiş sayısını okumak için
   ]);
   const r2 = await mk('Taraf ay T2', [{ name: B, date: d(5), ...N }]);
   const sides = [
@@ -79,11 +80,11 @@ try {
   if (!elif(await who(d(10)))) fail(`${d(10)} “8 24” nöbeti tarafta görünmüyor`);
   if (elif(await who(d(11)))) fail(`${d(11)} “24 8” parçası ayrı nöbet sayıldı (sonraki güne sarktı)`);
   if (elif(await who(d(21)))) fail(`${d(21)} “0 8” parçası ayrı nöbet sayıldı`);
-  if (!elif(await who(first1))) fail(`ay başı ${first1} “24 8” parçası ayrı sayılmadı (ay sınırı bozuldu)`);
-  step(`ayar açık: ${d(10)} “8 24” + ${d(11)} “24 8” ve ${d(20)} + ${d(21)} “0 8” tek nöbet (ertesi güne sarkmıyor); ay sonu ${d(last)} + ${first1} ayrı sayılıyor`);
+  if (elif(await who(first1))) fail(`ay başı ${first1} “24 8” parçası ayrı nöbet / geçiş sayıldı`);
+  step(`ayar açık: ${d(10)} “8 24” + ${d(11)} “24 8”, ${d(20)} + ${d(21)} “0 8” ve ay sonu ${d(last)} + ${first1} “24 8” tek nöbet; ertesi günün parçası ayrı geçiş sayılmıyor`);
   await set(false);
-  if (!elif(await who(d(11)))) fail('ayar kapalıyken ertesi günün parçası görünmüyor (eski davranış bozuldu)');
-  step('ayar kapalı: ertesi günün “24 8” parçası eskisi gibi ayrı görünüyor');
+  if (elif(await who(d(11))) || elif(await who(first1))) fail('ayar kapalıyken ertesi günün parçası ayrı nöbet sayıldı');
+  step('ayar kapalı: ertesi günün “24 8” parçası yine ayrı sayılmıyor');
 
   // ---- 4) Aylık sıfırlama ----
   await set(true);
@@ -94,7 +95,7 @@ try {
   void sv;
   const cnt = async (date) => { const x = await call(A, 'placement.day', { date }); const p = x.people.find((y) => y.name === E); return p ? p.cross_now : null; };
   const inM = await cnt(d(10));
-  const nextM = await cnt(first1);
+  const nextM = await cnt(`${ym1}-03`);
   if (inM !== 1) fail(`aynı ay içinde geçiş sayısı 1 değil: ${inM}`);
   if (nextM !== 0) fail(`ayın 1’inde sayı sıfırlanmadı: ${nextM}`);
   const mon = await call(A, 'placement.month', { month: ym }).catch(() => null);
@@ -102,7 +103,7 @@ try {
   await set(false);
   // Ayar kapalı: sayılar ay değişince sıfırlanmaz (önceki testlerden kalan geçişler de toplamdadır)
   const inOff = await cnt(d(10));
-  const nextOff = await cnt(first1);
+  const nextOff = await cnt(`${ym1}-03`);
   if (inOff < 1 || nextOff !== inOff) fail(`ayar kapalıyken sayı birikmedi: ay içinde ${inOff}, ayın 1’inde ${nextOff}`);
   step(`aylık sıfırlama: ${ym} içinde Elif’in geçişi 1, ${first1}’de 0 (geçmiş ay kayıtta); ayar kapalıyken birikiyor (${inOff} → ${nextOff})`);
   await call(A, 'placement.clear', { date: d(5) }).catch(() => {});

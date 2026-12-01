@@ -134,6 +134,30 @@ function pl_row_out(array $row): array
 }
 
 /** Gece yarısında başlayıp sabah biten parça mı (“24 8”, “0 8”) */
+/** Listelerde önceki günün gece yarısında biten nöbetinin devamı olan 00-08 parçaları: [kişi anahtarı|tarih => true] */
+function pl_split_tails(): array
+{
+    static $c = null;
+    if ($c !== null && ($c[0] ?? null) === ($GLOBALS['PL_GEN'] ?? 0)) return $c[1];
+    $head = [];
+    foreach (all("SELECT name, date, start_time, end_time, kind FROM roster_shifts WHERE end_time IN ('24:00', '00:00') AND kind = 'shift'") as $r) if (pl_is_head($r)) $head[swap_key((string)$r['name']) . '|' . date('Y-m-d', strtotime($r['date'] . ' +1 day'))] = true;
+    $o = [];
+    if ($head) foreach (all("SELECT name, date, start_time, end_time FROM roster_shifts WHERE start_time IN ('00:00', '24:00') AND kind = 'shift'") as $r) {
+        $k = swap_key((string)$r['name']) . '|' . $r['date'];
+        if (isset($head[$k]) && pl_is_tail($r)) $o[$k] = true;
+    }
+    $c = [$GLOBALS['PL_GEN'] ?? 0, $o];
+    return $o;
+}
+
+/** Gece yarısında biten parça (ör. “8 24”, “16 24”): ertesi günün 00-08’i bunun devamıdır */
+function pl_is_head(?array $row): bool
+{
+    if (!$row || ($row['kind'] ?? '') !== 'shift') return false;
+    $st = (string)($row['start_time'] ?? ''); $en = (string)($row['end_time'] ?? '');
+    return $st !== '' && $st !== '00:00' && $st !== '24:00' && ($en === '24:00' || $en === '00:00');
+}
+
 function pl_is_tail(array $row): bool
 {
     $st = (string)($row['start_time'] ?? ''); $en = (string)($row['end_time'] ?? '');
@@ -148,18 +172,14 @@ function pl_day_people(string $date): array
 {
     $out = [];
     $prev = date('Y-m-d', strtotime($date . ' -1 day'));
-    // Ay içinde ikiye bölünmüş 24 (önceki gün 24:00’e kadar, bu gün 00/24’ten 08’e): bu günün parçası ayrı nöbet sayılmaz.
-    // Ayın 1’i hariç: ay sonu / ay başı bölmesi ayrı kalır (4.59.0)
-    $merge = pl_month_mode() && substr($date, 8, 2) !== '01';
+    // İkiye bölünmüş 24 (önceki gün 24:00’e kadar, bu gün 00/24’ten 08’e — ay içinde de ay sonu / ay başında da): bu günün parçası
+    // tarafta ayrı nöbet ve ayrı geçiş sayılmaz; nöbet ve geçiş başladığı günde bir kez sayılır (4.62.2)
     foreach (pl_sides() as $sd) {
         if (!$sd['roster_id']) continue;
-        foreach (pl_tl($sd['roster_id'], $merge ? $prev : $date, $date) as $k => $p) {
+        foreach (pl_tl($sd['roster_id'], $prev, $date) as $k => $p) {
             $row = $p['days'][$date] ?? null;
             if (!$row || $row['kind'] !== 'shift' || isset($out[$k])) continue;
-            if ($merge && pl_is_tail($row)) {
-                $pr = $p['days'][$prev] ?? null;
-                if ($pr && ($pr['kind'] ?? '') === 'shift' && (string)($pr['end_time'] ?? '') === '24:00') continue;
-            }
+            if (pl_is_tail($row) && pl_is_head($p['days'][$prev] ?? null)) continue;
             $per = shift_periods($row);
             if (!$per) continue;
             $out[$k] = ['key' => $k, 'name' => (string)$p['name'], 'title' => $p['title'], 'side' => $sd['key'], 'roster_id' => (int)$sd['roster_id'],
@@ -255,6 +275,7 @@ function pl_records(?string $exclude = null, ?string $ref = null): array
     $placedDates = [];
     foreach (all('SELECT DISTINCT date FROM placements') as $r) $placedDates[$r['date']] = true;
     $rows = all("SELECT date, name, unit, counted FROM placements WHERE status IN ('work', 'called')" . ($since ? ' AND date >= ?' : '') . ' ORDER BY date, id', $since ? [$since] : []);
+    $tails = pl_split_tails();
     $seenUnit = [];
     foreach ($rows as $r) {
         if ($exclude !== null && $r['date'] === $exclude) continue;
@@ -266,7 +287,8 @@ function pl_records(?string $exclude = null, ?string $ref = null): array
             $rec[$k]['units'][$r['unit']] = ($rec[$k]['units'][$r['unit']] ?? 0) + 1;
             $rec[$k]['hist'][] = [$r['date'], $r['unit']];
         }
-        if ((int)$r['counted'] === 1) {
+        // Önceki günün 24:00’e kadar süren nöbetinin devamı (00-08) geçiş sayılmaz — eskiden kaydedilmiş günler de (4.62.2)
+        if ((int)$r['counted'] === 1 && !isset($tails[$k . '|' . $r['date']])) {
             $rec[$k]['total']++;
             $ym = substr((string)$r['date'], 0, 7);
             $rec[$k]['months'][$ym] = ($rec[$k]['months'][$ym] ?? 0) + 1;
@@ -987,7 +1009,7 @@ function a_placement_month(): void
         $cross = $r['unit'] !== PL_TEAM && ($u2s[$r['unit']] ?? '') !== '' && $r['side'] !== '' && ($u2s[$r['unit']] ?? '') !== $r['side'];
         if ($st === 'off') $c['off'][] = $r['unit'];
         else { $c['u'][] = $r['unit']; if ($cross) $c['x'] = 1; }
-        if ((int)$r['counted']) $c['c'] = 1;
+        if ((int)$r['counted'] && !isset(($GLOBALS['PL_TAILS'] ??= pl_split_tails())[$k . '|' . $d])) $c['c'] = 1; // bölünmüş 24’ün devamı geçiş değil
         if ($st === 'called') $c['st'] = 'called';
         unset($c);
         if (!isset($log[$d]['names'][$k])) { $log[$d]['names'][$k] = true; $log[$d]['n']++; }
