@@ -425,4 +425,11 @@ function brand_out_neutral(): array
     return ['logo' => null, 'logo_dark' => null, 'icon' => null, 'icon192' => null, 'logo_h' => 36];
 }
 
+/** Sistem yöneticisi bir birimin içinde ve oturumu canlı mı (oturum düşünce kalan sa_in hiçbir kapıyı açmaz) */
+function nm_sa_in(): bool
+{
+    if (session_status() !== PHP_SESSION_ACTIVE || empty($_SESSION['sa_in']) || empty($_SESSION['sa']) || empty($_SESSION['sa_ok'])) return false;
+    return (int)$_SESSION['sa_ok'] >= time() - (defined('SA_IDLE') ? SA_IDLE : 1800);
+}
+
 require_once __DIR__ . '/katman.php';
