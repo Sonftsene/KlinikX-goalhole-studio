@@ -1394,8 +1394,19 @@ Ay gece yarısında kapanan birimlerde ayın son günü tutulan 24 saatlik nöbe
   - Uygulanan grup o kapsamdaki birimlerin kendi ayarına yazılır. **Özel olan geneli geçer:** hastane ayarı tüm birimler ayarını, birim ayarı hastane ayarını geçersiz kılar; daha özel ayarı olan birim üstten yapılan uygulamadan etkilenmez.
   - **Kilitle:** kilitli grubu birim yöneticisi değiştiremez (sunucu korur); ayar ekranında “Sistem yöneticisi belirledi” yazar, alanlar kapalıdır.
   - **Tek birim:** birimin içindeyken “Ayarları uygula” o birimin ayarlarını sabitler (üstteki uygulamalar artık değiştirmez) ve isterse kilitler.
-  - **Kaldır:** katman kaldırılınca birimler mevcut değerlerini korur, kilit kalkar.
+  - **Kaldır:** katman kaldırılınca birimler bir üst seviyedeki (hastane / tüm birimler) ayara döner; üstte ayar yoksa mevcut değerlerini korur. Kilit kalkar.
+  - Şablonlarda (Tüm birimler / Hastane ayarları) yalnız ayarlar değişir: kişi, liste, içerik, belge eklenemez.
   - **Yeni birim** açıldığında geçerli katmanları ilk açılışta kendiliğinden alır.
   - Birim adı, logo, nöbet listeleri ve taraf bağlantıları, Google Tablo bağlantıları birime özeldir, dağıtılmaz. Modüller ayrı yerde (birim / hastane menüsü › Modüller).
 - **İçerik ekleme yetkisi:** üyeler başlangıçta duyuru / içerik ekleyemez. Roller ekranında bir role “İçerik ekleme” verilir: **Kullanır** öneri gönderir (onaya düşer), **Yönetir** doğrudan yayımlar. Yönetici ve sorumlular her zaman ekler.
 - **Yeni ana sayfa:** sıradaki / şu anki nöbet marka renginde dolu kartta (saat aralığı, kalan süre, ilerleme); büyük kısayollar “Kısayollar” kartında renkli simge kutularıyla (sayılar rozet); Bugün bloklar’da dönem renkli noktayla (gündüz / gece / 24 saat).
+
+## 85. Genel denetim düzeltmeleri (4.62.0)
+- **Güvenlik:** sistem yöneticisi oturumu 30 dakika işlem yapılmayınca düştüğünde birimin içindeki ayrıcalıkları (kilitli ayarı yazma, dondurulmuş birim, abonelik kapısı) da biter; aynı tarayıcıdan birim yöneticisi girişi bunları devralmaz. Sistem yöneticisi sohbet dosyalarını açamaz (KVKK). Yedeklerde sohbet ve arama bildirimlerinin metni boşaltılır.
+- **Kayıt:** nöbet listesinde ya da isteklerde adı olan ama hesabı olmayan biri adına açılan hesap kendiliğinden açılmaz, yönetici onaylar (başkası adına hesap açılmasın). Aynı davet bağlantısıyla aynı anda iki kayıt sınırı aşamaz.
+- **İçerik yetkisi tek kural:** rolde “İçerik ekleme: Yönetir” olan (sorumlular başlangıçta) yayımlar, onaylar, düzenler; “Kapalı” olan sorumlu da ekleyemez. Onay bekleyen içerik bildirimi bu kişilere gider; geri çevrilen içeriğin sahibine sebebiyle bildirim gider.
+- **Yarış durumları:** nöbet değişimi / devir teklifine aynı anda iki yanıt gelirse yalnız biri geçer; 24 saatin yalnız gece parçası gündüz sürerken devredilebilir; devirde öbür parçayı isteyenlerin teklifi kapanmaz. İlan iptali ve değişim iptali iki tarafa (anlaşılmışsa sorumlulara da) bildirilir.
+- **Çizelge ve taraf:** ay hızlı değiştirildiğinde eski ayın taslağı yeni ayın üstüne kaydedilmez; arife günü ihtiyaç sayısı hafta içi sayılır; taraf otomatik dağıtımı kalabalıkta süre sınırında kalır; yalnız rakamdan oluşan adlar dağıtımı bozmaz. Aylık sıfırlamada elle düzeltme (+/−) girildiği ayın sayımına eklenir; çizelgede planlanan ayın geçiş sayıları görünür.
+- **Fotoğraftan liste:** adında “onay”, “sorumlu” gibi kelime geçen kişiler (ör. Sonay) listeyi yarıda kesmez; ay okunamazsa 31 güne kadar okunur.
+- **Tarihler:** “24 8” gibi gece yarısı başlayan nöbetler her yerde aynı günün 00:00’ı sayılır; takvim dosyasında 24:00 saatleri geçerli biçimde yazılır; ay sonunda (31’i) abonelik süresi ve geçmiş ay aralıkları kaymaz.
+- **Ekran:** silme onayı bir kez kullanılır (art arda iki silme ayrı ayrı sorulur); süzgeçler hızlı değiştirildiğinde eski liste yenisini ezmez; Google tablosu güncellenince ana sayfa başa sıçramaz; sohbet kapalıyken “Sohbette paylaş” düğmeleri gizlenir.

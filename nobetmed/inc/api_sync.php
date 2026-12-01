@@ -567,8 +567,16 @@ function a_swap_cancel(): void
     if ((int)$r['from_user'] !== (int)$me['id'] && !is_publisher($me)) fail('Bu teklifi iptal edemezsiniz.', 403);
     if (!in_array($r['status'], ['pending', 'accepted'], true)) fail('Bu teklif zaten sonuçlandı.');
     if (q("UPDATE swap_requests SET status = 'cancelled', decided_at = ? WHERE id = ? AND status IN ('pending', 'accepted')", [now(), $r['id']])->rowCount() !== 1) fail('Bu teklif zaten sonuçlandı.');
-    $other = one('SELECT * FROM users WHERE id = ?', [(int)$r['to_user']]);
-    if ($other && (int)$other['id'] !== (int)$me['id']) notify_users([$other], 'swap', 'Teklif iptal edildi', swap_req_text($r), '#/nobetim', null);
+    // İki taraf da öğrenir (sorumlu iptal ettiyse teklifi veren de); anlaşılmış değişimde sorumlular listeye işlemesin diye haberdar olur
+    foreach ([(int)$r['to_user'], (int)$r['from_user']] as $uid) {
+        if (!$uid || $uid === (int)$me['id']) continue;
+        $u = one('SELECT * FROM users WHERE id = ?', [$uid]);
+        if ($u) notify_users([$u], 'swap', 'Değişim iptal edildi', swap_req_text($r) . ((int)$r['from_user'] !== (int)$me['id'] ? ' · ' . $me['name'] . ' iptal etti' : ''), '#/nobetim', null);
+    }
+    if ($r['status'] === 'accepted' && function_exists('module_managers')) {
+        $pubs = array_filter(module_managers('ilan'), fn($u) => !in_array((int)$u['id'], [(int)$me['id'], (int)$r['from_user'], (int)$r['to_user']], true));
+        if ($pubs) notify_users(array_values($pubs), 'swap', 'Anlaşılmış değişim iptal edildi', swap_req_text($r) . ' · Listeye işlemeyin.', '#/nobetim', null);
+    }
     audit($me, 'swap.cancel', swap_req_text($r));
     out(['ok' => true]);
 }
