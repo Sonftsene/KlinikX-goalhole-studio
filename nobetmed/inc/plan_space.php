@@ -74,7 +74,7 @@ function sp_pen(array $dates, string $first, float $I): float
 function sp_smooth(array &$days, array &$auto, array $ideal, string $first, callable $free, callable $group, callable $ruleOk, callable $apply, float $budget = 6.0): int
 {
     $t0 = microtime(true);
-    $keys = array_keys($ideal);
+    $keys = array_map('strval', array_keys($ideal)); // “12” gibi yalnız rakam adlar int anahtara dönmesin (strict_types)
     $pen = [];
     $dates = [];
     foreach ($keys as $k) { $dates[$k] = sp_shift_dates($days[$k] ?? []); $pen[$k] = sp_pen($dates[$k], $first, $ideal[$k]); }

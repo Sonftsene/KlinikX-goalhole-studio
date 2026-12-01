@@ -449,11 +449,14 @@ ACT['rq-undo'] = () => { rqInitDraft(); drawMine(); };
 ACT['rq-save'] = (el) => busy(el, async () => {
   const items = [...RQ.draft.entries()].map(([date, v]) => ({ date, kind: v.kind, note: v.note || '' }));
   try {
-    const res = await api('req.save', { period_id: RQ.pid, items, name: RQ.target, roster_id: RQ.rosterSel || null });
+    const pid = RQ.pid, target = RQ.target;
+    const res = await api('req.save', { period_id: pid, items, name: target, roster_id: RQ.rosterSel || null });
+    const c = res.changes || {};
+    // Kayıt sürerken başka döneme / kişiye geçildiyse ekrandaki o kişinin istekleri ezilmez
+    if (RQ.pid !== pid || RQ.target !== target) { toast('Kaydedildi'); rqRefreshPeriods(); return; }
     RQ.mine = res;
     rqInitDraft();
     drawMine();
-    const c = res.changes || {};
     toast(c.added || c.changed || c.removed ? `Kaydedildi · ${items.length} gün` : 'Değişiklik yok');
     rqRefreshPeriods();
   } catch (e) { toast(e.message, 'err'); }

@@ -933,7 +933,7 @@ function a_chat_mute(): void
 function a_cfile_get(): void
 {
     $me = current_user();
-    $f = $me && cdb() && nm_mod_on('mesaj') && user_perm($me, 'mesaj') !== 'off' ? h_one('SELECT * FROM c_files WHERE id = ?', [(int)($_GET['id'] ?? 0)]) : null;
+    $f = $me && empty($me['sa_virtual']) && cdb() && nm_mod_on('mesaj') && user_perm($me, 'mesaj') !== 'off' ? h_one('SELECT * FROM c_files WHERE id = ?', [(int)($_GET['id'] ?? 0)]) : null;
     $ok = false;
     $once = false;
     if ($f) {

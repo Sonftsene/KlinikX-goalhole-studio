@@ -405,7 +405,7 @@ function notify_pending_post(int $postId): int
     if (!event_on('notify_pending_post')) return 0;
     $p = one('SELECT p.title, u.name FROM posts p LEFT JOIN users u ON u.id = p.author_id WHERE p.id = ?', [$postId]);
     if (!$p) return 0;
-    return notify_users(active_users_sql("AND role IN ('admin', 'editor')"), 'pending_post', 'Onay bekleyen içerik: ' . $p['title'], ($p['name'] ?? 'Bir üye') . ' gönderdi.', '#/yonetim/onaylar', [
+    return notify_users(module_managers('icerik'), 'pending_post', 'Onay bekleyen içerik: ' . $p['title'], ($p['name'] ?? 'Bir üye') . ' gönderdi.', '#/yonetim/onaylar', [
         'subject' => 'Onay bekleyen içerik: ' . $p['title'],
         'heading' => 'Onayınızı bekleyen bir içerik var',
         'lines' => [($p['name'] ?? 'Bir üye') . ' “' . $p['title'] . '” başlıklı bir içerik gönderdi. Onaylandığında ekibe yayımlanacak.'],

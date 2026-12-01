@@ -178,7 +178,7 @@ function chipCanEdit() { const L = S.ui_layout; if (!L) return true; return Arra
 function chipCatalog() {
   const o = [
     { id: 'todo', label: 'Okunacaklar', g: 'Durum' }, { id: 'unread', label: 'Yeni içerikler', g: 'Durum' },
-    ...(isPublisher() ? [{ id: 'pend', label: 'Onay bekleyenler', g: 'Durum' }] : []),
+    ...(isPublisher() || canPublishPost() ? [{ id: 'pend', label: 'Onay bekleyenler', g: 'Durum' }] : []),
     ...(modOn('nobet') ? [{ id: 'rehber', label: uiL('#/rehber', 'Kim nöbette'), g: 'Durum', ic: 'users', href: '#/rehber' }] : []),
     ...(modOn('rehber') ? [{ id: 'telefon', label: uiL('#/telefon', 'Telefon rehberi'), g: 'Durum', ic: 'phone', href: '#/telefon' }] : []),
   ];
@@ -203,7 +203,7 @@ function heroChipsHtml() {
   const one = (id) => {
     if (id === 'todo') return html`<a class="hchip ${c.todo ? 'warn' : 'ok'}" href="#/okunacak">${icon(c.todo ? 'alert' : 'checkCircle', 'sm')}${c.todo ? html`<span>Okuman gereken <b data-count="todo">${c.todo}</b></span>` : html`<span>Okunacak yok</span>`}</a>`;
     if (id === 'unread') return html`<button class="hchip ${c.unread ? 'brand' : ''}" data-act="feed-filter" data-filter="unread">${icon('bell', 'sm')}<span>Yeni <b data-count="unread">${c.unread}</b></span></button>`;
-    if (id === 'pend') return isPublisher() && pend ? html`<a class="hchip danger" href="${c.pending_posts ? '#/yonetim/onaylar' : '#/yonetim/kullanicilar'}">${icon('inbox', 'sm')}<span>Onay bekleyen <b>${pend}</b></span></a>` : '';
+    if (id === 'pend') return (isPublisher() || canPublishPost()) && pend ? html`<a class="hchip danger" href="${c.pending_posts ? '#/yonetim/onaylar' : '#/yonetim/kullanicilar'}">${icon('inbox', 'sm')}<span>Onay bekleyen <b>${pend}</b></span></a>` : '';
     const x = cat.find((k) => k.id === id);
     if (!x || !x.href) return '';
     return html`<a class="hchip" href="${x.href}">${x.svg ? raw(x.svg) : icon(x.ic || 'star', 'sm')}<span>${x.label}</span></a>`;
@@ -233,7 +233,7 @@ function heroTilesHtml(cat, pend) {
   const one = (id) => {
     if (id === 'todo') return tile('#/okunacak', '', icon(c.todo ? 'alert' : 'checkCircle'), 'Okunacak', c.todo, 'p');
     if (id === 'unread') return tile('', 'feed-filter', icon('bell'), 'Yeni içerik', c.unread, 'p');
-    if (id === 'pend') return isPublisher() && pend ? tile(c.pending_posts ? '#/yonetim/onaylar' : '#/yonetim/kullanicilar', '', icon('inbox'), 'Onay bekleyen', pend, 'o') : '';
+    if (id === 'pend') return (isPublisher() || canPublishPost()) && pend ? tile(c.pending_posts ? '#/yonetim/onaylar' : '#/yonetim/kullanicilar', '', icon('inbox'), 'Onay bekleyen', pend, 'o') : '';
     const x = cat.find((k) => k.id === id);
     if (!x || !x.href) return '';
     return tile(x.href, '', x.svg ? raw(x.svg) : icon(x.ic || 'star'), x.label, 0, hcTint(id, x.label));
@@ -561,8 +561,11 @@ ACT['ics-file'] = () => {
   // RFC 5545: virgül, noktalı virgül, ters bölü ve satır sonu kaçışlı
   const icsText = (t) => String(t || '').replace(/\\/g, '\\\\').replace(/[,;]/g, (c) => '\\' + c).replace(/\r?\n/g, '\\n');
   const ev = list.map((s) => {
-    const st = s.start || '08:00', en = s.end || '16:00';
-    const endDate = en <= st ? addDay(s.date) : s.date;
+    // “24” saati takvim dosyasında geçersiz: başlangıçta 00:00, bitişte ertesi günün 00:00’ı
+    let st = s.start || '08:00', en = s.end || '16:00';
+    if (st === '24:00') st = '00:00';
+    let endDate = en <= st ? addDay(s.date) : s.date;
+    if (en === '24:00') { en = '00:00'; endDate = addDay(s.date); }
     const uid = `nobetmed-${S.me.id}-${s.roster_id || 0}-${s.date}-${String(s.code).replace(/[^\w]/g, '')}@nobetmed`;
     return ['BEGIN:VEVENT', `UID:${uid}`, `DTSTAMP:${stamp}`,
       `DTSTART:${s.date.replace(/-/g, '')}T${st.replace(':', '')}00`, `DTEND:${endDate.replace(/-/g, '')}T${en.replace(':', '')}00`,

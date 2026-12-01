@@ -51,7 +51,7 @@ function bl_state_cur(): array
     try {
         $c = bl_cfg();
         $me = function_exists('current_user') ? current_user() : null;
-        if (!$me || !empty($me['sa_virtual']) || !empty($_SESSION['sa_in'])) {
+        if (!$me || !empty($me['sa_virtual']) || nm_sa_in()) {
             $o = bl_open_state();
             $o['visible'] = $c['visible'] === '1' || $c['enforce'] === '1';
             return $s = $o;
@@ -119,7 +119,7 @@ $GLOBALS['NM_BOOT'][] = function (array $me): array {
  */
 function bl_gate(string $action): void
 {
-    if (!bl_on() || !empty($_SESSION['sa_in'])) return;
+    if (!bl_on() || nm_sa_in()) return;
     $s = bl_state_cur();
     // Paketinde olmayan ortak modülde yalnız yanıt: başlatma eylemleri ücretli pakette
     foreach ($s['reply_only'] ?? [] as $m) if (in_array($action, BL_SHARED[$m] ?? [], true)) fail(BL_REPLY_MSG, 402);

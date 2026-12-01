@@ -124,7 +124,7 @@ function a_plan_sides_get(): void
     pt_need_ok();
     $ym = plan_ym();
     $out = [];
-    $cross = function_exists('placement_cross_counts') ? placement_cross_counts() : [];
+    $cross = function_exists('placement_cross_counts') ? placement_cross_counts($ym . '-01') : []; // aylık modda planlanan ayın sayımı
     foreach (pt_sides() as $sd) {
         $rid = (int)$sd['roster_id'];
         $r = plan_roster($rid);
@@ -395,7 +395,7 @@ function a_plan_sides_auto(): void
         for ($it = 0; $it < 300 && microtime(true) - $t0 < 12; $it++) {
             $bestMove = null;
             foreach ($sides as $sd) {
-                $mem = array_values(array_filter(array_keys($w), fn($k) => $P[$k]['side'] === $sd['key'] && $w[$k] > 0));
+                $mem = array_values(array_filter(array_map('strval', array_keys($w)), fn($k) => $P[$k]['side'] === $sd['key'] && $w[$k] > 0));
                 if (count($mem) < 2) continue;
                 $tot = 0.0; $sw = 0.0;
                 foreach ($mem as $k) { $tot += $hours($k); $sw += $w[$k]; }
@@ -433,14 +433,14 @@ function a_plan_sides_auto(): void
             }
             // Doğrudan aktarım kurala takıldıysa üçüncü kişi üzerinden: fazla → ara kişi (d1), ara kişi → eksik (d2), aynı saat
             $chain = null;
-            if (!$bestMove) {
+            if (!$bestMove && microtime(true) - $t0 < 12) {
                 $partsOf = function (array $row) use ($partD, $partN): array {
                     $o = [[$row, null]];
                     if (shift_periods($row) === ['day', 'night'] && $partD && $partN) { $o[] = [$partN, $partD]; $o[] = [$partD, $partN]; }
                     return $o;
                 };
                 foreach ($sides as $sd) {
-                    $mem = array_values(array_filter(array_keys($w), fn($k) => $P[$k]['side'] === $sd['key'] && $w[$k] > 0));
+                    $mem = array_values(array_filter(array_map('strval', array_keys($w)), fn($k) => $P[$k]['side'] === $sd['key'] && $w[$k] > 0));
                     if (count($mem) < 3) continue;
                     $tot = 0.0; $sw = 0.0;
                     foreach ($mem as $k) { $tot += $hours($k); $sw += $w[$k]; }
@@ -454,6 +454,7 @@ function a_plan_sides_auto(): void
                         if ($gap <= 4) continue;
                         foreach ($mem as $mk) {
                             if ($mk === $hk || $mk === $lk) continue;
+                            if (microtime(true) - $t0 > 12) break 4; // süre sınırı: zincir araması uzun sürmesin
                             foreach ($auto[$hk] ?? [] as $d1 => $_) {
                                 if (!$free($mk, $d1)) continue;
                                 foreach ($partsOf($P[$hk]['days'][$d1]) as [$g1, $k1]) {

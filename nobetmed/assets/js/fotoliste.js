@@ -404,8 +404,11 @@ async function flEngine() {
   // Rakam okuyucu (8, 16, 24, saat aralıkları, toplamlar) ve serbest okuyucu (adlar, Yİ / Rp gibi kısaltmalar, başlıklar)
   const num = await Tesseract.createWorker('tur', 1, opt);
   await num.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789 ', user_defined_dpi: '300' });
-  const text = await Tesseract.createWorker('tur', 1, opt);
-  await text.setParameters({ tessedit_pageseg_mode: '7', user_defined_dpi: '300' });
+  let text;
+  try {
+    text = await Tesseract.createWorker('tur', 1, opt);
+    await text.setParameters({ tessedit_pageseg_mode: '7', user_defined_dpi: '300' });
+  } catch (e) { try { await num.terminate(); } catch (x) { /* */ } if (text) try { await text.terminate(); } catch (x) { /* */ } throw e; }
   return { num, text, async end() { try { await num.terminate(); } catch (e) { /* */ } try { await text.terminate(); } catch (e) { /* */ } } };
 }
 async function flRead(worker, canvas) {
@@ -461,7 +464,8 @@ function flNameMatch(raw, people) {
 function flCleanName(t) {
   return String(t || '').replace(/^[\s\d.,:;|)\-–]+/, '').replace(/[^\p{L}.'’()\- ]+/gu, ' ').replace(/\s+/g, ' ').trim();
 }
-const FL_STOP = /^(genel )?toplam|imza|sorumlu|m[uü]d[uü]r|ba[sş]hekim|onay|not\b|a[cç][iı]klama|haz[iı]rlayan/i;
+// Ad sütununda listenin bittiğini gösteren alt satırlar. Yalnız satırın BAŞINDA aranır: “Sonay”, “(Sorumlu Hemşire)” gibi adlar listeyi kesmesin
+const FL_STOP = /^(?:(?:genel )?toplam|imza|sorumlu|m[uü]d[uü]r|ba[sş]hekim|onay|not|a[cç][iı]klama|haz[iı]rlayan)\b/i;
 
 /* ================================================================== */
 /* Okuma                                                               */
@@ -565,9 +569,11 @@ async function flAnalyze(progress) {
     FL.titleText = txt;
   } catch (e) { /* ay elle seçilir */ }
   await eng.text.setParameters({ tessedit_pageseg_mode: '7' });
+  const ymRead = !!ym;
   if (!ym) { ym = FL.ctx.ym || ymNow(); warnings.push('Ay ve yıl fotoğrafta okunamadı; seçili ay kullanıldı. Üstten değiştirebilirsiniz.'); }
-  // Ayın gün sayısı kadar gün sütunu (sağdaki özet sütunları gün sanılmasın)
-  { const [yy, mm] = ym.split('-').map(Number); lastCol = Math.min(lastCol, off + new Date(yy, mm, 0).getDate()); }
+  // Ayın gün sayısı kadar gün sütunu (sağdaki özet sütunları gün sanılmasın). Ay fotoğraftan okunamadıysa 31 güne kadar okunur:
+  // tahmin edilen ay kısaysa (ör. Şubat) sonradan seçilen uzun ayın son günleri boş kalmasın
+  { const [yy, mm] = ym.split('-').map(Number); lastCol = Math.min(lastCol, off + (ymRead ? new Date(yy, mm, 0).getDate() : 31)); }
   // 3) Ad sütunu: gün 1’in solundaki en geniş sütun
   let nameCol = -1;
   for (let c = 0; c < day1; c++) if (nameCol < 0 || cols[c] > cols[nameCol]) nameCol = c;
@@ -661,7 +667,7 @@ async function flOpen(ctx = {}) {
   FL.ctx.rosterName = r ? r.name : '';
   FL.ctx.ym = ctx.ym || (r && typeof rmViewYm === 'function' ? rmViewYm(r) : '') || '';
   FL.ctx.canUpload = !!(r && isPublisher() && !r.linked);
-  FL.m = openModal({ title: 'Fotoğraftan liste', size: 'full', body: html`<div class="fl-wrap" id="flWrap"></div>`, onClose: () => { FL.cancel = true; if (FL.eng) FL.eng.end(); FL.eng = null; FL.m = null; document.removeEventListener('paste', flPaste); } });
+  FL.m = openModal({ title: 'Fotoğraftan liste', size: 'full', body: html`<div class="fl-wrap" id="flWrap"></div>`, onClose: () => { FL.cancel = true; if (FL.eng) FL.eng.end(); FL.eng = null; FL.m = null; FL.src = FL.warp = FL.G = null; document.removeEventListener('paste', flPaste); } });
   FL.m.guard = () => FL.step === 4 && FL.dirty;
   document.addEventListener('paste', flPaste);
   if (!FL.people) api('people.list').then((x) => { FL.people = (x.people || []).map((p) => p.name).filter(Boolean); }).catch(() => { FL.people = []; });
@@ -1099,6 +1105,7 @@ ACT['fl-upload'] = async (el) => {
   if (!r) { toast('Liste bulunamadı', 'err'); return; }
   const [y, m] = FL.res.ym.split('-').map(Number);
   if (!(await confirmDialog({ title: 'Listeye yüklensin mi?', text: `“${r.name}” · ${TR_MONTHS[m - 1]} ${y} için oluşturulan Excel yeni sürüm olarak yüklenir; nöbetler takvimlere işlenir. Fotoğrafın kendisi yüklenmez.`, ok: 'Yükle' }))) return;
+  if (typeof RS !== 'undefined' && RS.busy) { toast('Başka bir yükleme sürüyor; bitince tekrar deneyin. Tablonuz burada duruyor.', 'err'); return; }
   await busy(el, async () => {
     const f = await flXlsx();
     FL.dirty = false;

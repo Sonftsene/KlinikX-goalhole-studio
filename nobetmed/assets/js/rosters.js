@@ -80,7 +80,12 @@ async function syncRosters() {
   if (typeof MY !== 'undefined') MY.at = 0;
   // Liste değişti: ana sayfa / takvim açıksa yeni nöbetlerle yeniden çiz (açık pencere yoksa)
   const r0 = currentRoute()[0] || '';
-  if ((r0 === '' || r0 === 'nobetim') && !(typeof modalStack !== 'undefined' && modalStack.length)) { route(); return; }
+  if ((r0 === '' || r0 === 'nobetim') && !(typeof modalStack !== 'undefined' && modalStack.length)) {
+    // Okurken sayfa başa sıçramasın: yeniden çizimden sonra kaldığı yere döner
+    const y = window.scrollY;
+    Promise.resolve(route()).finally(() => setTimeout(() => { if (y > 0) window.scrollTo(0, y); }, 350));
+    return;
+  }
   if (!RS.stage || !document.body.contains(RS.stage)) return;
   if (!rosterById(RS.active)) { renderRosters($('#view'), null); return; }
   showRoster(RS.active);

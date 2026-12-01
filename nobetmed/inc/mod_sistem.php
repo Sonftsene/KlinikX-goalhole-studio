@@ -57,11 +57,20 @@ function sa_totp_check(string $secretB32, string $code, int $lastStep = 0): ?int
 function sa_current(): ?array
 {
     if (!nm_multi() || empty($_SESSION['sa']) || empty($_SESSION['sa_ok'])) return null;
-    if ((int)$_SESSION['sa_ok'] < time() - SA_IDLE) { unset($_SESSION['sa'], $_SESSION['sa_ok']); return null; }
+    if ((int)$_SESSION['sa_ok'] < time() - SA_IDLE) { sa_drop(); return null; }
     $u = m_one('SELECT * FROM superadmins WHERE id = ? AND totp_on = 1', [(int)$_SESSION['sa']]);
-    if (!$u) { unset($_SESSION['sa'], $_SESSION['sa_ok']); return null; }
+    if (!$u) { sa_drop(); return null; }
     $_SESSION['sa_ok'] = time();
     return $u;
+}
+
+/** Sistem yöneticisi oturumu bitti: birimin içindeyse oradan da çık (şablon birimde kalınmaz) */
+function sa_drop(): void
+{
+    $in = (string)($_SESSION['sa_in'] ?? '');
+    unset($_SESSION['sa'], $_SESSION['sa_ok'], $_SESSION['sa_in'], $_SESSION['sa_enter_log']);
+    if ($in !== '' && (string)($_SESSION['t'] ?? '') === $in && empty($_SESSION['uid'])) unset($_SESSION['t']);
+    if (strncmp((string)($_SESSION['t'] ?? ''), 'zz', 2) === 0) unset($_SESSION['t'], $_SESSION['uid']);
 }
 
 function need_sa(): array

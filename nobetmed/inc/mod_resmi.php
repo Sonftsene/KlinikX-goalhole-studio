@@ -327,7 +327,7 @@ function a_plan_tpl_save(): void
         if ($logo !== '' && (!preg_match('#^data:image/(png|jpeg);base64,[A-Za-z0-9+/=]+$#', $logo) || strlen($logo) > 60000)) fail('Logo PNG ya da JPG olmalı ve küçük olmalı (en çok ~45 KB).');
         set_setting('plan_tpl_logo', $logo);
     }
-    if (b('share') && function_exists('nm_multi') && nm_multi() && function_exists('hdb') && hdb()) {
+    if (b('share') && function_exists('nm_multi') && nm_multi() && empty(nm_tenant()['tpl']) && function_exists('hdb') && hdb()) {
         h_q('INSERT OR REPLACE INTO h_settings (k, v) VALUES (?, ?)', ['ptpl.' . nm_tenant()['tkey'], json_encode(['unit' => nm_tenant()['name'], 'at' => now(), 'tpl' => $t, 'logo' => (string)setting('plan_tpl_logo', '')], JSON_UNESCAPED_UNICODE)]);
     }
     audit($me, 'settings.save', 'Resmî liste şablonu', b('share') ? 'hastanedeki birimlerle paylaşıldı' : '');

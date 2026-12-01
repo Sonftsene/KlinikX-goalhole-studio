@@ -64,7 +64,7 @@ function plTeamVisible(d, cur) {
 async function renderPlacement(view, r) {
   const want = r && /^\d{4}-\d{2}-\d{2}$/.test(r[1] || '') ? r[1] : (PL.date || ymd(new Date()));
   // Geri tuşuyla başka güne dönülürken kaydedilmemiş yerleşim sessizce silinmesin
-  if (want !== PL.date && (PL.dirty || PL.prop) && $('#plDay')) {
+  if (want !== PL.date && (PL.dirty || PL.prop) && !PL.saving && $('#plDay')) {
     if (!(await confirmDialog({ title: 'Kaydedilmedi', text: 'Bu günün yerleşimini kaydetmediniz. Değişiklikler silinsin mi?', ok: 'Sil ve geç', danger: true }))) { navStep('#/taraf/' + PL.date); return; }
   }
   if (want !== PL.date) plReset();
@@ -392,7 +392,7 @@ ACT['pl-counts-reset'] = (el) => busy(el, async () => {
 /* ---------------- Gün değiştirme ---------------- */
 async function plGoto(date) {
   if (!date || date === PL.date) return;
-  if ((PL.dirty || PL.prop) && !(await confirmDialog({ title: 'Kaydedilmedi', text: 'Bu günün yerleşimini kaydetmediniz. Değişiklikler silinsin mi?', ok: 'Sil ve geç', danger: true }))) { plDrawDay(); return; }
+  if ((PL.dirty || PL.prop) && !PL.saving && !(await confirmDialog({ title: 'Kaydedilmedi', text: 'Bu günün yerleşimini kaydetmediniz. Değişiklikler silinsin mi?', ok: 'Sil ve geç', danger: true }))) { plDrawDay(); return; }
   PL.date = date;
   plReset();
   navStep('#/taraf/' + date);
@@ -442,7 +442,12 @@ ACT['pl-save'] = (el) => busy(el, async () => {
   (PL.removed || []).forEach((r) => people.push({ name: r.name, removed: true }));
   const standby = (PL.standby || []).map((s) => ({ name: s.name }));
   try {
-    const r = await api('placement.save', { date: PL.date, people, standby });
+    const date = PL.date;
+    PL.saving = true;
+    let r;
+    try { r = await api('placement.save', { date, people, standby }); } finally { PL.saving = false; }
+    // Kayıt sürerken başka güne geçildiyse yanıt o günün üstüne yazılmaz
+    if (PL.date !== date) { toast('Yerleşim kaydedildi'); plLoadMonth(true); return; }
     PL.day = r;
     plReset();
     plBuildCur();
@@ -1129,7 +1134,7 @@ NM_EXT.homeCards.push({
         })}</div>
         ${sb.length ? html`<div class="pl-hsb"><span class="tiny faint">(Nöbete gelecek kişi)</span>${sb.map((s) => html`<span class="pl-hp sb ${plIsMe(s.name) ? 'me' : ''}">${pName(plName(s.name))}</span>`)}</div>` : ''}`
       : html`<div class="pl-hempty small muted">${icon('clock', 'sm')}<span class="grow">Bugünün blok yerleşimi henüz yapılmadı${r.on_duty ? ` · ${r.on_duty} kişi nöbette` : ''}.</span>${r.can_edit ? html`<a class="btn sm primary" href="#/taraf/${r.date}">Yerleştir</a>` : ''}</div>`;
-    const legend = work.length ? html`<div class="pl-dlegend tiny"><span><i class="pl-dot p-day"></i>Gündüz</span><span><i class="pl-dot p-night"></i>Gece</span><span><i class="pl-dot p-24"></i>24 saat</span><span class="faint">( ) bu ay geçiş</span></div>` : '';
+    const legend = work.length ? html`<div class="pl-dlegend tiny"><span><i class="pl-dot p-day"></i>Gündüz</span><span><i class="pl-dot p-night"></i>Gece</span><span><i class="pl-dot p-24"></i>24 saat</span><span class="faint">${r.month_reset ? "( ) bu ay geçiş" : "( ) geçiş sayısı"}</span></div>` : '';
     setHTML(el, html`<div class="card pl-home"><div class="card-head"><h3>${icon('layers', 'sm')} Bugün bloklar</h3>
       ${r.mine ? html`<span class="badge brand pl-mine">Siz: ${r.mine}</span>` : ''}
       ${r.can_edit && work.length ? html`<button class="btn ghost icon sm" data-act="pl-share-home" data-date="${r.date}" title="Paylaş" aria-label="Paylaş">${icon('send', 'sm')}</button>` : ''}<a class="small" href="#/taraf/${r.date}">Tümü</a></div>${legend}${body}

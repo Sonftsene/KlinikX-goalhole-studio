@@ -196,6 +196,7 @@ function swap_interval(string $date, array $row): ?array
         $s = strtotime($date . ' 08:00');
         return [$s, $s + $h * 3600];
     }
+    if ($st === '24:00') $st = '00:00'; // “24 8”: o günün gece yarısından başlar (4.62.0)
     $s = strtotime($date . ' ' . $st);
     $e = strtotime($date . ' ' . $en);
     if ($e <= $s) $e += 86400;

@@ -51,8 +51,9 @@ async function mkPage(view, sub) {
   else if (!openId) MKT.tab = 'board';
   setHTML(view, html`${hubHead('ilan', 'Nöbetinizi ilana koyun ya da bir arkadaşınızın ilanına başvurun', html`<button class="btn primary" data-act="mk-new">${icon('plus', 'sm')}<span>İlana koy</span></button>`)}
     <div id="mkBody">${mkSpin()}</div>`);
+  const gone = routeGone();
   await mkLoad();
-  if (openId) mkOpenListing(openId);
+  if (openId && !gone()) mkOpenListing(openId);
 }
 async function mkLoad() {
   try { MKT.data = await api('listing.list'); } catch (e) { setHTML($('#mkBody'), mkErr(e.message)); return; }
@@ -715,9 +716,10 @@ ACT['co-new'] = () => openCalloutModal({});
 async function coDetailPage(view, id) {
   setHTML(view, html`<div class="page-head"><div><a class="small" href="#/eksik">${icon('chevL', 'sm')} Eksik personel</a><h1>Eksik personel çağrısı</h1></div></div><div id="coBody">${mkSpin()}</div>`);
   let r;
-  try { r = await api('callout.get', { id }); } catch (e) { setHTML($('#coBody'), mkErr(e.message)); return; }
+  const gone = routeGone();
+  try { r = await api('callout.get', { id }); } catch (e) { if (!gone()) setHTML($('#coBody'), mkErr(e.message)); return; }
   const box = $('#coBody');
-  if (!box) return;
+  if (!box || gone()) return;
   const c = r.callout;
   const shiftChip = html`<span class="code-chip big tone-${c.shift === '24' ? 'emerald' : c.shift === 'night' ? 'indigo' : 'amber'}">${c.code}</span>`;
   const headCard = html`<div class="card card-pad co-head">${shiftChip}<div class="grow"><div class="co-h-d">${dateLabel(c.date)}</div>
@@ -841,7 +843,8 @@ async function histPage(view) {
   histLoad();
 }
 async function histLoad() {
-  try { const r = await api('history.list', { month: HIST.month, type: HIST.type, q: HIST.q }); HIST.items = r.items; } catch (e) { setHTML($('#histBody'), mkErr(e.message)); return; }
+  const tok = HIST.tok = (HIST.tok || 0) + 1;
+  try { const r = await api('history.list', { month: HIST.month, type: HIST.type, q: HIST.q }); if (tok !== HIST.tok) return; HIST.items = r.items; } catch (e) { if (tok === HIST.tok) setHTML($('#histBody'), mkErr(e.message)); return; }
   histDraw();
 }
 function histFiltered() { return HIST.items.filter((x) => !HIST.state || x.state === HIST.state); }

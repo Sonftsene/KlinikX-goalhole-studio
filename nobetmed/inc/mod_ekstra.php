@@ -382,7 +382,7 @@ function a_extra_take_respond(): void
     if ($t['status'] !== 'pending') fail('Bu devir teklifi artık beklemede değil.');
     $taker = one('SELECT * FROM users WHERE id = ?', [(int)$t['taker_user']]);
     if (!b('accept')) {
-        q("UPDATE take_requests SET status = 'declined', decided_at = ?, reason = ? WHERE id = ?", [now(), s('reason', 200) ?: null, $t['id']]);
+        if (q("UPDATE take_requests SET status = 'declined', decided_at = ?, reason = ? WHERE id = ? AND status = 'pending'", [now(), s('reason', 200) ?: null, $t['id']])->rowCount() !== 1) fail('Bu devir teklifi artık beklemede değil.');
         if ($taker) notify_users([$taker], 'swap', 'Devir teklifiniz reddedildi', $me['name'] . ', ' . swap_fmt_date($t['date']) . ' nöbetini vermedi.', '#/ekstra');
         audit($me, 'take.decline', swap_fmt_date($t['date']) . ' ' . $t['code'], (string)$t['taker_name']);
         out(['requests' => tk_requests_out($me)]);
@@ -394,19 +394,26 @@ function a_extra_take_respond(): void
         $pk = swap_key((string)$t['giver_name']);
         if (($tl[$pk]['days'][$t['date']]['kind'] ?? '') !== 'shift') continue;
         // Başlamış ya da geçmiş nöbet devredilemez (4.55.0)
-        $iv = swap_interval((string)$t['date'], $tl[$pk]['days'][$t['date']]);
+        $row0 = $tl[$pk]['days'][$t['date']];
+        $tp = swap_part($t['part'] ?? null);
+        if ($tp !== '' && swap_splittable($row0)) $row0 = swap_part_row($tp, (int)$t['roster_id'], (string)$t['date']); // yalnız gece: 16:00’da başlar
+        $iv = swap_interval((string)$t['date'], $row0);
         if ($iv && $iv[0] <= time()) { $err = 'Bu nöbet başladı ya da geçti; artık devredilemez.'; break; }
         [$ok, $a, $b2] = tk_eval($tl, $myK, $myName, $pk, (string)$t['date'], swap_part($t['part'] ?? null));
         if (!$ok) $err = 'Liste değiştiği için artık kurallara uymuyor: ' . ($a ?? $b2);
         break;
     }
     if (!$ok) fail($err);
+    // Aynı anda iki onay: yalnız biri geçer
+    if (q("UPDATE take_requests SET status = 'accepted', decided_at = ? WHERE id = ? AND status = 'pending'", [now(), $t['id']])->rowCount() !== 1) fail('Bu istek artık beklemede değil.');
     q('INSERT INTO swap_requests (roster_id, kind, from_user, from_name, from_date, from_code, to_user, to_name, to_date, to_code, status, note, created_at, decided_at, part) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [(int)$t['roster_id'], 'give', $me['id'], $t['giver_name'], $t['date'], $t['code'], $t['taker_user'], $t['taker_name'], null, null, 'accepted', $t['note'], now(), now(), swap_part($t['part'] ?? null) ?: null]);
     $sid = insert_id();
-    q("UPDATE take_requests SET status = 'accepted', decided_at = ?, swap_id = ? WHERE id = ?", [now(), $sid, $t['id']]);
-    // Aynı nöbet için diğer bekleyen istekler kapanır
+    q('UPDATE take_requests SET swap_id = ? WHERE id = ?', [$sid, $t['id']]);
+    // Aynı nöbet için diğer bekleyen istekler kapanır (24 saatin öbür parçasını isteyenler hariç)
     foreach (all("SELECT * FROM take_requests WHERE giver_user = ? AND date = ? AND status = 'pending' AND id <> ?", [$me['id'], $t['date'], $t['id']]) as $o) {
+        $op = swap_part($o['part'] ?? null);
+        if ($tp !== '' && $op !== '' && $op !== $tp) continue;
         q("UPDATE take_requests SET status = 'closed', decided_at = ? WHERE id = ?", [now(), $o['id']]);
         notify_users(mk_full_users([(int)$o['taker_user']]), 'swap', 'Nöbet başkasına verildi', swap_fmt_date($t['date']) . ' nöbeti ' . $t['taker_name'] . ' adına devredildi.', '#/ekstra');
     }

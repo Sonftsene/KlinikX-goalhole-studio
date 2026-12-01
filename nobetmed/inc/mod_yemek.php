@@ -86,7 +86,7 @@ function ml_days(string $from, string $to): array
 function ml_months(): array
 {
     ml_ensure();
-    $from = date('Y-m-01', strtotime('-3 months'));
+    $from = date('Y-m-d', strtotime('first day of -3 months')); // 31’inde “-3 months” bir ay kaydırıyordu
     $o = [];
     foreach (ml_all('SELECT DISTINCT date FROM {T} WHERE date >= ? ORDER BY date', [$from]) as $r) {
         $ym = substr((string)$r['date'], 0, 7);

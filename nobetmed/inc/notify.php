@@ -392,6 +392,7 @@ function backup_database_file(string $tmpDir): string
             $st = db()->query("SELECT * FROM `$t`");
             while ($row = $st->fetch(PDO::FETCH_ASSOC)) {
                 if ($t === 'users' && array_key_exists('pay_rates', $row)) $row['pay_rates'] = null; // kişiye özel ücretler yedeğe girmez
+                if ($t === 'notifications' && in_array($row['kind'] ?? '', ['chat', 'call'], true)) $row['body'] = ''; // KVKK: mesaj önizlemesi yedeğe girmez
                 $vals = array_map(fn($v) => $v === null ? 'NULL' : db()->quote((string)$v), $row);
                 fwrite($fh, "INSERT INTO `$t` (`" . implode('`,`', array_keys($row)) . '`) VALUES (' . implode(',', $vals) . ");\n");
             }
@@ -415,6 +416,8 @@ function backup_database_file(string $tmpDir): string
         $c = new PDO('sqlite:' . $path);
         $c->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $c->exec('UPDATE users SET pay_rates = NULL');
+        // KVKK: sohbet / arama bildirimlerindeki mesaj önizlemesi yöneticinin indirdiği yedeğe girmez (4.62.0)
+        $c->exec("UPDATE notifications SET body = '' WHERE kind IN ('chat', 'call')");
         $c->exec('VACUUM');
         $c = null;
     } catch (Throwable $e) { error_log('[dupcii] yedek ücret temizliği: ' . $e->getMessage()); }

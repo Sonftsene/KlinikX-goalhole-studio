@@ -205,8 +205,10 @@ function a_rosters_shifts_save(): void
         if (!empty($own[substr($date, 0, 7)]) && isset($have[$date . '|' . swap_key($name)])) continue; // komşu ayın kendi kaydı duruyor
         $kind = in_array($e['kind'] ?? '', ['shift', 'leave', 'off', 'role'], true) ? $e['kind'] : 'shift';
         $hm = fn($v) => is_string($v) && preg_match('/^\d{2}:\d{2}$/', $v) ? $v : null;
+        $stT = $hm($e['start'] ?? null);
+        if ($stT === '24:00') $stT = '00:00'; // “24 8”: o günün gece yarısından sabaha
         $st->execute([$rid, $fid, $name, mb_substr((string)($e['title'] ?? ''), 0, 80) ?: null, $date, $code, mb_substr((string)($e['label'] ?? ''), 0, 60) ?: null, $kind,
-            isset($e['hours']) && is_numeric($e['hours']) ? (int)$e['hours'] : null, $hm($e['start'] ?? null), $hm($e['end'] ?? null)]);
+            isset($e['hours']) && is_numeric($e['hours']) ? (int)$e['hours'] : null, $stT, $hm($e['end'] ?? null)]);
         $n++;
     }
     $curP = (string)(val('SELECT period FROM rosters WHERE id = ?', [$rid]) ?? '');

@@ -526,9 +526,12 @@ function a_swap_respond(): void
     $from = one('SELECT * FROM users WHERE id = ?', [(int)$r['from_user']]);
     if (b('accept')) {
         // Başlamış ya da geçmiş nöbet devredilemez / değişilemez (4.55.0)
-        foreach ([[$from, $r['from_date']], [$me, $r['to_date']]] as [$who, $dd]) {
+        $part = swap_part($r['part'] ?? null);
+        foreach ([[$from, $r['from_date'], $part], [$me, $r['to_date'], '']] as [$who, $dd, $pp]) {
             if (!$who || !$dd) continue;
             $sr = swap_my_shift($who, (string)$dd);
+            // 24 saatin yalnız gece parçası veriliyorsa başlangıç 16:00 (gündüz parçası sürerken teklif kabul edilebilir)
+            if ($sr && $pp !== '' && swap_splittable($sr)) $sr = swap_part_row($pp, (int)($sr['roster_id'] ?? 0), (string)$dd);
             $iv = $sr ? swap_interval((string)$dd, $sr) : null;
             if ($iv && $iv[0] <= time()) fail('Bu nöbet başladı ya da geçti; teklif artık kabul edilemez.');
         }

@@ -66,7 +66,10 @@ async function planLoad() {
   const box = $('#plBody');
   if (!box) return;
   let r;
-  try { r = await api('plan.get', { roster_id: PL2.rid, ym: PL2.ym }); } catch (e) { setHTML(box, html`<div class="card empty"><p class="small">${e.message}</p></div>`); return; }
+  // Ay / liste hızlı değiştirilirse geç gelen eski yanıt yenisinin üstüne yazılmasın
+  const tok = PL2.loadTok = (PL2.loadTok || 0) + 1, want = PL2.rid + '|' + PL2.ym;
+  try { r = await api('plan.get', { roster_id: PL2.rid, ym: PL2.ym }); } catch (e) { if (tok === PL2.loadTok) setHTML(box, html`<div class="card empty"><p class="small">${e.message}</p></div>`); return; }
+  if (tok !== PL2.loadTok || want !== PL2.rid + '|' + PL2.ym || !$('#plBody')) return;
   PL2.prevLast = Array.isArray(r.prev_last) ? r.prev_last : Object.values(r.prev_last || {}); PL2.split = !!r.month_split;
   PL2.d = r.draft; PL2.codes = r.codes; PL2.req = r.requests || {}; PL2.hol = r.holidays || {}; PL2.roster = r.roster; PL2.dirty = false; PL2.chk = null; PL2.joint = !!r.joint;
   PL2.rules = r.rules || null;
@@ -87,6 +90,7 @@ async function planLoad() {
   if (!PL2.d.leave_code) PL2.d.leave_code = (PL2.codes.find((c) => c.kind !== 'shift' && /yıllık/i.test(c.label || '')) || {}).code || '';
   if (PL2.synced) PL2.dirty = true; // yayından sonraki değişim / devirler taslağa işlendi: kaydedilsin
   try { await rsLoadTpl(); } catch (e) { /* şablon okunamadıysa varsayılan saatlerle */ }
+  if (tok !== PL2.loadTok || want !== PL2.rid + '|' + PL2.ym || !$('#plBody')) return;
   PL2.d.needs = PL2.d.needs || { weekday: { day: 0, night: 0 }, weekend: { day: 0, night: 0 } };
   const shiftCodes = PL2.codes.filter((c) => c.kind === 'shift');
   if (!PL2.d.day_code) PL2.d.day_code = (shiftCodes.find((c) => c.start === '08:00' && c.end === '16:00') || shiftCodes[0] || {}).code || '';
@@ -268,7 +272,7 @@ function planDraw() {
     hours[p.name] = Math.round(h);
   });
   const offH = rsHours(PL2.d, PL2.ym, RS2.tpl, PL2.hol, PL2.half);
-  const need = (d) => { const dt = new Date(d).getDay(); const we = dt === 0 || dt === 6 || (PL2.hol[d] !== undefined); return PL2.d.needs[we ? 'weekend' : 'weekday']; };
+  const need = (d) => { const we = planWe(d); return PL2.d.needs[we ? 'weekend' : 'weekday']; };
   const shiftCodes = PL2.codes.filter((c) => c.kind === 'shift');
   setHTML(box, html`<div class="stack">
     <div class="card card-pad stack pl2-head">
@@ -316,9 +320,9 @@ function planDraw() {
         ${PL2.brush !== null ? html`<button type="button" class="btn sm ghost" data-act="pl2-brush-off">Fırçayı bırak</button>` : ''}</div>
     </div>
     <div class="pl2-wrap"><table class="pl2-grid" id="plGrid"><thead><tr><th class="pl2-name">Kişi <button type="button" class="btn sm ghost icon" data-act="pl2-addp" aria-label="Kişi ekle">${icon('plus', 'sm')}</button></th>
-      ${days.map((d) => { const w = new Date(d).getDay(); return html`<th class="${w === 0 || w === 6 ? 'we' : ''} ${PL2.hol[d] !== undefined ? 'hol' : ''}" title="${PL2.hol[d] || ''}"><button type="button" class="pj-dh" data-act="pl2-day" data-d="${d}" aria-label="${dateLabel(d)}: temizle">${+d.slice(8)}<small>${TR_DAYS_S[w].slice(0, 2)}</small></button></th>`; })}<th class="pl2-hh" title="Çalışılması gereken saat (iş günü × günlük saat − izin / rapor)">Ger.</th><th class="pl2-hh" title="Çalışılan saat">Çal.</th><th class="pl2-hh" title="Fazla mesai (çalışılan − gereken)">Fazla</th></tr></thead>
+      ${days.map((d) => { const w = new Date(d + 'T12:00:00').getDay(); return html`<th class="${w === 0 || w === 6 ? 'we' : ''} ${PL2.hol[d] !== undefined ? 'hol' : ''}" title="${PL2.hol[d] || ''}"><button type="button" class="pj-dh" data-act="pl2-day" data-d="${d}" aria-label="${dateLabel(d)}: temizle">${+d.slice(8)}<small>${TR_DAYS_S[w].slice(0, 2)}</small></button></th>`; })}<th class="pl2-hh" title="Çalışılması gereken saat (iş günü × günlük saat − izin / rapor)">Ger.</th><th class="pl2-hh" title="Çalışılan saat">Çal.</th><th class="pl2-hh" title="Fazla mesai (çalışılan − gereken)">Fazla</th></tr></thead>
       <tbody>${PL2.d.people.map((p) => { const rq = Object.assign({}, planReqFor(p.name), PL2.d.reqs[p.name] || {}); const mk = PL2.marks[p.name] || {}; const oh = offH[p.name] || { req: 0, work: 0, over: 0 }; const out = planOutside(p.name); return html`<tr class="${out ? 'pl2-out' : ''} ${S.me && typeof nameExact === 'function' && nameExact(S.me.name)(p.name) ? 'pl2-me' : ''}"><th class="pl2-name"><button type="button" class="pl2-pn" data-act="pl2-pmenu" data-n="${p.name}">${p.name}${p.title || out ? html`<small>${out ? html`<span class="pl2-outb">nöbet dışı</span> ` : ''}${p.title || ''}</small>` : ''}</button></th>
-        ${days.map((d) => { const code = (cells[p.name] || {})[d] || ''; const iss = issues[p.name + '|' + d]; const man = (PL2.d.reqs[p.name] || {})[d]; const xn = out && code && planCounts(p.name, d, code, true); const wk = new Date(d).getDay(); return html`<td class="${rq[d] ? 'rq' : ''} ${iss ? 'bad' : ''} ${mk[d] ? 'chg' : ''} ${xn ? 'xn' : ''} ${wk === 0 || wk === 6 ? 'we' : ''} ${PL2.hol[d] !== undefined ? 'hol' : ''}" title="${[xn ? 'Ek nöbet: gereken kişi sayısına sayılıyor' : '', mk[d], iss, rq[d] ? (rq[d] === 'izin' ? (man ? 'Yıllık izin isteği (elle)' : 'Onaylı yıllık izin isteği') : (man ? 'Boşluk isteği (elle)' : 'Onaylı boşluk isteği')) : ''].filter(Boolean).join(' · ')}"><button type="button" class="pl2-c ${code ? 'tone-' + planTone(code) : ''}" data-act="pl2-cell" data-n="${p.name}" data-d="${d}">${code || (rq[d] ? (rq[d] === 'izin' ? 'İ' : 'B') : '')}</button></td>`; })}
+        ${days.map((d) => { const code = (cells[p.name] || {})[d] || ''; const iss = issues[p.name + '|' + d]; const man = (PL2.d.reqs[p.name] || {})[d]; const xn = out && code && planCounts(p.name, d, code, true); const wk = new Date(d + 'T12:00:00').getDay(); return html`<td class="${rq[d] ? 'rq' : ''} ${iss ? 'bad' : ''} ${mk[d] ? 'chg' : ''} ${xn ? 'xn' : ''} ${wk === 0 || wk === 6 ? 'we' : ''} ${PL2.hol[d] !== undefined ? 'hol' : ''}" title="${[xn ? 'Ek nöbet: gereken kişi sayısına sayılıyor' : '', mk[d], iss, rq[d] ? (rq[d] === 'izin' ? (man ? 'Yıllık izin isteği (elle)' : 'Onaylı yıllık izin isteği') : (man ? 'Boşluk isteği (elle)' : 'Onaylı boşluk isteği')) : ''].filter(Boolean).join(' · ')}"><button type="button" class="pl2-c ${code ? 'tone-' + planTone(code) : ''}" data-act="pl2-cell" data-n="${p.name}" data-d="${d}">${code || (rq[d] ? (rq[d] === 'izin' ? 'İ' : 'B') : '')}</button></td>`; })}
         <td class="pl2-h ${oh.fixed ? 'fx' : ''}" title="${oh.fixed ? 'Elle düzeltildi' : ''}">${rsNum(oh.req)}</td><td class="pl2-h">${rsNum(oh.work)}</td><td class="pl2-h ${oh.over < 0 ? 'neg' : ''}">${oh.over ? rsNum(oh.over) : ''}</td></tr>`; })}</tbody>
       <tfoot><tr><th class="pl2-name">Gündüz / gece</th>${days.map((d) => { const n = need(d); const bad = cov[d].day < n.day - 0.01 || cov[d].night < n.night - 0.01; return html`<td class="pl2-cov ${bad ? 'bad' : ''}" title="Gereken: ${n.day} / ${n.night}">${fmtN(cov[d].day)}<br>${fmtN(cov[d].night)}</td>`; })}<td></td><td></td><td></td></tr></tfoot></table></div>
     <div class="row wrap" style="gap:8px"><button type="button" class="btn sm" data-act="pl2-addp" id="pl2AddBtn">${icon('plus', 'sm')}<span>Kişi ekle</span></button><span class="tiny faint">${PL2.d.people.length} kişi</span></div>
@@ -803,7 +807,7 @@ async function planXlsx(ctx) {
   ws.mergeCells(1, 1, 1, days.length + 3);
   ws.getRow(1).font = { bold: true, size: 14 };
   ws.addRow(['Ad Soyad', 'Unvan', ...days.map((d) => +d.slice(8)), 'Saat']);
-  ws.addRow(['', '', ...days.map((d) => TR_DAYS_S[new Date(d).getDay()]), '']);
+  ws.addRow(['', '', ...days.map((d) => TR_DAYS_S[new Date(d + 'T12:00:00').getDay()]), '']);
   const fill = { amber: 'FFFFF1C2', indigo: 'FFD9DCFF', violet: 'FFFFD6A5', emerald: 'FFC9F2D9', slate: 'FFE5E7EB' };
   D.people.forEach((p) => {
     let h = 0;
@@ -814,7 +818,7 @@ async function planXlsx(ctx) {
   ws.getColumn(1).width = 26; ws.getColumn(2).width = 14;
   days.forEach((d, i) => {
     const col = ws.getColumn(i + 3); col.width = 5; col.alignment = { horizontal: 'center' };
-    const w = new Date(d).getDay();
+    const w = new Date(d + 'T12:00:00').getDay();
     if (w === 0 || w === 6 || PL2.hol[d] !== undefined) [2, 3].forEach((r) => { ws.getRow(r).getCell(i + 3).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFDE2E2' } }; });
   });
   [2, 3].forEach((r) => { ws.getRow(r).font = { bold: true }; });
@@ -862,7 +866,9 @@ async function pjPage(view, ym) {
 async function pjLoad() {
   const box = $('#pjBody'); if (!box) return;
   let r;
-  try { r = await api('plan.sides.get', { ym: PJ.ym }); } catch (e) { setHTML(box, html`<div class="card empty"><p class="small">${e.message}</p><a class="btn" href="#/cizelge">Tek liste çizelgesine dön</a></div>`); return; }
+  const tok = PJ.loadTok = (PJ.loadTok || 0) + 1, want = PJ.ym;
+  try { r = await api('plan.sides.get', { ym: PJ.ym }); } catch (e) { if (tok !== PJ.loadTok) return; setHTML(box, html`<div class="card empty"><p class="small">${e.message}</p><a class="btn" href="#/cizelge">Tek liste çizelgesine dön</a></div>`); return; }
+  if (tok !== PJ.loadTok || want !== PJ.ym || !$('#pjBody')) return;
   Object.assign(PJ, { sides: r.sides, needs: r.needs || {}, unitNeeds: r.unit_needs || {}, team: r.team || { members: [] }, excl: r.excluded || [], opts: r.opts || {}, hol: r.holidays || {}, codes: r.codes || [], chk: null, dirty: {}, rules: r.rules || {} });
   PJ.sides.forEach((sd) => { sd.draft.cells = sd.draft.cells && !Array.isArray(sd.draft.cells) ? sd.draft.cells : {}; sd.draft.people = sd.draft.people || []; sd.flags = sd.flags || {}; sd.prev = sd.prev || {}; sd.cross = sd.cross || {}; sd.requests = sd.requests || {}; });
   // Ortak kod yardımcıları (planCode / planTone / planXlsx) bu ekranın kodlarını kullansın
@@ -920,7 +926,7 @@ function pjDraw() {
   const prevDays = [3, 2, 1].map((k) => { const dt = new Date(+PJ.ym.slice(0, 4), +PJ.ym.slice(5, 7) - 1, 1 - k); return ymd(dt); });
   const head = (sd) => html`<thead><tr><th class="pl2-name">Kişi <button type="button" class="btn sm ghost icon" data-act="pj-addp" data-s="${sd.key}" aria-label="Kişi ekle">${icon('plus', 'sm')}</button></th>
     ${prevDays.map((d) => html`<th class="pj-prev" title="Önceki ay">${+d.slice(8)}<small>önc.</small></th>`)}
-    ${days.map((d) => { const w = new Date(d).getDay(); return html`<th class="${w === 0 || w === 6 ? 'we' : ''} ${PJ.hol[d] !== undefined ? 'hol' : ''}" title="${PJ.hol[d] || ''}"><button type="button" class="pj-dh" data-act="pj-day" data-d="${d}">${+d.slice(8)}<small>${TR_DAYS_S[w].slice(0, 2)}</small></button></th>`; })}<th>Saat</th><th title="Karşı tarafa toplam geçiş (Taraf)">Geç.</th></tr></thead>`;
+    ${days.map((d) => { const w = new Date(d + 'T12:00:00').getDay(); return html`<th class="${w === 0 || w === 6 ? 'we' : ''} ${PJ.hol[d] !== undefined ? 'hol' : ''}" title="${PJ.hol[d] || ''}"><button type="button" class="pj-dh" data-act="pj-day" data-d="${d}">${+d.slice(8)}<small>${TR_DAYS_S[w].slice(0, 2)}</small></button></th>`; })}<th>Saat</th><th title="Karşı tarafa toplam geçiş (Taraf)">Geç.</th></tr></thead>`;
   const body = (sd) => html`<tbody>${sd.draft.people.map((p) => {
     const rq = pjReqFor(sd, p.name); const pv = pjPrevFor(sd, p.name);
     const team = pjFlag(sd, p.name, 'team'); const ex = pjFlag(sd, p.name, 'excl');
@@ -969,7 +975,7 @@ function pjDraw() {
         <button class="btn sm primary" data-act="pj-publish" data-s="${sd.key}">${icon('send', 'sm')}<span>Yayımla</span></button></div>
       <div class="pl2-wrap"><table class="pl2-grid pj-grid">${head(sd)}${body(sd)}${foot(sd)}</table></div></div>`)}
     <div class="card"><div class="card-head"><h3>${icon('layers', 'sm')} Gün gün toplam</h3><span class="tiny faint">alan / gereken · ↔ karşıya geçecek kişi (bloğu Taraf kurasında belli olur)</span></div>
-      <div class="pl2-wrap" style="max-height:none"><table class="pl2-grid"><thead><tr><th class="pl2-name">Gün</th>${days.map((d) => html`<th>${+d.slice(8)}<small>${TR_DAYS_S[new Date(d).getDay()].slice(0, 2)}</small></th>`)}</tr></thead><tbody>${sumRow('night')}${sumRow('day')}</tbody></table></div></div>
+      <div class="pl2-wrap" style="max-height:none"><table class="pl2-grid"><thead><tr><th class="pl2-name">Gün</th>${days.map((d) => html`<th>${+d.slice(8)}<small>${TR_DAYS_S[new Date(d + 'T12:00:00').getDay()].slice(0, 2)}</small></th>`)}</tr></thead><tbody>${sumRow('night')}${sumRow('day')}</tbody></table></div></div>
     <div id="pjIssues">${pjIssuesHtml()}</div>
     <p class="tiny faint">Her basamak kendi tablosunda ve kendi listesinde kalır; birbirine karışmaz. Sorumlular ve nöbet dışı kişiler alan sayısına girmez. Nöbet dışı kişiye otomatik nöbet yazılmaz, yalnız elle. Kurallar önceki ayın son günleriyle birlikte denetlenir. Değişiklikler 20 saniyede bir kendiliğinden kaydedilir.</p>
   </div>`);

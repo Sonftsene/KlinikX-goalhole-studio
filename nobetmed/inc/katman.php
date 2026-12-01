@@ -107,7 +107,7 @@ function nm_cfg_locked_keys(?array $t = null): array
 function nm_cfg_blocked(string $k): bool
 {
     if (!nm_multi() || !empty($GLOBALS['NM_CFG_WRITING']) || PHP_SAPI === 'cli') return false;
-    if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['sa_in'])) return false;
+    if (nm_sa_in()) return false;
     return isset(nm_cfg_locked_keys()[$k]);
 }
 

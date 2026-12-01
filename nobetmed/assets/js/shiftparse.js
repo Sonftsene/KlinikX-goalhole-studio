@@ -640,6 +640,7 @@ function shiftSpillHours(e) {
   if (!h || (e.kind && e.kind !== 'shift')) return 0;
   const tm = (v) => { const m = /^(\d{1,2}):(\d{2})$/.exec(v || ''); return m ? +m[1] * 60 + +m[2] : null; };
   let s = tm(e.start !== undefined ? e.start : e.start_time), en = tm(e.end !== undefined ? e.end : e.end_time);
+  if (s === 1440) s = 0; // “24 8”: o günün gece yarısından sabaha, ertesi güne taşmaz (4.62.0)
   if (s === null || en === null) { s = 480; en = s + h * 60; } else if (en <= s) en += 1440;
   const total = en - s;
   if (total <= 0) return 0;

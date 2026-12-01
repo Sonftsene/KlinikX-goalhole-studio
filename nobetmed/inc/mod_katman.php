@@ -67,7 +67,23 @@ function a_sa_cfg_apply(): void
             } catch (Throwable $e) { error_log('[dupcii] katman yazılamadı ' . $x['tkey'] . ': ' . $e->getMessage()); }
         }
     }
-    foreach ($clear as $g) m_q('DELETE FROM cfg_layer WHERE scope = ? AND sid = ? AND grp = ?', [$sc, $sid, $g]);
+    foreach ($clear as $g) {
+        // Bu katmanın yazdığı birimler bir üst katmana (hastane → tüm birimler) döner; üst katman yoksa mevcut değerlerini korur
+        $targets = nm_cfg_targets($sc, $sid, $g);
+        m_q('DELETE FROM cfg_layer WHERE scope = ? AND sid = ? AND grp = ?', [$sc, $sid, $g]);
+        $wider = null;
+        if ($sc === 't' && (int)($t['hospital_id'] ?? 0) > 0) $wider = m_one("SELECT data FROM cfg_layer WHERE scope = 'h' AND sid = ? AND grp = ?", [(int)$t['hospital_id'], $g]);
+        if (!$wider && $sc !== 'g') $wider = m_one("SELECT data FROM cfg_layer WHERE scope = 'g' AND sid = 0 AND grp = ?", [$g]);
+        if (!$wider) continue;
+        $data = json_decode((string)$wider['data'], true) ?: [];
+        foreach ($targets as $x) {
+            if ($sc === 'h' && (int)$x['id'] <= 0) continue; // hastane şablonunun kendi değerleri kalır
+            $pdo = (string)$x['tkey'] === (string)$t['tkey'] ? db() : nm_tenant_peek($x);
+            if (!$pdo) continue;
+            try { nm_cfg_write($pdo, $data); if ((int)$x['id'] > 0) $units++; } catch (Throwable $e) { error_log('[dupcii] katman geri alınamadı ' . $x['tkey'] . ': ' . $e->getMessage()); }
+        }
+    }
+    if ($clear) setting('', '', true);
     $names = array_map(fn($g) => $all[$g][0] . (!empty($lock[$g]) ? ' (kilitli)' : ''), $apply);
     sa_audit($sa, 'cfg.apply', $label, ($names ? 'uygulandı: ' . implode(', ', $names) : '') . ($clear ? ' · kaldırıldı: ' . implode(', ', array_map(fn($g) => $all[$g][0], $clear)) : '') . " · $units birime yazıldı");
     out(['ok' => true, 'units' => $units, 'pending' => $skipped]);

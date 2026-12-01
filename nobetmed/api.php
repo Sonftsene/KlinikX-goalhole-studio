@@ -107,7 +107,7 @@ const POST_SELECT = "SELECT p.*, u.name AS author_name, u.title_id AS author_tit
 
 $action = (string)($_GET['action'] ?? '');
 // Dondurulmuş birimin dosyaları, Google eşitlemesi ve bildirimleri de kapalı
-if (nm_multi() && in_array($action, ['file', 'hfile', 'cfile', 'push.pending', 'avatar', 'backup.download', 'gsync.push', 'gsync.tables'], true) && nm_tenant_frozen() && empty($_SESSION['sa_in'])) { http_response_code(423); exit; }
+if (nm_multi() && in_array($action, ['file', 'hfile', 'cfile', 'push.pending', 'avatar', 'backup.download', 'gsync.push', 'gsync.tables'], true) && nm_tenant_frozen() && !nm_sa_in()) { http_response_code(423); exit; }
 
 if ($action === 'file') {
     serve_file();
@@ -267,8 +267,8 @@ if (strncmp($action, 'help.', 5) === 0) { $GLOBALS['NM_RUN'] = true; $routes[$ac
 // Giriş: e-postanın / parmak izinin birimi bulunur ve bu istek yalnız o birimin veritabanını açar
 nm_route_tenant($action);
 // Birimdeki sistem yöneticisi kişi değildir: kişisel hesap işlemleri ve birim adına mesaj kapalı
-if (!empty($_SESSION['sa_in']) && preg_match('/^(me\.|passkey\.|push\.(subscribe|unsubscribe)|chat\.)/', $action) && ($vu = current_user()) && !empty($vu['sa_virtual'])) fail('Sistem yöneticisi bu işlemi birimde yapamaz (birimin bir kişisi değildir).', 403);
-if (nm_multi() && nm_tenant_frozen() && empty($_SESSION['sa_in']) && !in_array($action, ['boot', 'auth.logout'], true)) fail('Bu birim geçici olarak kullanıma kapatıldı. Yöneticinizle görüşün.', 423);
+if (!empty($_SESSION['sa_in']) && preg_match('/^(me\.|passkey\.|push\.(subscribe|unsubscribe)|chat\.|call\.)/', $action) && ($vu = current_user()) && !empty($vu['sa_virtual'])) fail('Sistem yöneticisi bu işlemi birimde yapamaz (birimin bir kişisi değildir).', 403);
+if (nm_multi() && nm_tenant_frozen() && !nm_sa_in() && !in_array($action, ['boot', 'auth.logout'], true)) fail('Bu birim geçici olarak kullanıma kapatıldı. Yöneticinizle görüşün.', 423);
 // Geçici şifreyle giren kişi şifresini değiştirene kadar yalnız şifre değiştirebilir (istemciye güvenilmez)
 if (!in_array($action, ['boot', 'me.password', 'auth.logout', 'live'], true) && strncmp($action, 'push.', 5) !== 0 && strncmp($action, 'sa.', 3) !== 0
     && ($fu = current_user()) && (int)($fu['must_change'] ?? 0) === 1 && empty($fu['sa_virtual'])) fail('Devam etmek için önce geçici şifrenizi değiştirin.', 403);
@@ -278,6 +278,11 @@ if (function_exists('bl_gate')) bl_gate($action);
 if (function_exists('vw_gate')) vw_gate($action);
 // Modül kapalıysa / kişinin bu modülde yetkisi yoksa dur; is_publisher() bu modülün yetkisine göre karar verir
 if (function_exists('nm_perm_gate')) nm_perm_gate($action);
+// Şablon birim (Tüm birimler / hastane ayarları): yalnız ayarlar değişir; kişi, belge, liste vb. yazılamaz (4.62.0)
+if (nm_multi() && !empty(nm_tenant()['tpl']) && !nm_read_action($action) && !preg_match('/^(settings\.|sa\.|ui\.|home\.default|shiftcodes|rules\.|swap\.rules|plan\.rules|mail\.test|notif\.policy\.|plan\.tpl\.save|auth\.logout)/', $action))
+    fail('Bu bir ayar şablonu: burada yalnız ayarlar değiştirilir. Kişi, liste ya da içerik için bir birime geçin.', 403);
+// İçerik (duyuru) işlemlerinde yayıncılık rolün “İçerik ekleme” yetkisine göre: Yönetir = onaylar, düzenler, yayımlar (4.62.0)
+if (strncmp($action, 'posts.', 6) === 0 && !isset($GLOBALS['NM_MOD']) && function_exists('user_perm')) $GLOBALS['NM_MOD'] = 'icerik';
 if (mail_ready() && (int)val('SELECT COUNT(*) FROM mail_queue WHERE sent_at IS NULL AND attempts < 3') > 0) mail_flush_after_response();
 jobs_after_response();
 // Hız: yalnız okuyan istekte oturum dosyasının kilidi hemen bırakılır. PHP oturum kilidi yüzünden aynı kişinin
@@ -361,6 +366,14 @@ function is_publisher(?array $u): bool
     return $u['role'] === 'editor';
 }
 
+/** İçerikleri yöneten (onaylar, düzenler): yönetici ya da rolünde “İçerik ekleme: Yönetir” */
+function is_post_manager(?array $u): bool
+{
+    if (!$u) return false;
+    if ($u['role'] === 'admin') return true;
+    return function_exists('user_perm') ? user_perm($u, 'icerik') === 'manage' : $u['role'] === 'editor';
+}
+
 function need_admin(): array
 {
     $u = need_user();
@@ -435,7 +448,7 @@ function user_out(array $u): array
 function login_user(array $u, array $opt = []): void
 {
     session_regenerate_id(true);
-    unset($_SESSION['sa'], $_SESSION['sa_ok'], $_SESSION['tb'], $_SESSION['sk']);
+    unset($_SESSION['sa'], $_SESSION['sa_ok'], $_SESSION['sa_in'], $_SESSION['sa_enter_log'], $_SESSION['tb'], $_SESSION['sk']);
     $_SESSION['uid'] = (int)$u['id'];
     $_SESSION['t'] = (string)nm_tenant()['tkey'];
     $_SESSION['csrf'] = bin2hex(random_bytes(24));
@@ -555,7 +568,7 @@ function counts_for(array $me): array
         'unread_by_cat' => (object)$byCat,
         'todo' => $todo,
         'saved' => (int)val('SELECT COUNT(*) FROM saves WHERE user_id = ?', [$me['id']]),
-        'pending_posts' => is_publisher($me) ? (int)val("SELECT COUNT(*) FROM posts WHERE status = 'pending'") : 0,
+        'pending_posts' => is_post_manager($me) ? (int)val("SELECT COUNT(*) FROM posts WHERE status = 'pending'") : 0,
         'pending_users' => is_admin($me) ? (int)val("SELECT COUNT(*) FROM users WHERE status = 'pending'") : 0,
         'notif_unread' => (int)val('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND read_at IS NULL', [$me['id']]),
     ];
@@ -817,12 +830,22 @@ function a_register(): void
     if (!($inv && $inv['kind'] === 'personal' && $inv['name']) && name_taken_by_user($name))
         fail('Bu ad zaten kayıtlı bir kullanıcıya ait. Hesabınız varsa giriş yapın; adınız aynıysa ikinci adınızı da yazın ya da yöneticinize başvurun.', 409);
     if ($status === 'active' && function_exists('bl_user_room') && bl_user_room()) $status = 'pending'; // paketin kişi sınırı dolu: yönetici onayına
-    q('INSERT INTO users (name, email, password_hash, title_id, unit_id, role, status, created_at, notify_mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [$name, $email, password_hash($pw, PASSWORD_DEFAULT), $titleId, $unitId, $role, $status, now(), setting('default_notify_mode', 'instant')]);
+    // Listede / isteklerde adı olan ama hesabı olmayan biri adına açılan hesap kendiliğinden açılmaz: yönetici onaylar (4.62.0)
+    if ($status === 'active' && !($inv && $inv['kind'] === 'personal' && $inv['name']) && roster_name_unclaimed($name)) $status = 'pending';
+    // Davetin kullanımı önce ayrılır: aynı bağlantıyla aynı anda iki kayıt sınırı aşmasın
+    if ($inv && q('UPDATE invites SET uses = uses + 1 WHERE id = ? AND uses < max_uses AND revoked = 0', [$inv['id']])->rowCount() !== 1)
+        fail('Bu davet bağlantısı az önce kullanıldı. Yöneticinizden yeni bağlantı isteyin.', 409);
+    try {
+        q('INSERT INTO users (name, email, password_hash, title_id, unit_id, role, status, created_at, notify_mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [$name, $email, password_hash($pw, PASSWORD_DEFAULT), $titleId, $unitId, $role, $status, now(), setting('default_notify_mode', 'instant')]);
+    } catch (Throwable $e) {
+        if ($inv) q('UPDATE invites SET uses = uses - 1 WHERE id = ? AND uses > 0', [$inv['id']]);
+        throw $e;
+    }
     $newId = insert_id();
     nm_dir_put($email);
     if ($inv) {
-        q('UPDATE invites SET uses = uses + 1, used_by = CASE WHEN kind = \'personal\' THEN ? ELSE used_by END WHERE id = ?', [$newId, $inv['id']]);
+        if ($inv['kind'] === 'personal') q('UPDATE invites SET used_by = ? WHERE id = ?', [$newId, $inv['id']]);
         audit(['id' => $newId, 'name' => $name], 'invite.use', $name, $inv['kind'] === 'personal' ? 'Kişisel davet' : 'QR davet');
     }
     if ($status === 'active') {
@@ -873,7 +896,7 @@ function a_google(): void
         $status = $mode === 'open' ? 'active' : 'pending';
         if ($status === 'active' && function_exists('bl_user_room') && bl_user_room()) $status = 'pending'; // paketin kişi sınırı dolu
         $name = mb_substr((string)($info['name'] ?? explode('@', $email)[0]), 0, 120);
-        if ($status === 'active' && name_taken_by_user($name)) $status = 'pending'; // aynı adlı hesap var: nöbetler karışmasın, yönetici baksın
+        if ($status === 'active' && (name_taken_by_user($name) || roster_name_unclaimed($name))) $status = 'pending'; // aynı adlı hesap ya da listedeki hesapsız kişi: yönetici baksın
         q('INSERT INTO users (name, email, google_sub, role, status, created_at, notify_mode) VALUES (?, ?, ?, ?, ?, ?, ?)',
             [$name, $email, $sub, 'member', $status, now(), default_notify_mode()]);
         $u = one('SELECT * FROM users WHERE id = ?', [insert_id()]);
@@ -906,6 +929,15 @@ function name_taken_by_user(string $name, int $exceptId = 0): bool
     foreach (all("SELECT id, name FROM users WHERE status IN ('active', 'pending') AND id <> ?", [$exceptId]) as $o) {
         if (names_match((string)$o['name'], $name)) return true;
     }
+    return false;
+}
+
+/** Ad nöbet listesinde ya da istek kayıtlarında var ve henüz bir hesaba ait değil mi (kayıtta kimliğe bürünmeye karşı) */
+function roster_name_unclaimed(string $name): bool
+{
+    $names = array_column(all('SELECT DISTINCT name FROM roster_shifts'), 'name');
+    foreach (all('SELECT DISTINCT name FROM shift_requests WHERE user_id IS NULL') as $r) $names[] = $r['name'];
+    foreach ($names as $n) if (names_match((string)$n, $name)) return true;
     return false;
 }
 
@@ -1100,7 +1132,7 @@ function a_posts_save(): void
     if ($unitId !== null && !valid_id('units', $unitId)) $unitId = null;
     // İçerik ekleme rol yetkisi (4.62.0): Yönetir yayımlar, Kullanır onaya gönderir, Kapalı ekleyemez (üyelerin başlangıcı)
     $ip = function_exists('user_perm') ? user_perm($me, 'icerik') : 'use';
-    $pub = is_publisher($me) || $ip === 'manage';
+    $pub = is_post_manager($me);
     if (!$pub && $ip === 'off') fail('İçerik ekleme yetkiniz yok. Birim yöneticiniz rolünüze bu yetkiyi verebilir.', 403);
     if (!$pub) $pinned = false;
 
@@ -1194,6 +1226,10 @@ function a_posts_reject(): void
     if (!$post) fail('Onay bekleyen içerik bulunamadı.', 404);
     q("UPDATE posts SET status = 'rejected', reject_reason = ?, updated_at = ? WHERE id = ?", [$reason !== '' ? $reason : null, now(), $id]);
     audit(current_user(), 'post.reject', $post['title'], $reason);
+    // Gönderen öğrensin: içeriği geri çevrildi (sebebiyle)
+    if ($post['author_id'] && (int)$post['author_id'] !== (int)(current_user()['id'] ?? 0)) {
+        try { notify_users(active_users_sql('AND id = ' . (int)$post['author_id']), 'post_rejected', 'İçeriğiniz yayımlanmadı: ' . $post['title'], $reason !== '' ? 'Sebep: ' . $reason : 'Düzenleyip yeniden gönderebilirsiniz.', '#/p/' . $id); } catch (Throwable $e) { error_log('[dupcii] red bildirimi: ' . $e->getMessage()); }
+    }
     out();
 }
 

@@ -159,7 +159,7 @@ function nm_tenant(): array
         if ($k !== '' && !$t) { fwrite(STDERR, "Birim bulunamadı: $k\n"); exit(2); }
     } else {
         if (session_status() !== PHP_SESSION_ACTIVE) nm_session();
-        if (!empty($_SESSION['t'])) { $t = nm_tenant_by_key((string)$_SESSION['t'], !empty($_SESSION['sa_in'])); $src = 'session'; }
+        if (!empty($_SESSION['t'])) { $t = nm_tenant_by_key((string)$_SESSION['t'], nm_sa_in()); $src = 'session'; }
         // Eski oturum (birim bilgisi yok): varsayılan birim
         elseif (!empty($_SESSION['uid'])) { $t = nm_tenant_default(); $src = 'session'; }
         if (!$t) {

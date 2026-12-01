@@ -285,10 +285,13 @@ function pl_records(?string $exclude = null, ?string $ref = null): array
             $rec[$k]['months'][$ym] = ($rec[$k]['months'][$ym] ?? 0) + 1;
         }
     }
-    foreach (all('SELECT name, unit, cross_count, unit_count FROM placement_adjust') as $r) {
+    foreach (all('SELECT name, unit, cross_count, unit_count, created_at FROM placement_adjust') as $r) {
         $k = $touch((string)$r['name']);
         if ($k === null) continue;
         $rec[$k]['total'] += (int)$r['cross_count'];
+        // Aylık modda düzeltme, girildiği ayın sayımına eklenir
+        $am = substr((string)$r['created_at'], 0, 7);
+        $rec[$k]['adj_month'][$am] = ($rec[$k]['adj_month'][$am] ?? 0) + (int)$r['cross_count'];
         $rec[$k]['adj_cross'] += (int)$r['cross_count'];
         if ($r['unit'] && (int)$r['unit_count']) {
             $rec[$k]['units'][$r['unit']] = ($rec[$k]['units'][$r['unit']] ?? 0) + (int)$r['unit_count'];
@@ -299,7 +302,9 @@ function pl_records(?string $exclude = null, ?string $ref = null): array
         usort($x['hist'], fn($a, $b) => strcmp($a[0], $b[0]));
         // Aylık mod: geçmiş aylar 'months' içinde kalır; adalet sırası ve gösterilen toplam yalnız o ayın geçişleri
         $x['all_total'] = $x['total'];
-        if (pl_month_mode()) $x['total'] = (int)($x['months'][$refYm] ?? 0);
+        // Yöneticinin elle düzeltmesi (+/-) aylık modda girildiği ayın toplamına eklenir
+        if (pl_month_mode()) $x['total'] = max(0, (int)($x['months'][$refYm] ?? 0) + (int)($x['adj_month'][$refYm] ?? 0));
+        unset($x['adj_month']);
     }
     unset($x);
     return $cache[$ck] = $rec;
@@ -1053,7 +1058,7 @@ function a_placement_adjust_save(): void
     $side = null;
     foreach (pl_sides() as $sd) {
         if (!$sd['roster_id']) continue;
-        foreach (pl_tl($sd['roster_id'], date('Y-m-01', strtotime('-2 months')), date('Y-m-t', strtotime('+1 month'))) as $p) if (names_match((string)$p['name'], $name)) { $side = $sd['key']; break 2; }
+        foreach (pl_tl($sd['roster_id'], date('Y-m-d', strtotime('first day of -2 months')), date('Y-m-d', strtotime('last day of +1 month'))) as $p) if (names_match((string)$p['name'], $name)) { $side = $sd['key']; break 2; }
     }
     if ($id) {
         one('SELECT id FROM placement_adjust WHERE id = ?', [$id]) ?? fail('Bu kayıt silinmiş ya da değişmiş olabilir. Sayfayı yenileyin.', 404);
@@ -1091,7 +1096,7 @@ function a_placement_today(): void
     $mine = [];
     foreach ($saved as $s) if ($s['status'] !== 'off' && $s['status'] !== 'standby' && names_match((string)$s['name'], (string)$me['name'])) $mine[] = pl_unit_label($s['unit']) . ($s['period'] !== '24' ? ' ' . ['day' => 'gündüz', 'night' => 'gece'][$s['period']] : '');
     $onDuty = $saved ? count(array_unique(array_column($saved, 'key'))) : count(pl_day_people($date));
-    out(['date' => $date, 'sides' => $sides, 'team' => pl_team_out(), 'saved' => $saved, 'on_duty' => $onDuty, 'mine' => $mine ? implode(' · ', $mine) : null, 'can_edit' => is_publisher($me)]);
+    out(['date' => $date, 'sides' => $sides, 'team' => pl_team_out(), 'saved' => $saved, 'on_duty' => $onDuty, 'mine' => $mine ? implode(' · ', $mine) : null, 'can_edit' => is_publisher($me), 'month_reset' => pl_month_mode()]);
 }
 
 /* =================================================================== */

@@ -20,7 +20,7 @@ const NB_CATS = [
     'yonetim' => ['Onay bekleyenler', 'Onay bekleyen içerik ve üyeler, ekstra nöbet gönüllüleri, gözden geçirme tarihleri'],
     'sistem' => ['Sistem', 'Deneme bildirimleri ve diğerleri'],
 ];
-const NB_KIND_CAT = ['chat' => 'mesaj', 'post' => 'duyuru', 'remind' => 'duyuru', 'digest' => 'duyuru', 'hdoc' => 'belge', 'roster' => 'nobet', 'shift' => 'nobet',
+const NB_KIND_CAT = ['chat' => 'mesaj', 'post' => 'duyuru', 'post_rejected' => 'duyuru', 'remind' => 'duyuru', 'digest' => 'duyuru', 'hdoc' => 'belge', 'roster' => 'nobet', 'shift' => 'nobet',
     'side' => 'nobet', 'callout' => 'eksik', 'swap' => 'degisim', 'listing' => 'degisim', 'request' => 'istek', 'review' => 'yonetim', 'pending_post' => 'yonetim', 'pending_user' => 'yonetim', 'call' => 'mesaj', 'extra' => 'yonetim', 'billing' => 'yonetim', 'apply' => 'yonetim', 'privacy' => 'yonetim'];
 /** İçerik gizlendiğinde telefonda görünen genel metin */
 const NB_GENERIC = ['mesaj' => 'Yeni mesaj', 'eksik' => 'Eksik personel çağrısı', 'duyuru' => 'Yeni duyuru', 'belge' => 'Yeni hastane belgesi', 'nobet' => 'Nöbet bildirimi',

@@ -57,7 +57,7 @@ function sp_kb(): array
         // ---- Mesajlar, duyurular, belgeler ----
         ['k' => $M, 'q' => 'Birim grubuna ya da birine mesaj yazmak', 'a' => 'Mesajlar: birim grubu kendiliğinden vardır; kişiye dokunup birebir yazabilirsiniz. Hasta bilgisi yazmayın.', 'l' => '#/mesaj', 't' => ['diger'], 'c' => ['mod' => 'mesaj']],
         ['k' => $M, 'q' => 'Bir sohbeti sessize almak ya da birini engellemek', 'a' => 'Mesajlar › sohbeti açın › üstteki ad › sessize al / engelle.', 'l' => '#/mesaj', 't' => ['diger', 'bildirim'], 'c' => ['mod' => 'mesaj']],
-        ['k' => $M, 'q' => 'Duyuru ya da paylaşım yapmak', 'a' => '“Yeni içerik”: yazdığınız içerik sorumlu onaylayınca ekibe yayımlanır.', 'l' => null, 't' => ['diger'], 'c' => ['role' => 'member']],
+        ['k' => $M, 'q' => 'Duyuru ya da paylaşım yapmak', 'a' => 'Rolünüzde içerik ekleme açıksa “Yeni içerik” ile yazın; sorumlu onaylayınca ekibe yayımlanır. Üyelerde başlangıçta kapalıdır: birim yöneticiniz rolünüze verebilir.', 'l' => null, 't' => ['diger'], 'c' => ['role' => 'member']],
         ['k' => $M, 'q' => '“Okumanız gerekiyor” yazan duyuru', 'a' => 'Duyuruyu açıp sonundaki “Okudum, anladım”a basın; Okunacaklar listesinden düşer.', 'l' => '#/okunacak', 't' => ['diger']],
         ['k' => $M, 'q' => 'Dahili numaraları bulmak', 'a' => 'Telefon rehberi. Kendi numaranızı Hesabım › Kişisel bilgiler’den ekleyebilirsiniz.', 'l' => '#/telefon', 't' => ['diger'], 'c' => ['mod' => 'rehber']],
         ['k' => $M, 'q' => 'Yemek listesi', 'a' => 'Yemek listesi: gün gün menü ve sıradaki öğün.', 'l' => '#/yemek', 't' => ['diger'], 'c' => ['mod' => 'yemek']],

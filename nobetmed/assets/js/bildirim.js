@@ -5,7 +5,7 @@
 const NB = { since: '', seen: new Set(), timer: 0, active: Date.now(), audio: null, install: null, busy: false, cats: null, base: document.title };
 const NB_CAT_UI = { mesaj: ['violet', 'chat', 'Mesajlar'], eksik: ['rose', 'alert', 'Eksik personel çağrısı'], duyuru: ['teal', 'megaphone', 'Duyurular'], belge: ['sky', 'file', 'Hastane belgeleri'],
   nobet: ['emerald', 'calendar', 'Nöbet'], degisim: ['amber', 'history', 'Değişim ve ilanlar'], istek: ['indigo', 'inbox', 'Nöbet istekleri'], yonetim: ['rose', 'inbox', 'Onay bekleyenler'], sistem: ['slate', 'bell', 'Sistem'] };
-const NB_KIND_CAT = { chat: 'mesaj', post: 'duyuru', remind: 'duyuru', digest: 'duyuru', hdoc: 'belge', roster: 'nobet', shift: 'nobet', side: 'nobet', callout: 'eksik',
+const NB_KIND_CAT = { chat: 'mesaj', post: 'duyuru', post_rejected: 'duyuru', remind: 'duyuru', digest: 'duyuru', hdoc: 'belge', roster: 'nobet', shift: 'nobet', side: 'nobet', callout: 'eksik',
   swap: 'degisim', listing: 'degisim', request: 'istek', review: 'yonetim', pending_post: 'yonetim', pending_user: 'yonetim', call: 'mesaj', extra: 'yonetim' };
 const nbCatOf = (n) => n.cat || NB_KIND_CAT[n.kind] || 'sistem';
 function nbIconUrl() { const b = (S.settings && S.settings.brand) || {}; return b.icon192 || 'assets/icon-192.png'; }
@@ -270,7 +270,7 @@ function nbPushHelp(st, info) {
     : html`<li>Adres çubuğundaki kilit/ayar simgesine dokunun</li><li>Bildirimler → İzin ver</li><li>Bu sayfayı yenileyin</li>`}</ol></div>`;
   if (ios && !app) return html`<div class="nb-help"><b>iPhone’da bildirim için önce uygulamayı ana ekrana ekleyin:</b><ol><li>Safari’de alttaki <b>Paylaş</b> simgesine dokunun</li><li><b>Ana Ekrana Ekle</b>’yi seçin</li><li>Ana ekrandaki <b>dupcii</b> simgesinden açıp buradan bildirimleri açın</li></ol></div>`;
   if (!info.ok) return html`<p class="small muted">${info.reason}</p>`;
-  return html`<p class="small muted">Açınca mesajlar, çağrılar ve duyurular bu cihaza anında, sitenin simgesiyle gelir — uygulama kapalıyken de.</p>`;
+  return html`<p class="small muted">Açınca ${modOn('mesaj') ? 'mesajlar, ' : ''}çağrılar ve duyurular bu cihaza anında, sitenin simgesiyle gelir — uygulama kapalıyken de.</p>`;
 }
 async function nbDraw() {
   const box = $('#nbSet'); if (!box) return;
@@ -367,17 +367,19 @@ NM_EXT.routes.bildirimler = (view) => {
   NBL.items = [];
   setHTML(view, html`<div class="page-head"><div><h1>Bildirimler</h1><p>Son 90 günün bildirimleri. Telefona gelmeyenler de burada durur.</p></div>
     <div class="row wrap" style="gap:6px">${isPublisher() ? html`<button class="btn sm" data-act="nb-sent">${icon('send', 'sm')}Gönderilenler</button>` : ''}<button class="btn sm" data-act="nbl-readall">${icon('check', 'sm')}Tümünü okundu say</button><button class="btn sm ghost" data-act="nbl-clean">${icon('trash', 'sm')}Okunanları sil</button><a class="btn sm icon ghost" href="#/profil/bildirim" aria-label="Bildirim ayarları" title="Bildirim ayarları">${icon('sliders', 'sm')}</a></div></div>
-    <div class="seg nbl-f" role="tablist">${[['', 'Tümü'], ['_u', 'Okunmamış'], ...Object.entries(NB_CAT_UI).filter(([k]) => k !== 'yonetim' || isPublisherBase()).map(([k, v]) => [k, v[2]])].map(([k, l]) => html`<button type="button" class="${(k === '_u' ? NBL.unread : !NBL.unread && NBL.cat === k) ? 'on' : ''}" data-act="nbl-f" data-f="${k}">${l}</button>`)}</div>
+    <div class="seg nbl-f" role="tablist">${[['', 'Tümü'], ['_u', 'Okunmamış'], ...Object.entries(NB_CAT_UI).filter(([k]) => (k !== 'yonetim' || isPublisherBase() || canPublishPost()) && (k !== 'mesaj' || modOn('mesaj'))).map(([k, v]) => [k, v[2]])].map(([k, l]) => html`<button type="button" class="${(k === '_u' ? NBL.unread : !NBL.unread && NBL.cat === k) ? 'on' : ''}" data-act="nbl-f" data-f="${k}">${l}</button>`)}</div>
     <div id="nblBox" style="margin-top:12px"><div class="card card-pad"><div class="skel" style="height:14px"></div></div></div>`);
   nblLoad(false);
 };
 async function nblLoad(more) {
   const box = $('#nblBox'); if (!box) return;
+  const tok = NBL.tok = (NBL.tok || 0) + 1; // süzgeç hızlı değişirse eski yanıt yenisini ezmesin
   try {
     const before = more && NBL.items.length ? NBL.items[NBL.items.length - 1].id : 0;
     const r = await api('notif.list', { cat: NBL.cat, unread: NBL.unread, before, limit: 40 });
+    if (tok !== NBL.tok) return;
     NBL.items = more ? NBL.items.concat(r.items) : r.items; NBL.more = r.more;
-  } catch (e) { setHTML(box, html`<div class="card empty"><p class="small">${e.message}</p></div>`); return; }
+  } catch (e) { if (tok === NBL.tok) setHTML(box, html`<div class="card empty"><p class="small">${e.message}</p></div>`); return; }
   const today = ymd(new Date()), yest = ymd(new Date(Date.now() - DAY_MS));
   let last = '';
   setHTML(box, NBL.items.length ? html`<div class="card"><div class="list nbl">${NBL.items.map((n) => { const d = n.at.slice(0, 10); const g = d === today ? 'Bugün' : d === yest ? 'Dün' : dateLabel(d); const cat = nbCatOf(n); const [tone, ic, lab] = NB_CAT_UI[cat] || NB_CAT_UI.sistem;

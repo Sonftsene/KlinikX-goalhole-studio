@@ -14,7 +14,7 @@ mb_internal_encoding('UTF-8');
 
 const NM_VERSION = '4.62.0';
 // Veritabanı şema sürümü: tabloya/sütuna her eklemede ARTIRIN (yoksa güncellenen sitelerde nm_migrate çalışmaz)
-const NM_SCHEMA = 21;
+const NM_SCHEMA = 22;
 const NM_ROOT = __DIR__ . '/..';
 require_once __DIR__ . '/tenant.php';
 
@@ -485,6 +485,10 @@ function nm_migrate(PDO $pdo): void
     if ($version < 9) {
         try { $pdo->exec("UPDATE gs_sources SET mask_mode = 'surname', mask_cols = 'Hastanın Adı Soyadı' WHERE purpose = 'tablo' AND (mask_cols IS NULL OR mask_cols = '')"); } catch (Throwable $e) { /* */ }
     }
+    if ($version < 22) {
+        // “24 8” gece yarısından sabaha: o günün 00:00’ı (24:00 başlangıç ertesi gün sanılıyordu — 4.62.0)
+        try { $pdo->exec("UPDATE roster_shifts SET start_time = '00:00' WHERE start_time = '24:00'"); } catch (Throwable $e) { /* */ }
+    }
     if ($incomplete) return; // sonraki istekte yeniden denenecek
     $st = $pdo->prepare("UPDATE settings SET v = ? WHERE k = 'schema_version'");
     $st->execute([(string)NM_SCHEMA]);
@@ -567,7 +571,7 @@ function nm_read_action(string $action): bool
         'mail.log', 'market.home', 'placement.counts', 'placement.today', 'report.reads', 'report.reviews', 'req.panel', 'req.periods',
         'rosters.versions', 'setup.status', 'sp.cfg', 'sp.inbox', 'cal.link', 'placement.sig'];
     // Adı okuma kalıbına uyan ama veri değiştiren uçlar
-    static $writes = ['chat.members', 'notif.policy.save', 'update.check', 'sa.update.check', 'update.part', 'sa.update.part'];
+    static $writes = ['chat.members', 'notif.policy.save', 'notif.remind', 'notif.retract', 'update.check', 'sa.update.check', 'update.part', 'sa.update.part'];
     if (in_array($action, $writes, true)) return false;
     if (in_array($action, $reads, true)) return true;
     if (preg_match('/^(boot|live|counts|auth\.|me\.|billing\.|push\.|notif\.|qr\.|sa\.|passkey\.login|person\.card$|meal\.get$|shifts\.|people\.)/', $action)) return true;

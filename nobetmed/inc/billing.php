@@ -223,8 +223,11 @@ function bl_sub_put(string $tkey, array $f, string $kind, string $detail, string
 }
 function bl_add_period(string $from, string $period, int $n = 1): string
 {
+    // Ay sonunda kaymasın: 31 Ocak + 1 ay = 28/29 Şubat (3 Mart değil)
     $d = new DateTime($from);
-    $d->modify('+' . (bl_months($period) * $n) . ' month');
+    $day = (int)$d->format('j');
+    $d->modify('first day of +' . (bl_months($period) * $n) . ' month');
+    $d->setDate((int)$d->format('Y'), (int)$d->format('n'), min($day, (int)$d->format('t')));
     return $d->format('Y-m-d H:i:s');
 }
 function bl_days_left(?string $end): ?int

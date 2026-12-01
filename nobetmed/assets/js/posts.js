@@ -95,9 +95,9 @@ function renderNav() {
     ${S.rosters.some((ro) => ro.kind === 'tablo') ? html`<div class="nav-sec">${uiSec('@tablolar', 'Tablolar')}</div>${S.rosters.filter((ro) => ro.kind === 'tablo').map((ro) => navItem('#/nobet/' + ro.id, icon('clipboard'), ro.name, 0, r[0] === 'nobet' && +r[1] === ro.id))}` : ''}` : ''}
     <div class="nav-sec">${uiSec('@bolumler', 'Bölümler')}</div>
     ${S.categories.map((cat) => navItem('#/b/' + cat.id, html`<span class="cat-ico sm tone-${cat.color}">${icon(cat.icon)}</span>`, cat.name, (c.unread_by_cat || {})[cat.id] || 0, r[0] === 'b' && +r[1] === cat.id, 'muted'))}
-    ${isPublisherBase() || mgmtNav().length ? html`
+    ${isPublisherBase() || canPublishPost() || mgmtNav().length ? html`
       <div class="nav-sec">${uiSec('@yonetim', 'Yönetim')}</div>
-      ${isPublisherBase() ? navItem('#/yonetim/onaylar', icon('inbox'), 'Onay bekleyenler', c.pending_posts, r[0] === 'yonetim' && (r[1] || 'onaylar') === 'onaylar', 'warn') : ''}
+      ${canPublishPost() ? navItem('#/yonetim/onaylar', icon('inbox'), 'Onay bekleyenler', c.pending_posts, r[0] === 'yonetim' && (r[1] || 'onaylar') === 'onaylar', 'warn') : ''}
       ${mgmtNav().map((n) => navItem(n.href, icon(n.icon), n.label, n.count ? n.count() : 0, n.match(r), 'warn'))}
       ${isAdmin() ? html`
         ${navItem('#/yonetim/kullanicilar', icon('users'), 'Kullanıcılar', c.pending_users, r[0] === 'yonetim' && r[1] === 'kullanicilar', 'warn')}
@@ -116,7 +116,7 @@ function renderNav() {
     ${modOn('nobet') ? tab(hubHref(), icon('calendar'), uiL('@nobet', 'Nöbet'), (['nobet', 'nobetim', 'rehber', 'taraf'].includes(r[0]) || NM_EXT.hubTabs.some((t) => t.href === '#/' + r[0])), 0, '', 'nobet') : tab('#/kaydedilenler', icon('bookmark'), 'Kaydedilenler', r[0] === 'kaydedilenler', 0, '', 'nobet')}
     ${canCompose() ? html`<button class="plus" data-act="compose" aria-label="Yeni içerik"><span class="pl">${icon('plus')}</span></button>` : ''}
     ${tab('#/okunacak', icon('checkCircle'), uiL('bn:todo', 'Okunacaklar', 'Alt menü (telefon)'), r[0] === 'okunacak', c.todo, '', 'todo')}
-    ${tab('#/menu', icon('grid'), uiL('bn:menu', 'Menü', 'Alt menü (telefon)'), ['menu', 'profil', 'yonetim'].includes(r[0]), isPublisherBase() ? pendingAdmin : 0, 'bn-menu')}`);
+    ${tab('#/menu', icon('grid'), uiL('bn:menu', 'Menü', 'Alt menü (telefon)'), ['menu', 'profil', 'yonetim'].includes(r[0]), isPublisherBase() || canPublishPost() ? pendingAdmin : 0, 'bn-menu')}`);
 }
 
 /* ---------------- Menü sekmesi: tüm bölümler kutucuklarla (yan menüyle aynı yetkiler; içeriği ondan üretilir) ---------------- */
@@ -259,7 +259,7 @@ function route() {
       if (RS.stage && document.body.contains(RS.stage) && rosterById(+r[1]) && (rosterById(+r[1]).kind === 'tablo' ? 'tablo' : 'nobet') === RS.group) { showRoster(+r[1]); return; }
       renderRosters(view, +r[1] || null);
       break;
-    case 'yonetim': if (isPublisherBase()) { renderAdmin(view, r[1] || 'onaylar'); } else location.hash = '#/'; break;
+    case 'yonetim': if (isPublisherBase() || canPublishPost()) { renderAdmin(view, r[1] || 'onaylar'); } else location.hash = '#/'; break;
     case 'profil': renderProfile(view); break;
     case 'nobetim': renderMyShifts(view); break;
     case 'rehber': renderDirectory(view); break;
@@ -385,7 +385,7 @@ function renderFeed() {
       saved: ['Kaydedilen içerik yok', 'İçeriklerdeki yer imi simgesiyle kaydedebilirsiniz.'],
       pending: ['Onay bekleyen içerik yok', 'Ekibin gönderdiği içerikler burada onayınıza sunulur.'],
       mine: ['Henüz içerik göndermediniz', 'Eklediğiniz duyuru ve belgelerin durumunu burada takip edebilirsiniz.'],
-    }[F.filter] || (F.q ? ['Sonuç bulunamadı', 'Farklı bir kelimeyle aramayı deneyin.'] : ['Henüz içerik yok', 'İlk duyuruyu veya belgeyi eklemek için “Yeni içerik” butonunu kullanın.']);
+    }[F.filter] || (F.q ? ['Sonuç bulunamadı', 'Farklı bir kelimeyle aramayı deneyin.'] : ['Henüz içerik yok', canCompose() ? 'İlk duyuruyu veya belgeyi eklemek için “Yeni içerik” butonunu kullanın.' : 'Yöneticileriniz duyuru eklediğinde burada görünür.']);
     list = html`<div class="card empty"><div class="e-ico">${icon(F.filter === 'saved' ? 'bookmark' : F.filter === 'todo' ? 'checkCircle' : 'inbox', 'lg')}</div><h3>${msg[0]}</h3><p class="small">${msg[1]}</p></div>`;
   } else {
     const capped = F.cap && F.items.length > F.cap;
@@ -444,7 +444,7 @@ function postBadges(p, full) {
 }
 
 function ackMini(p) {
-  if (!p.required || p.status !== 'published' || !isPublisher()) return '';
+  if (!p.required || p.status !== 'published' || !canPublishPost()) return '';
   const pct = p.audience ? Math.min(100, Math.round((p.ack_count / p.audience) * 100)) : 0;
   return html`<span class="ack-mini" title="Okundu onayı"><span class="progress"><span style="width:${pct}%"></span></span>${p.ack_count}/${p.audience}</span>`;
 }
@@ -528,7 +528,7 @@ async function openPost(id) {
 }
 
 function canEdit(p) {
-  return isPublisher() || (p.author_id === S.me.id && p.status !== 'published');
+  return canPublishPost() || (canCompose() && p.author_id === S.me.id && p.status !== 'published');
 }
 
 function renderDetail() {
@@ -539,14 +539,14 @@ function renderDetail() {
     ? html`<div class="ack-box done">${icon('checkCircle', 'lg')}<div class="grow"><b>Okudunuz ve onayladınız</b><div class="small muted">Teşekkürler, onayınız kaydedildi.</div></div></div>`
     : html`<div class="ack-box todo"><span style="color:var(--warn)">${icon('alert', 'lg')}</span><div class="grow"><b>Bu içeriği okuduğunuzu onaylayın</b><div class="small muted">Zorunlu okuma olarak işaretlendi.</div></div><button class="btn primary" data-act="ack" data-id="${p.id}">${icon('check')}Okudum, anladım</button></div>`) : '';
   const statusNote = p.status === 'pending'
-    ? html`<div class="form-note warn">${isPublisher() ? 'Bu içerik onayınızı bekliyor. Onayladığınızda tüm ilgili üyelere yayımlanır.' : 'İçeriğiniz yönetici onayı bekliyor. Onaylanınca yayımlanacak.'}</div>`
+    ? html`<div class="form-note warn">${canPublishPost() ? 'Bu içerik onayınızı bekliyor. Onayladığınızda tüm ilgili üyelere yayımlanır.' : 'İçeriğiniz yönetici onayı bekliyor. Onaylanınca yayımlanacak.'}</div>`
     : p.status === 'rejected' ? html`<div class="form-note" style="background:var(--danger-soft);color:var(--danger)"><b>Reddedildi.</b> ${p.reject_reason || 'Gerekçe belirtilmedi.'} ${p.author_id === S.me.id ? 'Düzenleyip tekrar gönderebilirsiniz.' : ''}</div>` : '';
 
   m.setBody(html`
     <div class="stack" style="gap:18px">
       ${statusNote}
       <div class="stack" style="gap:10px">
-        ${(() => { const b = postBadges(p, true); if (p.review_at && isPublisher()) b.push(reviewBadge(p.review_at)); return b.length ? html`<div class="row wrap" style="gap:6px">${b}</div>` : ''; })()}
+        ${(() => { const b = postBadges(p, true); if (p.review_at && canPublishPost()) b.push(reviewBadge(p.review_at)); return b.length ? html`<div class="row wrap" style="gap:6px">${b}</div>` : ''; })()}
         <h1 class="detail-title">${p.title}</h1>
         <div class="row small muted" style="gap:10px">${pAvatar(p.author_name, 'sm', null, p.author_id)}<span><b style="color:var(--text)">${pName(p.author_name, p.author_id)}</b>${p.author_title_id ? ' · ' + titleName(p.author_title_id) : ''}</span><span class="faint">·</span><span title="${fmtDateTime(p.published_at || p.created_at)}">${fmtDate(p.published_at || p.created_at, true)}</span></div>
       </div>
@@ -591,7 +591,7 @@ function detailReadersHtml(p) {
 /** Detay alt çubuğu (Kaydet/Paylaş/Onayla) */
 function detailFoot(p) {
   const foot = [];
-  if (p.status === 'pending' && isPublisher()) {
+  if (p.status === 'pending' && canPublishPost()) {
     foot.push(html`<button class="btn danger" data-act="reject" data-id="${p.id}">${icon('x')}Reddet</button>`);
     foot.push(html`<div class="grow"></div>`);
     foot.push(html`<button class="btn icon" data-act="post-menu" aria-label="Diğer">${icon('more')}</button>`);
@@ -670,7 +670,7 @@ ACT.reject = async (el) => {
 ACT['post-menu'] = (el) => {
   const p = DETAIL.post;
   const items = [{ id: 'e', icon: 'edit', label: 'Düzenle', run: () => openComposer(p) }];
-  if (isPublisher() && p.status === 'published') {
+  if (canPublishPost() && p.status === 'published') {
     items.push({ id: 'p', icon: 'pin', label: p.pinned ? 'Sabitlemeyi kaldır' : 'En üste sabitle', run: () => togglePin(p) });
   }
   items.push({ id: 'l', icon: 'copy', label: 'Portal içi bağlantıyı kopyala', run: async () => toast((await copyText(appBaseUrl() + '#/p/' + p.id)) ? 'Bağlantı kopyalandı' : 'Kopyalanamadı') });
@@ -700,7 +700,7 @@ async function deletePost(p) {
 /* ---------------- Paylaşım ---------------- */
 ACT.share = () => {
   const p = DETAIL.post;
-  const canGuest = S.settings.allow_guest && (isPublisher() || p.author_id === S.me.id);
+  const canGuest = S.settings.allow_guest && (canPublishPost() || p.author_id === S.me.id);
   const m = openModal({ title: 'Paylaş', size: 'narrow' });
   const render = () => {
     const link = p.share ? appBaseUrl() + '?s=' + encodeURIComponent(p.share.token) + tenantQ() : '';
@@ -755,7 +755,7 @@ function openComposer(post) {
     size: 'wide',
     body: html`
       <form class="stack" id="composer" data-form="composer" style="gap:16px">
-        ${!isPublisher() ? html`<div class="form-note">${icon('info', 'sm')} İçeriğiniz yönetici onayından sonra yayımlanacaktır.</div>` : ''}
+        ${!canPublishPost() ? html`<div class="form-note">${icon('info', 'sm')} İçeriğiniz yönetici onayından sonra yayımlanacaktır.</div>` : ''}
         <div id="tplBox"></div>
         <div class="field"><label>Başlık</label><input class="input" name="title" required minlength="3" maxlength="200" value="${post ? post.title : ''}" placeholder="Örn: Yüksek riskli ilaçlarda çift kontrol protokolü"></div>
         <div class="grid2">
@@ -774,13 +774,13 @@ function openComposer(post) {
         </div>
         <div class="stack" style="gap:12px;padding:14px;border:1px solid var(--border);border-radius:12px">
           <label class="switch"><input type="checkbox" name="required" ${post && post.required ? raw('checked') : ''}><span class="track"></span><span class="s-text"><b>Okundu onayı iste</b><span>Ekip “Okudum, anladım” ile onaylar; kimin okuduğunu takip edersiniz.</span></span></label>
-          ${isPublisher() && !editing && S.settings.notify_post ? html`<label class="switch"><input type="checkbox" name="notify" checked><span class="track"></span><span class="s-text"><b>E-posta ile bildir</b><span>Yayımlanınca ilgili ekibe e-posta gider.</span></span></label>` : ''}
-          ${isPublisher() ? html`<label class="switch"><input type="checkbox" name="pinned" ${post && post.pinned ? raw('checked') : ''}><span class="track"></span><span class="s-text"><b>En üste sabitle</b><span>Ana sayfada her zaman ilk sırada görünür.</span></span></label>` : ''}
+          ${canPublishPost() && !editing && S.settings.notify_post ? html`<label class="switch"><input type="checkbox" name="notify" checked><span class="track"></span><span class="s-text"><b>E-posta ile bildir</b><span>Yayımlanınca ilgili ekibe e-posta gider.</span></span></label>` : ''}
+          ${canPublishPost() ? html`<label class="switch"><input type="checkbox" name="pinned" ${post && post.pinned ? raw('checked') : ''}><span class="track"></span><span class="s-text"><b>En üste sabitle</b><span>Ana sayfada her zaman ilk sırada görünür.</span></span></label>` : ''}
         </div>
         ${composerExtraFields(post)}
         <div class="form-error hidden" data-err></div>
       </form>`,
-    foot: html`${isPublisher() ? html`<button class="btn desk-only" type="button" data-act="tpl-save" title="Bu metni sonra tekrar kullanmak için saklar">${icon('bookmark', 'sm')}Şablon olarak kaydet</button><div class="grow"></div>` : ''}<button class="btn" data-act="close-modal">Vazgeç</button><button class="btn primary" type="submit" form="composer">${icon('send', 'sm')}${editing ? 'Kaydet' : isPublisher() || canPublishPost() ? 'Yayımla' : 'Onaya gönder'}</button>`,
+    foot: html`${canPublishPost() ? html`<button class="btn desk-only" type="button" data-act="tpl-save" title="Bu metni sonra tekrar kullanmak için saklar">${icon('bookmark', 'sm')}Şablon olarak kaydet</button><div class="grow"></div>` : ''}<button class="btn" data-act="close-modal">Vazgeç</button><button class="btn primary" type="submit" form="composer">${icon('send', 'sm')}${editing ? 'Kaydet' : canPublishPost() ? 'Yayımla' : 'Onaya gönder'}</button>`,
   });
   const form = m.el.querySelector('#composer');
   form._st = st;

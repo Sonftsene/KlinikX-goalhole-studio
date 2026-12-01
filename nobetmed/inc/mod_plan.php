@@ -646,7 +646,7 @@ function a_plan_auto(): void
             foreach (plan_days($ym) as $d) if (isset($reqOf[$n][$d]) || (isset($daysOf[$n][$d]) && ($daysOf[$n][$d]['kind'] ?? '') !== 'shift')) $off++;
             $w[$n] = max(0, $nd - $off) / $nd;
         }
-        $mem = array_keys(array_filter($w, fn($x) => $x > 0));
+        $mem = array_map('strval', array_keys(array_filter($w, fn($x) => $x > 0))); // yalnız rakam adlar int olmasın
         // Önce alan kişiye ardışık / gün aşırı nöbet vermeden; saat farkı kapanmazsa korumasız ikinci tur (aralık takası sonra düzeltir)
         $guard = true;
         $t0 = microtime(true);

@@ -632,7 +632,7 @@ function a_listing_cancel(): void
     $own = (int)$L['user_id'] === (int)$me['id'];
     if (!$own && !is_publisher($me)) fail('Bu ilanı yalnız sahibi geri çekebilir.', 403);
     if ($L['status'] !== 'open') fail('Bu ilan zaten kapalı.');
-    q("UPDATE listings SET status = 'cancelled', closed_at = ? WHERE id = ? AND status = 'open'", [now(), $L['id']]);
+    if (q("UPDATE listings SET status = 'cancelled', closed_at = ? WHERE id = ? AND status = 'open'", [now(), $L['id']])->rowCount() !== 1) fail('Bu ilan zaten kapalı.');
     $ids = array_map(fn($x) => (int)$x['user_id'], all("SELECT user_id FROM listing_apps WHERE listing_id = ? AND status = 'applied'", [$L['id']]));
     $d = swap_fmt_date((string)$L['date']);
     if ($ids) notify_users(mk_full_users($ids), 'listing', 'İlan geri çekildi', ($own ? $me['name'] . ' ' : '') . $d . ' (' . $L['code'] . ') ilanı geri çekildi.', '#/ilanlar', null);

@@ -55,7 +55,7 @@ ACT['kt-apply'] = async () => {
         <span class="tiny faint" style="display:block">${g.desc}</span>
         <span class="tiny" style="display:block">${g.set ? html`<span class="badge ${g.locked ? 'warn' : 'info'}">${g.locked ? 'kilitli' : 'uygulandı'}</span> ${fmtRel(g.updated_at)}${g.by ? ' · ' + g.by : ''}` : g.inherited ? html`<span class="faint">${g.inherited.from} ayarından geliyor${g.inherited.locked ? ' (kilitli)' : ''}</span>` : html`<span class="faint">ayarlanmadı (birimin kendi ayarı)</span>`}${d.tpl ? html` <span class="faint">· ${g.targets} birim</span>` : ''}</span></span></label>
       <label class="small row kt-lk" style="gap:6px;white-space:nowrap" title="Birim yöneticisi değiştiremesin">${icon('lock', 'sm')}<input type="checkbox" class="kt-lock" ${g.locked ? raw('checked') : ''}> Kilitle</label>
-      ${g.set ? html`<button type="button" class="btn sm ghost danger" data-clear="${g.key}" title="Bu kapsamdan kaldır: birimler mevcut değerlerini korur, kilit kalkar">${icon('x', 'sm')}Kaldır</button>` : ''}</div>`)}</div></div>
+      ${g.set ? html`<button type="button" class="btn sm ghost danger" data-clear="${g.key}" title="Bu kapsamdan kaldır: birimler üst seviyedeki ayara döner (yoksa mevcut değerler kalır), kilit kalkar">${icon('x', 'sm')}Kaldır</button>` : ''}</div>`)}</div></div>
     <div class="row" style="gap:8px"><button type="button" class="btn sm ghost" id="ktAll">Hepsini seç</button><span class="grow"></span></div></div>`);
   m.setFoot(html`<button class="btn" data-act="close-modal">Vazgeç</button><button class="btn primary" id="ktGo">${icon('check', 'sm')}Seçilenleri uygula</button>`);
   // Kilit işaretlenince grup da seçilir (kilit, uygulamayla kaydedilir)
@@ -64,7 +64,7 @@ ACT['kt-apply'] = async () => {
   m.el.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-clear]'); if (!b) return;
     const g = d.groups.find((x) => x.key === b.dataset.clear);
-    if (!(await confirmDialog({ title: `“${g.name}” bu kapsamdan kaldırılsın mı?`, text: 'Birimler mevcut değerlerini korur; kilit kalkar ve birim yöneticisi yeniden değiştirebilir. Yeni açılan birimler bu ayarı almaz.', ok: 'Kaldır' }))) return;
+    if (!(await confirmDialog({ title: `“${g.name}” bu kapsamdan kaldırılsın mı?`, text: 'Üst seviyede (hastane ya da tüm birimler) bu grup ayarlıysa birimler ona döner; değilse mevcut değerlerini korur. Kilit kalkar, birim yöneticisi yeniden değiştirebilir.', ok: 'Kaldır' }))) return;
     try { await api('sa.cfg.apply', { clear: [g.key] }); toast('Kaldırıldı'); m.close(); ACT['kt-apply'](); } catch (err) { toast(err.message, 'err'); }
   });
   $('#ktGo', m.el).addEventListener('click', (e) => busy(e.currentTarget, async () => {

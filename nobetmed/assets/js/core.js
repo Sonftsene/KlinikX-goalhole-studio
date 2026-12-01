@@ -42,7 +42,7 @@ class ApiError extends Error {
  * Silen, kaldıran, iptal eden ya da onaylayan her istek sunucuya gitmeden önce "… silinsin mi? / onaylıyor musunuz?" diye sorar.
  * Sayfa aynı işlem için az önce zaten sorduysa (confirmDialog / promptDialog ya da penceredeki kırmızı onay düğmesi) ikinci kez sormaz.
  * Toplu işlemde (aynı onayla art arda giden istekler) tek kez sorulur. */
-const NM_GUARD = { until: 0, busy: 0 };
+const NM_GUARD = { until: 0, busy: 0, batch: 0, fresh: false };
 // Onay kısa süre geçerlidir ve ilk korumalı istekte harcanır (ilgisiz bir “Tamam” sonraki silmeyi sorgusuz geçirmesin — 4.55.0)
 function guardGrant(ms = 2500) { NM_GUARD.until = Math.max(NM_GUARD.until, Date.now() + ms); NM_GUARD.fresh = true; }
 function guardOf(action, d) {
@@ -122,7 +122,9 @@ async function guardAsk(g) {
   let force = false;
   try { force = localStorage.getItem('nm-guard-test') === '1'; } catch (e) { /* */ }
   if (navigator.webdriver && !force) return true; // otomatik testler (sayfanın kendi onayları yine çalışır)
-  if (NM_GUARD.busy || Date.now() < NM_GUARD.until) { NM_GUARD.fresh = false; return true; }
+  // Az önce verilen onay bir kez harcanır; toplu işlemde art arda giden istekler (biri sürerken ya da hemen ardından) yeniden sormaz
+  if (NM_GUARD.fresh && Date.now() < NM_GUARD.until) { NM_GUARD.fresh = false; NM_GUARD.until = 0; return true; }
+  if (NM_GUARD.busy || Date.now() < NM_GUARD.batch) return true;
   return confirmDialog(g);
 }
 async function api(action, data = {}) {
@@ -130,10 +132,10 @@ async function api(action, data = {}) {
   if (!g) return apiCall0(action, data);
   if (!(await guardAsk(g))) throw new ApiError('', -1); // vazgeçildi: sessizce durur
   NM_GUARD.busy++;
-  try { return await apiCall0(action, data); } finally { NM_GUARD.busy--; NM_GUARD.until = Math.max(Date.now() + 1500, NM_GUARD.busy ? NM_GUARD.until : 0); }
+  try { return await apiCall0(action, data); } finally { NM_GUARD.busy--; NM_GUARD.batch = Date.now() + 400; }
 }
 // Penceredeki kırmızı onay düğmesi ya da "Tamam" (data-ok) da onay sayılır
-document.addEventListener('click', (e) => { if (e.isTrusted && e.target.closest && e.target.closest('.modal .solid-danger, .modal [data-ok]')) guardGrant(); }, true);
+document.addEventListener('click', (e) => { if (e.isTrusted && e.target.closest && e.target.closest('.modal .solid-danger')) guardGrant(); }, true);
 
 async function apiCall0(action, data = {}) {
   if (window.NM_DEMO_API) {
@@ -658,8 +660,9 @@ function routeMod() { return ROUTE_MOD[(location.hash || '').replace(/^#\/?/, ''
 /** Yayıncı mı? Modül sayfasında o modüldeki yetkiye göre (ör. üyeye “Eksik personel: Yönetir” verilmiş olabilir) */
 const isPublisher = () => { const m = routeMod(); return m ? canManage(m) : isPublisherBase(); };
 /** İçerik (duyuru) ekleyebilir mi: yönetici / sorumlu ya da rolünde “İçerik ekleme” açık (4.62.0) */
-const canCompose = () => isPublisherBase() || !!(S.perm && S.perm.icerik && S.perm.icerik !== 'off');
-const canPublishPost = () => isPublisherBase() || !!(S.perm && S.perm.icerik === 'manage');
+const canCompose = () => !!S.me && (S.me.role === 'admin' || !!(S.perm && S.perm.icerik && S.perm.icerik !== 'off'));
+/** İçerikleri yönetir mi (yayımlar, onaylar, düzenler): yönetici ya da rolünde “İçerik ekleme: Yönetir” (sorumlular başlangıçta Yönetir) */
+const canPublishPost = () => !!S.me && (S.me.role === 'admin' || !!(S.perm ? S.perm.icerik === 'manage' : S.me.role === 'editor'));
 function catIcon(cat, size = '') {
   return html`<span class="cat-ico ${size} tone-${cat.color}">${icon(cat.icon)}</span>`;
 }
