@@ -613,6 +613,23 @@ await a.locator('.xv-tabs button').first().waitFor();
 const vt = await a.locator('.xv-tabs button').allInnerTexts();
 if (vt.length !== 2 || !vt.every((t) => /BASAMAK/.test(t) && /3/.test(t)) || !(await a.locator('.xv-tabs button.on').innerText()).startsWith(MN[ym0.m - 1])) fail('liste sekmeleri yalnızca bu listenin ayları olmalı: ' + vt.join(' | '));
 if (await a.locator('#rsInfo [data-change=rs-file]').count()) fail('bağlı listede yükleme düğmesi var');
+// Bağlı listede güncel ay (4.62.0): bu ay ilk sekmede; sorumlu gelecek ayın sekmesini “Güncel ay yap” ile öne alır, “Bu aya dön” ile geri alır
+{
+  const ym1s = `${ym1.y}-${p2(ym1.m)}`, ym0s = `${ym0.y}-${p2(ym0.m)}`;
+  await a.locator('#rsInfo .rs-linkcur').waitFor({ timeout: 8000 }).catch(() => fail('bağlı listede güncel ay satırı yok'));
+  await a.click(`#rsInfo .rs-linkcur [data-act=rs-primary][data-ym="${ym1s}"]`);
+  await a.waitForFunction((y) => { const r = S.rosters.find((x) => x.tab_months && x.tab_months[0] && x.tab_months[0].ym === y); return !!r; }, ym1s, { timeout: 8000 }).catch(() => fail('gelecek ay güncel yapılamadı'));
+  await a.locator('.xv-tabs button.on').first().waitFor();
+  const t1 = await a.locator('.xv-tabs button').allInnerTexts(), on1 = await a.locator('.xv-tabs button.on').innerText();
+  if (!t1[0].startsWith(MN[ym1.m - 1]) || !on1.startsWith(MN[ym1.m - 1])) fail('güncel yapılan ay ilk sekmede açılmadı: ' + t1.join(' | ') + ' / açık: ' + on1);
+  const r3o = (await apiCall(a, 'rosters.list')).rosters.find((x) => x.id === r3);
+  if (r3o.period !== ym1s || !r3o.tab_pinned) fail('bağlı listenin güncel ayı kayda geçmedi: ' + JSON.stringify([r3o.period, r3o.tab_pinned]));
+  const pastErr = await apiCall(a, 'rosters.primary', { id: r3, ym: '2020-01' }).then(() => 'kabul', (e) => e.message);
+  if (pastErr === 'kabul') fail('olmayan / geçmiş ay güncel yapıldı');
+  await a.click(`#rsInfo .rs-linkcur [data-act=rs-primary][data-ym="${ym0s}"]`);
+  await a.waitForFunction((y) => S.rosters.some((x) => x.tab_months && x.tab_months[0] && x.tab_months[0].ym === y && !x.tab_pinned), ym0s, { timeout: 8000 }).catch(() => fail('bu aya dönülemedi'));
+  step('Google’a bağlı liste: bu ayın sekmesi ilk sırada açılıyor; sorumlu gelecek ayı “Güncel ay yap” ile öne aldı, “Bu aya dön” ile geri aldı');
+}
 // Değişiklik: Elif'in sonraki ay 12. günü 8 16 -> 16 8
 const nBefore = (await apiCall(m, 'notif.list')).items.length;
 const p2r = await push(Buffer.from(await book(2), 'base64'), gs.token);

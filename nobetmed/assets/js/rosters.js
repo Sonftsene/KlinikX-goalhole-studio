@@ -124,6 +124,13 @@ function drawRosterInfo() {
       <h1 class="rs-title ellipsis">${r.name}${mo ? html` <span class="rs-title-mo">· ${periodLabel(mo.ym)}</span>` : ''}</h1>
       ${monthBar}
       <div class="small muted rs-meta">${f ? html`${icon('clock', 'sm')}<span>${fmtRel(f.updated_at)} güncellendi${r.linked ? ' · Google E-Tablolar' : f.user_name ? ' · ' + f.user_name : ''}</span>${isPublisher() ? html`<span class="faint ellipsis rs-file">· ${f.name}</span>` : ''}` : 'Henüz dosya yüklenmedi'}</div>
+      ${r.linked && r.tab_months && r.tab_months.length ? (() => {
+        // Google’a bağlı liste: Excel’deki ay sekmeleri. Güncel ay ilk sekmede açılır; ay dönünce kendiliğinden geçer, sorumlu öne alabilir
+        const cur = r.tab_months[0], nowYm = ymNow();
+        const next = r.tab_months.filter((m) => m.ym > cur.ym).slice(0, 2);
+        return html`<div class="tiny rs-linkcur">${icon('star', 'sm')}<span>Güncel ay: <b>${periodLabel(cur.ym)}</b> · sekme “${cur.tab}”${r.tab_pinned ? ' (elle seçildi)' : ''}</span>
+          ${isPublisher() ? html`${next.map((m) => html`<button type="button" class="btn sm" data-act="rs-primary" data-ym="${m.ym}">${icon('star', 'sm')}Güncel ay yap: ${periodLabel(m.ym)}</button>`)}${r.tab_pinned && r.tab_months.some((m) => m.ym === nowYm) ? html`<button type="button" class="btn sm ghost" data-act="rs-primary" data-ym="${nowYm}">Bu aya dön (${periodLabel(nowYm)})</button>` : ''}` : ''}</div>`;
+      })() : ''}
       ${r.linked ? html`${isPublisher() ? html`<div class="tiny rs-linked">${icon('link', 'sm')}<span><b>Google E-Tablolar’a bağlı</b> · tablo değişince kendiliğinden güncellenir${r.sync_at ? ' · son kontrol ' + fmtRel(r.sync_at) : ''}${r.tab ? ' · sekme: ' + r.tab : ''}</span></div>` : ''}
         ${isPublisher() && r.sync_status ? html`<div class="tiny ${String(r.sync_status).startsWith('!') ? 'err-text' : 'faint'} rs-parsed">${icon('calendar', 'sm')}<span>${String(r.sync_status).replace(/^!/, '')}</span></div>` : ''}`
       : f && isPublisher() && mo && mo.parsed ? html`<div class="tiny faint rs-parsed">${icon('calendar', 'sm')}<span><b>${periodLabel(mo.ym)}</b> · ${mo.count || 0} nöbet kaydı okundu</span>${isPrim ? html`<a href="#" data-act="rs-period">Ayı değiştir</a>` : ''}</div>`
@@ -357,6 +364,8 @@ ACT['rs-primary'] = (el) => busy(el, async () => {
   try {
     const res = await api('rosters.primary', { id: r.id, ym });
     Object.assign(r, res.roster); RS.vm[r.id] = ym;
+    // Bağlı listede sekme sırası ve açılış sekmesi değişti: görüntü yeniden kurulur
+    if (r.linked) { const v = RS.views.get(r.id); if (v && v.el) v.el.remove(); RS.views.delete(r.id); }
     toast(`${periodLabel(ym)} artık güncel ay · liste açılınca bu ay görünür`);
     showRoster(r.id); if (typeof MY !== 'undefined') MY.at = 0;
   } catch (e) { toast(e.message, 'err'); }

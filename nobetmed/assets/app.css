@@ -2519,3 +2519,7 @@ html { scroll-padding-top: calc(var(--topbar) + env(safe-area-inset-top) + 12px)
 .hero .hero-chips.big .hchip.hc-tile { color: var(--text); border: 0; background: transparent; }
 .hero .hero-chips.big .hchip.hc-tile:hover { background: var(--surface-2); }
 .hc-l { overflow-wrap: normal; word-break: normal; hyphens: auto; max-width: 100%; }
+/* Google’a bağlı liste: güncel ay satırı (4.62.0) */
+.rs-linkcur { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; padding: 6px 10px; border-radius: 10px; background: var(--surface-2); }
+.rs-linkcur > svg.i { width: 14px; height: 14px; color: var(--c-amber, #d97706); }
+.rs-linkcur .btn.sm { padding: 3px 10px; }

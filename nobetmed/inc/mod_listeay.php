@@ -80,7 +80,15 @@ function a_rosters_primary(): void
     $rid = (int)i('id');
     $ym = s('ym', 7);
     $r = one('SELECT * FROM rosters WHERE id = ?', [$rid]) ?? fail('Liste bulunamadı.', 404);
-    roster_not_linked($rid);
+    // Google’a bağlı liste: Excel’deki ay sekmesi güncel yapılır (sabitleme; bugünün ayı ona ulaşınca kendiliğinden biter)
+    if ((int)($r['src_on'] ?? 0) === 1) {
+        $lm = function_exists('gs_linked_months') ? gs_linked_months($r) : null;
+        if (!$lm || !in_array($ym, array_column($lm['months'], 'ym'), true)) fail('Bu ayın sekmesi Excel’de bulunamadı.', 404);
+        if ($ym < date('Y-m')) fail('Geçmiş bir ay güncel yapılamaz; liste açılınca bu ayın sekmesi gelir.');
+        set_setting('gs_pin_' . $rid, $ym > date('Y-m') ? $ym : '');
+        audit($me, 'roster.primary', $r['name'], rm_label($ym) . ' güncel ay yapıldı (Excel sekmesi)');
+        out(['roster' => roster_out(one('SELECT * FROM rosters WHERE id = ?', [$rid]))]);
+    }
     if (!rm_valid_ym($ym) || !val('SELECT COUNT(*) FROM roster_files WHERE roster_id = ? AND ym = ?', [$rid, $ym])) fail('Bu ay listede yok.', 404);
     q('UPDATE rosters SET period = ? WHERE id = ?', [$ym, $rid]);
     audit($me, 'roster.primary', $r['name'], rm_label($ym) . ' güncel ay yapıldı');

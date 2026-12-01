@@ -1535,6 +1535,12 @@ function serve_file(): void
 
 function roster_out(array $r): array
 {
+    // Google’a bağlı liste: güncel ay bugüne göre (eşitleme beklenmez); değiştiyse kayda da yazılır (Takvimim, Kim nöbette aynı ayı görür)
+    $lm = function_exists('gs_linked_months') ? gs_linked_months($r) : null;
+    if ($lm && ($lm['period'] !== ($r['period'] ?? null) || $lm['tab'] !== ($r['src_tabname'] ?? null))) {
+        try { q('UPDATE rosters SET period = ?, src_tabname = ? WHERE id = ?', [$lm['period'], $lm['tab'], (int)$r['id']]); } catch (Throwable $e) { /* salt okunur anda sonraki istekte */ }
+        $r['period'] = $lm['period']; $r['src_tabname'] = $lm['tab'];
+    }
     // Liste birden çok ay tutar (inc/mod_listeay.php): görünen dosya güncel ayın son dosyası; ay bilgisi yoksa son yüklenen
     $months = empty($r['src_on']) && function_exists('rm_months') ? rm_months((int)$r['id']) : [];
     $pm = null;
@@ -1555,7 +1561,9 @@ function roster_out(array $r): array
         'period' => $r['period'] ?? null,
         'parsed_file_id' => isset($r['parsed_file_id']) ? (int)$r['parsed_file_id'] : null,
         'kind' => $r['kind'] ?? 'nobet',
-        'tabs' => !empty($r['src_on']) && !empty($r['src_tabs']) ? (json_decode((string)$r['src_tabs'], true) ?: null) : null,
+        'tabs' => $lm ? $lm['tabs'] : (!empty($r['src_on']) && !empty($r['src_tabs']) ? (json_decode((string)$r['src_tabs'], true) ?: null) : null),
+        'tab_months' => $lm ? $lm['months'] : null, // bağlı listede ay sekmeleri (güncel ay ilk)
+        'tab_pinned' => $lm ? $lm['pinned'] : false,
         'linked' => !empty($r['src_on']),
         'tab' => !empty($r['src_on']) ? ($r['src_tabname'] ?? null) : null,
         'sync_at' => !empty($r['src_on']) ? ($r['src_sync_at'] ?? null) : null,

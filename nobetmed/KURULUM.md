@@ -1413,3 +1413,8 @@ Ay gece yarısında kapanan birimlerde ayın son günü tutulan 24 saatlik nöbe
 - **Otomatik çizelge (aralık dengesi):** ayın başı üst üste tatil / hafta sonuna denk geldiğinde ya da nöbetler kişilere eşit bölünemediğinde (31 günlük ay) kalan gün aşırı nöbetler giderildi: saat eşitleme eşit seçenekte aralığı en az bozan günü seçer ve iki kişi arasındaki fark bir gece parçasından (16 saat) küçükse kimseyi gün aşırıya sıkıştırmaz; aralık düzeltme hafta sonu sayıları adil kaldıkça farklı gün türlerini de takas eder, tek listede üç kişi arasında döngüsel takas da dener.
 - **Takvimim:** nöbet verisi 70 gün sonrasının ay sonuna kadar gelir (son ayın saat özeti eksik kalmaz).
 - **Testler:** Kasım 2026 için hazırlanmış test listeleri çalışma anında içinde bulunulan aya taşınır (`nobetmed-dev/fixay.py`, `fxay.mjs`); testler her ay çalışır.
+
+## 86. Google E-Tablolar’a bağlı listede güncel ay (4.62.1)
+- Bağlı listede güncel ay her açılışta bugüne göre seçilir: Excel’e yeni ayın sekmesi önceden eklendiyse ay dönünce liste kendiliğinden o sekmeyle açılır (tablonun yeniden eşitlenmesi beklenmez). Takvimim ve Kim nöbette aynı ayı görür.
+- Sekme sırası: güncel ay ilk sırada, sonra gelecek aylar, sonra geçmiş aylar (yeniden eskiye).
+- Liste sayfasında “Güncel ay: … · sekme …” satırı görünür. Sorumlu / yönetici gelecek ayı **Güncel ay yap** ile öne alabilir (ör. ayın son günlerinde yeni ayın listesi herkese açılsın); **Bu aya dön** ile geri alır. Bugünün ayı o aya gelince sabitleme kendiliğinden biter. Geçmiş ay güncel yapılamaz.

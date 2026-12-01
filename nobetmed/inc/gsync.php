@@ -54,6 +54,46 @@ function gs_tab_info(string $name): array
     return ['mo' => $mo, 'y' => $y, 'kind' => $f];
 }
 
+/**
+ * Bağlı nöbet listesinin ay sekmeleri, güncel ay ve sıra (4.62.0) — her istekte bugüne göre hesaplanır, eşitleme beklenmez:
+ * ay dönünce (Excel değişmese de) yeni ayın sekmesi kendiliğinden güncel olur. Yönetici bir ayı elle güncel yapabilir
+ * (gs_pin_<liste>); bugünün ayı o aya ulaşınca ya da geçince sabitleme kendiliğinden biter.
+ * Sıra: güncel ay, sonraki aylar (yakından uzağa), geçmiş aylar (yeniden eskiye).
+ */
+function gs_linked_months(array $r): ?array
+{
+    if (empty($r['src_on']) || empty($r['src_tabs']) || ($r['kind'] ?? 'nobet') === 'tablo' || (string)($r['src_tab'] ?? '') === '*') return null;
+    $names = json_decode((string)$r['src_tabs'], true);
+    if (!is_array($names) || !$names) return null;
+    $cur = date('Y-m');
+    [$cy, $cm] = array_map('intval', explode('-', $cur));
+    $tm = [];
+    foreach ($names as $n) {
+        $n = (string)$n;
+        $t = gs_tab_info($n);
+        if (!$t['mo']) continue;
+        $y = $t['y'];
+        if (!$y) { // yılsız sekme (ör. “ARALIK 3.BASAMAK”): bugüne en yakın yıl
+            $y = $cy;
+            foreach ([$cy - 1, $cy + 1] as $yy) if (abs(($yy * 12 + $t['mo']) - ($cy * 12 + $cm)) < abs(($y * 12 + $t['mo']) - ($cy * 12 + $cm))) $y = $yy;
+        }
+        $ym = sprintf('%04d-%02d', $y, $t['mo']);
+        if (!isset($tm[$ym])) $tm[$ym] = $n;
+    }
+    if (!$tm) return null;
+    ksort($tm);
+    $yms = array_keys($tm);
+    $pin = (string)setting('gs_pin_' . (int)$r['id'], '');
+    if ($pin !== '' && isset($tm[$pin]) && $pin > $cur) $now = $pin;
+    elseif (isset($tm[$cur])) $now = $cur;
+    else { $past = array_values(array_filter($yms, fn($x) => $x < $cur)); $now = $past ? end($past) : $yms[0]; }
+    $after = array_values(array_filter($yms, fn($x) => $x > $now));
+    $before = array_reverse(array_values(array_filter($yms, fn($x) => $x < $now)));
+    $order = array_merge([$now], $after, $before);
+    return ['period' => $now, 'tab' => $tm[$now], 'tabs' => array_map(fn($x) => $tm[$x], $order),
+        'months' => array_map(fn($x) => ['ym' => $x, 'tab' => $tm[$x]], $order), 'pinned' => $pin !== '' && $now === $pin && $pin > $cur];
+}
+
 /** Liste türlerinin özeti (bağlama ekranı için): her tür için örnek sekme adları */
 function gs_kinds(array $src): array
 {
