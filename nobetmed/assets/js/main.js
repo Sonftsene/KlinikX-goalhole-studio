@@ -54,7 +54,7 @@ async function start() {
   // Sistem yöneticisi birimde: her sayfada görünen şerit
   if (S.sa && S.sa.in) {
     const bs = $('#bannerSlot');
-    if (bs) setHTML(bs, html`<div class="banner warn sys-in">${icon('shield', 'sm')}<span class="grow">Sistem yöneticisi olarak <b>${S.settings.org_name}</b> birimindesiniz. Yaptığınız her işlem birimin işlem günlüğüne yazılır.</span><button class="btn sm" data-act="sys-exit">Sistem paneline dön</button></div>`);
+    if (bs) setHTML(bs, typeof ktBarHtml === 'function' ? ktBarHtml() : html`<div class="banner warn sys-in">${icon('shield', 'sm')}<span class="grow">Sistem yöneticisi olarak <b>${S.settings.org_name}</b> birimindesiniz.</span><button class="btn sm" data-act="sys-exit">Sistem paneline dön</button></div>`);
   }
   // Aydınlatma metni güncellendiyse bir kez göster
   if (S.legal && S.legal.ack && !(S.sa && S.sa.in) && typeof lgAckPrompt === 'function') setTimeout(() => lgAckPrompt(), 600);

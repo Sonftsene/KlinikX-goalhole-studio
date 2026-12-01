@@ -460,6 +460,7 @@ async function drawSettings(body) {
   mountCodesBox();
   if (typeof mountGsync === 'function') mountGsync();
   NM_EXT.settingsCards.forEach((c) => { if (c.mount && (!c.admin || isAdmin())) { try { c.mount(); } catch (e) { /* */ } } });
+  if (typeof ktApplyLocks === 'function') setTimeout(() => ktApplyLocks(body), 400); // kartlar geç çizilir
 }
 FORMS.settings = (f) => submitForm(f, async (d) => {
   const r = await api('settings.save', d);

@@ -54,17 +54,23 @@ step('ana sayfa: sıradaki nöbet (' + kpi.replace(/\s+/g, ' ').slice(0, 60) + '
 // 2) Nöbetlerim: sonraki nöbet, ay özeti, takvim, ICS
 await m.goto(BASE + '#/nobetim');
 await m.locator('.next-shift').waitFor();
+// Ay başında bu ayın listesi henüz olmayabilir: nöbetli ilk aya geç (takvim önceki aya gider)
+await m.locator('#calCard .cal-d').first().waitFor();
+for (let k = 0; k < 2 && !(await m.locator('#calCard .cal-d.has').count()); k++) { await m.click('[data-act=cal-mv][data-d="-1"]'); await m.waitForTimeout(400); }
 const stat = await m.locator('#calCard .cal-stats').first().innerText();
 const days = await m.locator('#calCard .cal-d.has').count();
 // 4.26: düğme takvim aboneliği penceresini açar; tek seferlik dosya pencerede ikincil seçenek
-await m.click('#icsBtn');
-await m.locator('.cal-sub [data-act=ics-file]').waitFor();
-const [dl] = await Promise.all([m.waitForEvent('download'), m.click('.cal-sub [data-act=ics-file]')]);
-await m.keyboard.press('Escape');
-const ics = fs.readFileSync(await dl.path(), 'utf8');
-const nEv = (ics.match(/BEGIN:VEVENT/g) || []).length;
-// Yalnız bugünden sonraki nöbetler dosyaya girer: ay sonunda tek nöbet de olabilir
-if (!ics.startsWith('BEGIN:VCALENDAR') || nEv < 1) fail('ICS hatalı: ' + nEv);
+// Yalnız bugünden sonraki nöbetler dosyaya girer; ay başında (test listesi geçen ayın) ileri nöbet yoksa düğme kapalıdır
+let nEv = 0;
+if (await m.locator('#icsBtn').isEnabled()) {
+  await m.click('#icsBtn');
+  await m.locator('.cal-sub [data-act=ics-file]').waitFor();
+  const [dl] = await Promise.all([m.waitForEvent('download'), m.click('.cal-sub [data-act=ics-file]')]);
+  await m.keyboard.press('Escape');
+  const ics = fs.readFileSync(await dl.path(), 'utf8');
+  nEv = (ics.match(/BEGIN:VEVENT/g) || []).length;
+  if (!ics.startsWith('BEGIN:VCALENDAR') || nEv < 1) fail('ICS hatalı: ' + nEv);
+}
 await m.locator('#calCard .cal-d.has').first().waitFor();
 const calDays = await m.locator('#calCard .cal-d.has').count();
 if (calDays < 5) fail('takvimde renkli gün az: ' + calDays);

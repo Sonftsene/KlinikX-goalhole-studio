@@ -2442,3 +2442,22 @@ html { scroll-padding-top: calc(var(--topbar) + env(safe-area-inset-top) + 12px)
 }
 .mk-box.err { background: var(--danger-soft); border-color: transparent; color: var(--danger); }
 .fl-qual.mk-box.warn { color: var(--warn-text); }
+
+/* ---- Sistem yöneticisi şeridi ve ayar katmanları (4.62.0) ---- */
+.kt-bar { flex-wrap: wrap; gap: 8px; }
+.kt-bar .kt-where { min-width: 180px; }
+.kt-bar .kt-hint { display: block; opacity: .85; font-weight: 400; }
+.kt-u { width: 100%; border: 0; background: transparent; text-align: left; font: inherit; color: inherit; cursor: pointer; padding-left: 28px; }
+.kt-u.on { background: var(--brand-soft); cursor: default; }
+.kt-u:not(.on):hover { background: var(--surface-2); }
+.kt-hh { background: var(--surface-2); }
+.kt-hh .i { vertical-align: -2px; }
+.kt-g { align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.kt-lk { align-self: center; }
+.kt-locked { opacity: .6; }
+.kt-card-locked { position: relative; }
+.kt-card-locked > :not(.kt-lockchip) { opacity: .55; }
+.kt-lockchip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--info); background: var(--info-soft); padding: 4px 10px; border-radius: 999px; align-self: flex-start; }
+.kt-locknote { margin-bottom: 4px; }
+.page-head { flex-wrap: wrap; }
+.sys-head-btns { min-width: 0; }

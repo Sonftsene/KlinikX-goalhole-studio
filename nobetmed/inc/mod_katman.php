@@ -1,0 +1,110 @@
+<?php
+/**
+ * Sistem yöneticisi: birim ayarı katmanları ve birimler arası geçiş (4.62.0). Çekirdek: inc/katman.php
+ *  sa.cfg.state  — bulunduğu birimin / şablonun kapsamı, grupların bu kapsamdaki ve devralınan durumu
+ *  sa.cfg.apply  — seçilen grupları bu kapsamın değerleriyle kaydet, kilitle / kilidi aç, katmanı kaldır; birimlere yaz
+ *  sa.cfg.units  — birim seçici (hastaneler, birimler, şablonlar)
+ */
+declare(strict_types=1);
+
+/** Sistem yöneticisi bir birimin / şablonun içinde mi: kapsam [scope, sid, ad] */
+function kt_scope(): array
+{
+    need_sa();
+    if (empty($_SESSION['sa_in'])) fail('Önce bir birime ya da şablona girin.', 400);
+    $t = nm_tenant();
+    if (($t['tpl'] ?? '') === 'g') return ['g', 0, 'Tüm birimler', $t];
+    if (($t['tpl'] ?? '') === 'h') return ['h', (int)$t['hospital_id'], (string)$t['hospital_name'] . ' (tüm birimleri)', $t];
+    return ['t', (int)$t['id'], (string)$t['name'], $t];
+}
+
+function a_sa_cfg_state(): void
+{
+    [$sc, $sid, $label, $t] = kt_scope();
+    $eff = nm_cfg_effective($t);
+    $mine = [];
+    foreach (m_all('SELECT * FROM cfg_layer WHERE scope = ? AND sid = ?', [$sc, $sid]) as $r) $mine[$r['grp']] = $r;
+    $groups = [];
+    foreach (nm_cfg_groups() as $k => [$name, $desc]) {
+        $m = $mine[$k] ?? null;
+        $e = $eff[$k] ?? null;
+        $groups[] = ['key' => $k, 'name' => $name, 'desc' => $desc,
+            'set' => (bool)$m, 'locked' => $m ? (int)$m['locked'] === 1 : false, 'updated_at' => $m['updated_at'] ?? null, 'by' => $m['by_name'] ?? null,
+            'inherited' => $e && !$m ? ['from' => $e['by'], 'locked' => $e['locked']] : null,
+            'targets' => count(array_filter(nm_cfg_targets($sc, $sid, $k), fn($x) => (int)$x['id'] > 0))];
+    }
+    out(['scope' => $sc, 'label' => $label, 'tpl' => $sc !== 't', 'groups' => $groups]);
+}
+
+function a_sa_cfg_apply(): void
+{
+    $sa = need_sa();
+    [$sc, $sid, $label, $t] = kt_scope();
+    global $IN;
+    $all = nm_cfg_groups();
+    $apply = array_values(array_filter((array)($IN['apply'] ?? []), fn($g) => is_string($g) && isset($all[$g])));
+    $clear = array_values(array_filter((array)($IN['clear'] ?? []), fn($g) => is_string($g) && isset($all[$g])));
+    $lock = (array)($IN['lock'] ?? []);
+    if (!$apply && !$clear) fail('Uygulanacak ya da kaldırılacak bir grup seçin.');
+    $GLOBALS['NM_CFG_WRITING'] = true;
+    $units = 0; $skipped = 0;
+    foreach ($apply as $g) {
+        // Bu kapsamın (şablonun ya da birimin) şu anki değerleri; ayarlanmamış anahtar null (kod varsayılanı)
+        $data = [];
+        foreach (nm_cfg_keys($g) as $k) { $v = one('SELECT v FROM settings WHERE k = ?', [$k]); $data[$k] = $v ? (string)$v['v'] : null; }
+        $locked = !empty($lock[$g]) ? 1 : 0;
+        m_q('INSERT INTO cfg_layer (scope, sid, grp, data, locked, updated_at, by_name) VALUES (?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(scope, sid, grp) DO UPDATE SET data = excluded.data, locked = excluded.locked, updated_at = excluded.updated_at, by_name = excluded.by_name',
+            [$sc, $sid, $g, json_encode($data, JSON_UNESCAPED_UNICODE), $locked, now(), $sa['name']]);
+        foreach (nm_cfg_targets($sc, $sid, $g) as $x) {
+            if ((string)$x['tkey'] === (string)$t['tkey']) continue; // değerler zaten burada
+            $pdo = nm_tenant_peek($x);
+            if (!$pdo) { $skipped++; continue; } // henüz açılmamış birim: ilk açılışta alır
+            try {
+                nm_cfg_write($pdo, $data);
+                $pdo->prepare("INSERT INTO settings (k, v) VALUES ('cfg_seeded', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v")->execute([now()]);
+                if ((int)$x['id'] > 0) $units++;
+            } catch (Throwable $e) { error_log('[dupcii] katman yazılamadı ' . $x['tkey'] . ': ' . $e->getMessage()); }
+        }
+    }
+    foreach ($clear as $g) m_q('DELETE FROM cfg_layer WHERE scope = ? AND sid = ? AND grp = ?', [$sc, $sid, $g]);
+    $names = array_map(fn($g) => $all[$g][0] . (!empty($lock[$g]) ? ' (kilitli)' : ''), $apply);
+    sa_audit($sa, 'cfg.apply', $label, ($names ? 'uygulandı: ' . implode(', ', $names) : '') . ($clear ? ' · kaldırıldı: ' . implode(', ', array_map(fn($g) => $all[$g][0], $clear)) : '') . " · $units birime yazıldı");
+    out(['ok' => true, 'units' => $units, 'pending' => $skipped]);
+}
+
+/** Birim seçici: hastaneler → birimler; şablonlar */
+function a_sa_cfg_units(): void
+{
+    need_sa();
+    $o = [];
+    foreach (m_all('SELECT * FROM hospitals ORDER BY name') as $h) {
+        $us = [];
+        foreach (m_all('SELECT tkey, name, status FROM tenants WHERE hospital_id = ? ORDER BY name', [(int)$h['id']]) as $u) $us[] = ['key' => $u['tkey'], 'name' => $u['name'], 'off' => $u['status'] !== 'active'];
+        $o[] = ['id' => (int)$h['id'], 'name' => $h['name'], 'tpl' => nm_cfg_tpl_key('h', (int)$h['id']), 'units' => $us];
+    }
+    out(['all' => nm_cfg_tpl_key('g'), 'hospitals' => $o, 'cur' => (string)($_SESSION['sa_in'] ?? '')]);
+}
+
+/** Şablon birimde yönetici olmayan işler kapalı: şablon yalnız ayar içindir */
+$GLOBALS['NM_BOOT'][] = function (array $me): array {
+    if (empty($me['sa_virtual'])) return [];
+    $t = nm_tenant();
+    $sc = ($t['tpl'] ?? '') === 'g' ? 'g' : (($t['tpl'] ?? '') === 'h' ? 'h' : 't');
+    return ['sa_cfg' => ['scope' => $sc, 'label' => $sc === 'g' ? 'Tüm birimler' : ($sc === 'h' ? (string)$t['hospital_name'] : (string)$t['name']),
+        'hospital' => (string)($t['hospital_name'] ?? ''), 'tpl' => $sc !== 't']];
+};
+/** Birim yöneticisi: kilitli ayar grupları (ekranda “Sistem yöneticisi belirledi”) */
+$GLOBALS['NM_BOOT'][] = function (array $me): array {
+    if (!nm_multi() || $me['role'] !== 'admin' || !empty($me['sa_virtual'])) return [];
+    $g = nm_cfg_groups();
+    $o = [];
+    foreach (nm_cfg_effective(nm_tenant()) as $k => $x) if ($x['locked'] && isset($g[$k])) $o[] = ['key' => $k, 'name' => $g[$k][0], 'by' => $x['by'], 'keys' => array_keys($x['data'])];
+    return $o ? ['cfg_locks' => $o] : [];
+};
+
+return [
+    'sa.cfg.state' => 'a_sa_cfg_state',
+    'sa.cfg.apply' => 'a_sa_cfg_apply',
+    'sa.cfg.units' => 'a_sa_cfg_units',
+];

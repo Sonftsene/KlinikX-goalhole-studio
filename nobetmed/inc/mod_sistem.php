@@ -332,10 +332,13 @@ function sa_make_admin(array $sa, array $t, string $name, string $email, string 
 function a_sa_enter(): void
 {
     $sa = need_sa();
-    $t = nm_tenant_by_key(s('key', 16)) ?? fail('Birim bulunamadı.', 404);
-    nm_tenant_use($t);
-    db();
-    audit(['id' => null, 'name' => 'Sistem yöneticisi (' . $sa['name'] . ')'], 'sa.enter', (string)$t['name'], 'Sistem yöneticisi birime girdi');
+    $t = nm_tenant_by_key(s('key', 16), true) ?? fail('Birim bulunamadı.', 404);
+    // Birimin içindeyken başka birime / şablona doğrudan geçiş (4.62.0): bu isteğin veritabanı açıksa yeni birimin günlüğü açılışta yazılır
+    if (empty($GLOBALS['NM_DB_OPEN'])) {
+        nm_tenant_use($t);
+        db();
+        audit(['id' => null, 'name' => 'Sistem yöneticisi (' . $sa['name'] . ')'], 'sa.enter', (string)$t['name'], 'Sistem yöneticisi birime girdi');
+    } else $_SESSION['sa_enter_log'] = (string)$t['tkey'];
     sa_audit($sa, 'tenant.enter', $t['name']);
     unset($_SESSION['uid']);
     $_SESSION['sa_in'] = (string)$t['tkey'];
@@ -364,6 +367,10 @@ function sa_virtual_user(): ?array
     if ((string)$_SESSION['sa_in'] !== (string)$t['tkey']) return null;
     $sa = sa_current();
     if (!$sa) return null;
+    if (($_SESSION['sa_enter_log'] ?? '') === (string)$t['tkey'] && !empty($GLOBALS['NM_DB_OPEN'])) {
+        unset($_SESSION['sa_enter_log']);
+        try { audit(['id' => null, 'name' => 'Sistem yöneticisi (' . $sa['name'] . ')'], 'sa.enter', (string)$t['name'], 'Sistem yöneticisi birime girdi'); } catch (Throwable $e) { /* */ }
+    }
     return ['id' => 0, 'name' => 'Sistem yöneticisi', 'email' => (string)$sa['email'], 'role' => 'admin', 'role_id' => null, 'status' => 'active', 'title_id' => null, 'unit_id' => null,
         'created_at' => (string)$sa['created_at'], 'last_seen_at' => null, 'password_hash' => null, 'google_sub' => null, 'no_duty' => 1, 'email_notify' => 0, 'notify_mode' => 'off',
         'push_on' => 0, 'phone' => null, 'extension' => null, 'avatar' => null, 'must_change' => 0, 'sa_virtual' => true];

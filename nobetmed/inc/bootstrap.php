@@ -101,6 +101,8 @@ function db(): PDO
         }
     }
     nm_migrate($pdo);
+    // Sistem yöneticisinin ayar katmanları: yeni birim ilk açılışta alır (4.62.0)
+    if (DB_DRIVER !== 'mysql' && function_exists('nm_cfg_seed')) nm_cfg_seed($pdo);
     return $pdo;
 }
 
@@ -504,6 +506,8 @@ function setting(string $k, string $default = '', bool $reset = false): string
 
 function set_setting(string $k, string $v): void
 {
+    // Sistem yöneticisinin kilitlediği ayar: birim yöneticisi değiştiremez (4.62.0)
+    if (function_exists('nm_cfg_blocked') && nm_cfg_blocked($k)) return;
     if (one('SELECT k FROM settings WHERE k = ?', [$k])) {
         q('UPDATE settings SET v = ? WHERE k = ?', [$v, $k]);
     } else {

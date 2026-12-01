@@ -14,7 +14,7 @@
  */
 declare(strict_types=1);
 
-const NM_MERKEZ_SCHEMA = 2;
+const NM_MERKEZ_SCHEMA = 3;
 
 /** Çok birimli yapı etkin mi (SQLite) */
 function nm_multi(): bool
@@ -63,6 +63,9 @@ function merkez_migrate(PDO $pdo): void
     $pdo->exec('CREATE INDEX IF NOT EXISTS sa_attempts_at ON sa_attempts (at)');
     // Şema 2: modül aç/kapat — scope 'h' (hastane) | 't' (birim); birim kaydı yoksa hastaneye uyar
     $pdo->exec('CREATE TABLE IF NOT EXISTS module_cfg (scope TEXT NOT NULL, sid INTEGER NOT NULL, module TEXT NOT NULL, on_ INTEGER NOT NULL, PRIMARY KEY (scope, sid, module))');
+    // Şema 3 (4.62.0): birim ayarı katmanları — scope 'g' (tüm birimler, sid 0) | 'h' (hastane) | 't' (birim); grp = ayar grubu
+    $pdo->exec('CREATE TABLE IF NOT EXISTS cfg_layer (scope TEXT NOT NULL, sid INTEGER NOT NULL, grp TEXT NOT NULL, data TEXT NOT NULL, locked INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL, by_name TEXT, PRIMARY KEY (scope, sid, grp))');
     $st = $pdo->prepare("INSERT OR IGNORE INTO m_settings (k, v) VALUES ('secret', ?)");
     $st->execute([bin2hex(random_bytes(32))]);
     $pdo->prepare("INSERT OR REPLACE INTO m_settings (k, v) VALUES ('schema', ?)")->execute([(string)NM_MERKEZ_SCHEMA]);
@@ -97,9 +100,11 @@ function nm_tenant_legacy_row(): array
     return ['id' => 0, 'tkey' => 'tek', 'hospital_id' => 0, 'name' => '', 'dir' => '', 'status' => 'active', 'is_default' => 1, 'hospital_name' => '', 'hospital_status' => 'active'];
 }
 
-function nm_tenant_by_key(string $k): ?array
+function nm_tenant_by_key(string $k, bool $tpl = false): ?array
 {
     if ($k === '' || !preg_match('/^[a-z0-9]{4,16}$/', $k)) return null;
+    // Ayar şablonu (yalnız sistem yöneticisi girer; birim listesinde yok — 4.62.0)
+    if ($tpl && function_exists('nm_cfg_tpl_tenant') && ($x = nm_cfg_tpl_tenant($k))) return $x;
     foreach (nm_tenants() as $t) if (hash_equals((string)$t['tkey'], $k)) return $t;
     return null;
 }
@@ -154,7 +159,7 @@ function nm_tenant(): array
         if ($k !== '' && !$t) { fwrite(STDERR, "Birim bulunamadı: $k\n"); exit(2); }
     } else {
         if (session_status() !== PHP_SESSION_ACTIVE) nm_session();
-        if (!empty($_SESSION['t'])) { $t = nm_tenant_by_key((string)$_SESSION['t']); $src = 'session'; }
+        if (!empty($_SESSION['t'])) { $t = nm_tenant_by_key((string)$_SESSION['t'], !empty($_SESSION['sa_in'])); $src = 'session'; }
         // Eski oturum (birim bilgisi yok): varsayılan birim
         elseif (!empty($_SESSION['uid'])) { $t = nm_tenant_default(); $src = 'session'; }
         if (!$t) {
@@ -419,3 +424,5 @@ function brand_out_neutral(): array
 {
     return ['logo' => null, 'logo_dark' => null, 'icon' => null, 'icon192' => null, 'logo_h' => 36];
 }
+
+require_once __DIR__ . '/katman.php';

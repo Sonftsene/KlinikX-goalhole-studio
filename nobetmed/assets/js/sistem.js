@@ -52,7 +52,7 @@ async function renderSistem() {
       <button class="btn sm" data-act="sys-out">${icon('logout', 'sm')}<span>Çıkış</span></button></header>
     <main class="sys-main">
       <div class="page-head"><div><h1>Hastaneler ve birimler</h1><p>Her birimin verisi ayrı tutulur. Birimin içini yönetmek için <b>Birime gir</b>: yönetici yetkisiyle girersiniz; giriş, çıkış ve her işlem birimin günlüğüne de yazılır.</p></div>
-        <button class="btn primary" data-act="sys-h-new">${icon('plus', 'sm')}<span>Hastane ekle</span></button></div>
+        <div class="row sys-head-btns" style="gap:6px;flex-wrap:wrap"><button class="btn" data-act="sys-enter" data-k="zzsg" data-n="Tüm birimlerin ayarları" data-tpl="1" title="Birim yöneticisinin ayar ekranının aynısı: kaydettikleriniz tüm birimlere uygulanır">${icon('sliders', 'sm')}<span>Tüm birimlerin ayarları</span></button><button class="btn primary" data-act="sys-h-new">${icon('plus', 'sm')}<span>Hastane ekle</span></button></div></div>
       <div class="seg sys-tabs" role="tablist" style="margin-bottom:14px"><button class="${SYS.tab === 'birimler' ? 'on' : ''}" data-act="sys-tab" data-t="birimler">Birimler</button><button class="${SYS.tab === 'basvuru' ? 'on' : ''}" data-act="sys-tab" data-t="basvuru">Başvurular<span class="sys-badge" id="sysApN"></span></button><button class="${SYS.tab === 'destek' ? 'on' : ''}" data-act="sys-tab" data-t="destek">Destek<span class="sys-badge" id="sysSpN"></span></button><button class="${SYS.tab === 'abonelik' ? 'on' : ''}" data-act="sys-tab" data-t="abonelik">Abonelik ve ödeme</button><button class="${SYS.tab === 'site' ? 'on' : ''}" data-act="sys-tab" data-t="site">Site ve yedek</button><button class="${SYS.tab === 'saglik' ? 'on' : ''}" data-act="sys-tab" data-t="saglik">Sistem sağlığı</button><button class="${SYS.tab === 'gunluk' ? 'on' : ''}" data-act="sys-tab" data-t="gunluk">İşlem günlüğü</button></div>
       <div id="sysBody"><div class="empty"><div class="spinner"></div></div></div>
     </main></div>`);
@@ -89,7 +89,7 @@ async function sysLoad() {
   const hs = SYS.data.hospitals;
   setHTML(box, hs.length ? html`<div class="stack">${hs.map((h) => html`<div class="card sys-h ${h.status === 'frozen' ? 'frozen' : ''}">
       <div class="card-head"><div><h3>${icon('building', 'sm')} ${h.name}</h3><div class="tiny faint">${h.tenants.length} birim${h.status === 'frozen' ? ' · dondurulmuş' : ''}</div></div>
-        <div class="row" style="gap:6px"><button class="btn sm" data-act="sys-t-new" data-h="${h.id}">${icon('plus', 'sm')}<span>Birim ekle</span></button>
+        <div class="row" style="gap:6px"><button class="btn sm" data-act="sys-enter" data-k="zzsh${h.id}" data-n="${h.name} · hastane ayarları" data-tpl="1" title="Bu hastanenin tüm birimleri için ayarlar">${icon('sliders', 'sm')}<span class="desk-only">Hastane ayarları</span></button><button class="btn sm" data-act="sys-t-new" data-h="${h.id}">${icon('plus', 'sm')}<span>Birim ekle</span></button>
           <button class="btn sm icon ghost" data-act="sys-h-menu" data-h="${h.id}" aria-label="Hastane işlemleri">${icon('more', 'sm')}</button></div></div>
       <div class="list">${h.tenants.length ? h.tenants.map((t) => sysTenantRow(t)) : html`<div class="list-row small muted">Henüz birim yok. “Birim ekle” ile başlayın.</div>`}</div></div>`)}</div>`
     : html`<div class="card empty"><h3>Henüz hastane yok</h3></div>`);
@@ -186,6 +186,7 @@ ACT['sys-t-admin'] = (el) => {
   });
 };
 ACT['sys-enter'] = async (el) => {
+  if (el.dataset.tpl) { try { await api('sa.enter', { key: el.dataset.k }); location.hash = '#/yonetim/ayarlar'; start(); } catch (e) { toast(e.message, 'err'); } return; }
   if (!(await confirmDialog({ title: `${el.dataset.n} birimine girilsin mi?`, text: 'Birimde yönetici yetkisiyle her şeyi görür ve yönetirsiniz (kişiler, nöbet listeleri, hasta listeleri dahil). Giriş, çıkış ve yaptığınız her işlem birimin kendi işlem günlüğüne de yazılır. Hasta bilgisine yalnız gerektiğinde bakın.', ok: 'Birime gir' }))) return;
   try { await api('sa.enter', { key: el.dataset.k }); if (typeof pwaClearFileCache === 'function') await pwaClearFileCache(); location.hash = '#/'; start(); } catch (e) { toast(e.message, 'err'); }
 };
