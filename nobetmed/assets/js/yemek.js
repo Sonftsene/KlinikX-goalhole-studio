@@ -642,7 +642,7 @@ function mlEditorModal({ title, dates, days, warn = [], replaceOpt = null, note 
       m.saved = true; m.close();
       toast(`${n} öğün kaydedildi`);
       if (S.meal) S.meal.any = true;
-      if (location.hash.startsWith('#/yemek')) { const first = Object.keys(d).sort()[0]; if (first && !(ML.sel || '').startsWith(first.slice(0, 7)) && !ymd(new Date()).startsWith(first.slice(0, 7))) ML.sel = first; mlPage($('#view'), ML.sel); }
+      if (location.hash.startsWith('#/yemek')) { const first = Object.keys(d).sort()[0]; /* yüklenen liste seçili günü ya da bugünü içeriyorsa orada kalınır; yalnız bambaşka bir dönemse listenin ilk gününe gidilir (ay sınırına yayılan listede bugünü atlamasın) */ if (first && !d[ML.sel] && !d[mlNow().cur.date] && !(ML.sel || '').startsWith(first.slice(0, 7))) ML.sel = first; mlPage($('#view'), ML.sel); }
     } catch (err) { toast(err.message, 'err'); }
   }));
   return m;
