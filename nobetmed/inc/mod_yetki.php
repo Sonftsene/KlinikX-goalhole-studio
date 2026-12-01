@@ -280,7 +280,7 @@ function nm_mod_why(string $m, array $u): ?string
 }
 $GLOBALS['NM_BOOT'][] = function (array $me): array {
     $o = [];
-    foreach (NM_MODULES as $m => $def) { $w = nm_mod_why($m, $me); if ($w !== null) $o[$m] = ['name' => $def[0], 'why' => $w]; }
+    foreach (NM_MODULES as $m => $def) { if ($m === 'icerik') continue; /* bölüm değil, ekleme yetkisi */ $w = nm_mod_why($m, $me); if ($w !== null) $o[$m] = ['name' => $def[0], 'why' => $w]; }
     return ['mods_why' => (object)$o];
 };
 $GLOBALS['NM_BOOT'][] = fn(array $me): array => $me['role'] === 'admin' ? ['roles' => array_map(fn($r) => ['id' => (int)$r['id'], 'name' => $r['name']], all('SELECT id, name FROM roles ORDER BY sort, name, id'))] : [];
