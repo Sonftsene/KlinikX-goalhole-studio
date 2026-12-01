@@ -663,10 +663,12 @@ function a_plan_auto(): void
                 if (microtime(true) - $t0 > 10) break 2; // süre sınırı her çiftte
                 $gap = $dev[$hk] - $dev[$lk];
                 if ($gap <= 4) continue;
+                // Korumasız tur (gün aşırı verilebilir) yalnız fark bir gece parçasından (16 saat) büyükse: küçük fark için kişi sıkıştırılmaz
+                if (!$guard && $dist['spread'] !== 'off' && $gap <= 16) continue;
                 foreach ($auto[$hk] ?? [] as $d => $_) {
                     if (isset($daysOf[$lk][$d]) || isset($reqOf[$lk][$d])) continue;
                     // Alan kişiyi sıkıştırma: ideal aralığı 3+ gün olana ardışık / gün aşırı nöbet verilmez
-                    if ($dist['spread'] !== 'off' && sp_dist($daysOf[$lk], $d) < (($ideal[$lk] ?? 0) >= 3 ? 3 : 2)) continue; // saat eşitlemek için de gün aşırı verilmez (ideal aralık 3+ gün)
+                    if ($dist['spread'] !== 'off' && sp_dist($daysOf[$lk], $d) < ($guard && ($ideal[$lk] ?? 0) >= 3 ? 3 : 2)) continue;
                     $row = $daysOf[$hk][$d];
                     $opts = [[$row, null]];
                     if (shift_periods($row) === ['day', 'night'] && $partD && $partN) { $opts[] = [$partN, $partD]; $opts[] = [$partD, $partN]; }
