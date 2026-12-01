@@ -70,6 +70,15 @@ def main(src, dst, ym):
     wb = files['xl/workbook.xml'].decode('utf-8')
     files['xl/workbook.xml'] = re.sub(r'name="([^"]*)"', lambda m: 'name="' + month_text(m.group(1)) + '"', wb).encode('utf-8')
 
+    extra = []
+
+    def shared_index(t):
+        if t in shared:
+            return shared.index(t)
+        if t not in extra:
+            extra.append(t)
+        return len(shared) + extra.index(t)
+
     weekday_of = {}
     for i, s in enumerate(shared):
         for st in WEEKDAY_SETS:
@@ -129,18 +138,24 @@ def main(src, dst, ym):
                 st = weekday_of[int(v.group(1))]
                 d = date_row.get(r) or (day_col.get(c) if day_col and r > day_row else None)
                 if d and d <= ndays:
-                    name_ = st[datetime.date(ty, tm, d).weekday()]
-                    a2 = attrs.replace('t="s"', 't="inlineStr"')
-                    return f'<c r="{c}{r}"{a2}><is><t>{esc(name_)}</t></is></c>'
+                    # aynı dosyanın ortak metin tablosundaki gün adı (satır içi metni her okuyucu tanımaz)
+                    return m.group(0).replace(v.group(0), f'<v>{shared_index(st[datetime.date(ty, tm, d).weekday()])}</v>')
             return m.group(0)
 
         x = cell_re.sub(repl, x)
         # Çizelge şablonu: “AİT OLDUĞU DÖNEM” yanındaki yıl / ay numaraları (2026, 11)
         x = re.sub(r'(<c r="[A-Z]+\d+"[^>]*>)<v>' + str(SRC_Y) + r'</v>', lambda m: m.group(1) + f'<v>{ty}</v>', x)
+        # ay numarası yalnız yıl hücresiyle aynı satırda (gün başlığındaki 11’e dokunulmaz)
+        yrows = {r for (c, r), (t, v) in val.items() if t == 'n' and v == str(SRC_Y)}
         x = re.sub(r'(<c r="([A-Z]+)(\d+)"(?![^>]*t=)[^>]*>)<v>' + str(SRC_M) + r'</v>(</c>)',
-                   lambda m: (m.group(1) + f'<v>{tm}</v>' + m.group(4)) if int(m.group(3)) < 9 else m.group(0), x)
+                   lambda m: (m.group(1) + f'<v>{tm}</v>' + m.group(4)) if int(m.group(3)) in yrows and int(m.group(3)) != day_row else m.group(0), x)
         files[name] = x.encode('utf-8')
 
+    if extra:
+        x = files['xl/sharedStrings.xml'].decode('utf-8')
+        x = x.replace('</sst>', ''.join(f'<si><t>{esc(t)}</t></si>' for t in extra) + '</sst>')
+        x = re.sub(r'uniqueCount="\d+"', f'uniqueCount="{len(shared) + len(extra)}"', x)
+        files['xl/sharedStrings.xml'] = x.encode('utf-8')
     with zipfile.ZipFile(dst, 'w', zipfile.ZIP_DEFLATED) as z:
         for n in zin.namelist():
             z.writestr(infos[n], files[n])

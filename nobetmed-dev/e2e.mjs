@@ -1,6 +1,6 @@
 // Uçtan uca test: node e2e.mjs http://127.0.0.1:8088/ <çıktı klasörü>
 import { createRequire } from 'node:module';
-import { fxMonth } from './fxay.mjs'; // listeler içinde bulunulan aya taşınır
+import { fxMonth, fxYm } from './fxay.mjs'; // listeler içinde bulunulan aya taşınır
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 import path from 'node:path';
@@ -85,7 +85,8 @@ step('PDF sayfada açıldı');
 await a.locator('.modal .fv:has-text("personel-nobet")').scrollIntoViewIfNeeded();
 await a.locator('.modal .xv-grid').first().waitFor({ timeout: 15000 });
 const xText = await a.locator('.modal .xv-grid').first().innerText();
-if (!/DESTEK PERSONELİ/.test(xText) || !/01\.11\.2026/.test(xText)) errors.push('excel eki içeriği/tarih biçimi beklenen gibi değil');
+const fxD1 = '01.' + fxYm().split('-').reverse().join('.'); // listenin ayının 1’i (gg.aa.yyyy)
+if (!/DESTEK PERSONELİ/.test(xText) || !xText.includes(fxD1)) errors.push('excel eki içeriği/tarih biçimi beklenen gibi değil');
 step('Excel eki sayfada açıldı');
 await a.locator('.modal .fv:has-text("basinc-yarasi")').scrollIntoViewIfNeeded();
 await a.locator('.modal .dv-page').first().waitFor({ timeout: 15000 });

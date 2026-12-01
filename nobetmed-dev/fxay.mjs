@@ -15,7 +15,10 @@ export function fxMonth(name, ym = fxYm()) {
   if (ym === '2026-11') return src;
   const out = path.join(os.tmpdir(), 'nm-fixay-' + ym);
   fs.mkdirSync(out, { recursive: true });
-  const dst = path.join(out, name); // dosya adı aynı kalır (ekte ve sürüm geçmişinde görünür)
+  // Dosya adındaki ay da taşınır (uygulama ayı dosya adından da tahmin eder): personel-nobet-kasim-2026 → personel-nobet-aralik-2026
+  const SLUG = ['ocak', 'subat', 'mart', 'nisan', 'mayis', 'haziran', 'temmuz', 'agustos', 'eylul', 'ekim', 'kasim', 'aralik'];
+  const [y, m] = ym.split('-');
+  const dst = path.join(out, name.replace('kasim-2026', `${SLUG[+m - 1]}-${y}`).replace('kasim', SLUG[+m - 1]));
   if (!fs.existsSync(dst) || fs.statSync(dst).mtimeMs < fs.statSync(src).mtimeMs) execFileSync('python3', [path.join(DIR, 'fixay.py'), src, dst, ym]);
   return dst;
 }
