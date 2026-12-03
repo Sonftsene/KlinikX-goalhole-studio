@@ -39,6 +39,17 @@ async function login(p, email, pw) {
   await p.click('[data-form=login] button[type=submit]');
   await p.waitForFunction(() => typeof S !== 'undefined' && S.me);
 }
+/** Yeni sürümün service worker'ı sayfayı devralıp (controllerchange) kendiliğinden yenileyene dek bekle; ardından sayfa 1 sn sabit kalmalı */
+async function swSettled(p) {
+  await p.waitForFunction((v) => { const c = navigator.serviceWorker && navigator.serviceWorker.controller; return !c || c.scriptURL.indexOf('v=' + encodeURIComponent(v)) >= 0; }, NEXT, { timeout: 20000 }).catch(() => {});
+  for (let i = 0; i < 10; i++) {
+    await p.waitForFunction(() => typeof S !== 'undefined' && S.me).catch(() => {});
+    const ok = await p.evaluate(() => { window.__nmSettle = 1; return true; }).catch(() => false);
+    await p.waitForTimeout(1000);
+    if (ok && await p.evaluate(() => window.__nmSettle === 1).catch(() => false)) return;
+  }
+  fail('sayfa yeni sürümde yatışmadı');
+}
 const apiCall = (p, action, data = {}) => p.evaluate(([a, d]) => api(a, d), [action, data]);
 const apiErr = (p, action, data = {}) => p.evaluate(async ([a, d]) => { try { await api(a, d); return 'kabul'; } catch (e) { return `${e.status}:${e.message}`; } }, [action, data]);
 function totpAt(secret, st) {
@@ -175,7 +186,7 @@ try {
   await B.p.evaluate(() => { try { localStorage.removeItem('nm-draft-' + S.me.id); } catch (e) { /* */ } });
   // Yazı olmayan sekme: sayfa geçişinde yeni sürüme geçer
   await A.p.goto(BASE + '#/'); await A.p.waitForTimeout(300);
-  if (!multi) await A.p.reload();
+  if (!multi) { await A.p.reload(); await swSettled(A.p); }
   const D = await ctx('deniz');
   await login(D.p, 'elif@test.com', 'YeniSifre99');
   await D.p.evaluate((v) => { BOOT.v = '0.0.1'; }, null);
