@@ -631,7 +631,7 @@ function a_passkey_login_finish(): void
         $count = wa_verify_assertion(wa_b64u_dec(s('clientDataJSON', 20000)), wa_b64u_dec(s('authenticatorData', 5000)), wa_b64u_dec(s('signature', 2000)), passkey_take_challenge('login'), wa_origin_from_server(), wa_rp_id_from_server(), $pk['public_key'], (int)$pk['sign_count']);
     } catch (Throwable $e) { error_log('passkey giriş: ' . $e->getMessage()); fail('Parmak izi / Face ID ile giriş yapılamadı. Tekrar deneyin ya da şifreyle giriş yapın.', 401); }
     $u = one('SELECT * FROM users WHERE id = ?', [$pk['user_id']]);
-    if (!$u || $u['status'] !== 'active') fail('Hesabınız etkin değil.', 403);
+    if (!$u || !($u['status'] === 'active' || ($u['status'] === 'waiting' && nm_multi()))) fail('Hesabınız etkin değil.', 403);
     q('UPDATE passkeys SET sign_count = ?, last_used_at = ? WHERE id = ?', [$count, now(), $pk['id']]);
     login_user($u);
     audit($u, 'login.passkey', $pk['name'] ?? '');

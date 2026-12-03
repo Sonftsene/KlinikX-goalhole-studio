@@ -33,7 +33,7 @@ FORMS['sys-totp'] = (f) => submitForm(f, async (d) => { await api('sa.totp', d);
 
 /* ---------------- Panel ---------------- */
 const SYS = { data: null, tab: 'birimler' };
-const SYS_TABS = ['birimler', 'basvuru', 'destek', 'abonelik', 'site', 'saglik', 'gunluk'];
+const SYS_TABS = ['birimler', 'gecis', 'basvuru', 'destek', 'abonelik', 'site', 'saglik', 'gunluk'];
 function sysTabFromHash() { const m = /^#\/sistem\/([a-z]+)/.exec(location.hash); return m && SYS_TABS.includes(m[1]) ? m[1] : null; }
 // Sekmeler adreste (#/sistem/<sekme>): telefonun geri tuşu bir önceki sekmeye döner
 window.addEventListener('hashchange', () => {
@@ -53,7 +53,7 @@ async function renderSistem() {
     <main class="sys-main">
       <div class="page-head"><div><h1>Hastaneler ve birimler</h1><p>Her birimin verisi ayrı tutulur. Birimin içini yönetmek için <b>Birime gir</b>: yönetici yetkisiyle girersiniz; giriş, çıkış ve her işlem birimin günlüğüne de yazılır.</p></div>
         <div class="row sys-head-btns" style="gap:6px;flex-wrap:wrap"><button class="btn" data-act="sys-enter" data-k="zzsg" data-n="Tüm birimlerin ayarları" data-tpl="1" title="Birim yöneticisinin ayar ekranının aynısı: kaydettikleriniz tüm birimlere uygulanır">${icon('sliders', 'sm')}<span>Tüm birimlerin ayarları</span></button><button class="btn primary" data-act="sys-h-new">${icon('plus', 'sm')}<span>Hastane ekle</span></button></div></div>
-      <div class="seg sys-tabs" role="tablist" style="margin-bottom:14px"><button class="${SYS.tab === 'birimler' ? 'on' : ''}" data-act="sys-tab" data-t="birimler">Birimler</button><button class="${SYS.tab === 'basvuru' ? 'on' : ''}" data-act="sys-tab" data-t="basvuru">Başvurular<span class="sys-badge" id="sysApN"></span></button><button class="${SYS.tab === 'destek' ? 'on' : ''}" data-act="sys-tab" data-t="destek">Destek<span class="sys-badge" id="sysSpN"></span></button><button class="${SYS.tab === 'abonelik' ? 'on' : ''}" data-act="sys-tab" data-t="abonelik">Abonelik ve ödeme</button><button class="${SYS.tab === 'site' ? 'on' : ''}" data-act="sys-tab" data-t="site">Site ve yedek</button><button class="${SYS.tab === 'saglik' ? 'on' : ''}" data-act="sys-tab" data-t="saglik">Sistem sağlığı</button><button class="${SYS.tab === 'gunluk' ? 'on' : ''}" data-act="sys-tab" data-t="gunluk">İşlem günlüğü</button></div>
+      <div class="seg sys-tabs" role="tablist" style="margin-bottom:14px"><button class="${SYS.tab === 'birimler' ? 'on' : ''}" data-act="sys-tab" data-t="birimler">Birimler</button><button class="${SYS.tab === 'gecis' ? 'on' : ''}" data-act="sys-tab" data-t="gecis">Birim geçişleri</button><button class="${SYS.tab === 'basvuru' ? 'on' : ''}" data-act="sys-tab" data-t="basvuru">Başvurular<span class="sys-badge" id="sysApN"></span></button><button class="${SYS.tab === 'destek' ? 'on' : ''}" data-act="sys-tab" data-t="destek">Destek<span class="sys-badge" id="sysSpN"></span></button><button class="${SYS.tab === 'abonelik' ? 'on' : ''}" data-act="sys-tab" data-t="abonelik">Abonelik ve ödeme</button><button class="${SYS.tab === 'site' ? 'on' : ''}" data-act="sys-tab" data-t="site">Site ve yedek</button><button class="${SYS.tab === 'saglik' ? 'on' : ''}" data-act="sys-tab" data-t="saglik">Sistem sağlığı</button><button class="${SYS.tab === 'gunluk' ? 'on' : ''}" data-act="sys-tab" data-t="gunluk">İşlem günlüğü</button></div>
       <div id="sysBody"><div class="empty"><div class="spinner"></div></div></div>
     </main></div>`);
   sysLoad();
@@ -68,6 +68,7 @@ ACT['sys-tab'] = (el) => { SYS.tab = el.dataset.t; navStep('#/sistem/' + SYS.tab
 async function sysLoad() {
   const box = $('#sysBody');
   if (!box) return;
+  if (SYS.tab === 'gecis' && typeof mvSaRender === 'function') return mvSaRender(box);
   if (SYS.tab === 'abonelik' && typeof blSaRender === 'function') return blSaRender(box);
   if (SYS.tab === 'basvuru' && typeof apSaRender === 'function') return apSaRender(box);
   if (SYS.tab === 'destek' && typeof spSaRender === 'function') return spSaRender(box);
@@ -95,7 +96,7 @@ async function sysLoad() {
     : html`<div class="card empty"><h3>Henüz hastane yok</h3></div>`);
 }
 const SYS_ACT = {
-  login: 'Giriş', logout: 'Çıkış', password: 'Şifre değişti', 'sa.created': 'Hesap etkinleşti', 'hospital.create': 'Hastane eklendi', 'hospital.rename': 'Hastane adı değişti',
+  login: 'Giriş', logout: 'Çıkış', 'move.run': 'Kişiyi başka birime taşıdı', password: 'Şifre değişti', 'sa.created': 'Hesap etkinleşti', 'hospital.create': 'Hastane eklendi', 'hospital.rename': 'Hastane adı değişti',
   'hospital.freeze': 'Hastane donduruldu', 'hospital.unfreeze': 'Hastane açıldı', 'tenant.create': 'Birim eklendi', 'tenant.rename': 'Birim düzenlendi',
   'tenant.enter': 'Birime girdi', 'tenant.exit': 'Birimden çıktı', 'tenant.freeze': 'Birim donduruldu', 'tenant.unfreeze': 'Birim açıldı', 'tenant.admin': 'Birim yöneticisi açıldı', modules: 'Modüller değişti',
   'billing.cfg': 'Abonelik ayarları', 'billing.plan': 'Paket kaydedildi', 'billing.plan.off': 'Paket satıştan kaldırıldı', 'billing.plan.del': 'Paket silindi', 'billing.sub': 'Birim aboneliği değişti',

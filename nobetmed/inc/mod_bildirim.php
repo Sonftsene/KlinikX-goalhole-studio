@@ -21,7 +21,7 @@ const NB_CATS = [
     'sistem' => ['Sistem', 'Deneme bildirimleri ve diğerleri'],
 ];
 const NB_KIND_CAT = ['chat' => 'mesaj', 'post' => 'duyuru', 'post_rejected' => 'duyuru', 'remind' => 'duyuru', 'digest' => 'duyuru', 'hdoc' => 'belge', 'roster' => 'nobet', 'shift' => 'nobet',
-    'side' => 'nobet', 'callout' => 'eksik', 'swap' => 'degisim', 'listing' => 'degisim', 'request' => 'istek', 'review' => 'yonetim', 'pending_post' => 'yonetim', 'pending_user' => 'yonetim', 'call' => 'mesaj', 'extra' => 'yonetim', 'billing' => 'yonetim', 'apply' => 'yonetim', 'privacy' => 'yonetim'];
+    'side' => 'nobet', 'callout' => 'eksik', 'swap' => 'degisim', 'listing' => 'degisim', 'request' => 'istek', 'review' => 'yonetim', 'pending_post' => 'yonetim', 'pending_user' => 'yonetim', 'call' => 'mesaj', 'extra' => 'yonetim', 'billing' => 'yonetim', 'apply' => 'yonetim', 'privacy' => 'yonetim', 'move' => 'yonetim'];
 /** İçerik gizlendiğinde telefonda görünen genel metin */
 const NB_GENERIC = ['mesaj' => 'Yeni mesaj', 'eksik' => 'Eksik personel çağrısı', 'duyuru' => 'Yeni duyuru', 'belge' => 'Yeni hastane belgesi', 'nobet' => 'Nöbet bildirimi',
     'degisim' => 'Değişim / ilan bildirimi', 'istek' => 'Nöbet isteği bildirimi', 'yonetim' => 'Onay bekleyen iş', 'sistem' => 'Yeni bildirim'];
@@ -607,7 +607,7 @@ function nb_gone_ids(int $uid, ?string $since = null, int $lim = 60): array
 
 const NB_NO_RETRACT = ['chat', 'call', 'test'];
 /** Kişiye özel bildirimler (değişim, ilan seçimi, istek yanıtı, gizlilik, ödeme…): yönetici “Gönderilenler”de içeriğini görmez, geri alamaz (4.55.0) */
-const NB_PERSONAL = ['swap', 'privacy', 'billing', 'support', 'remind', 'notif_remind', 'pending_user', 'apply', 'review', 'chat_admin', 'request', 'digest'];
+const NB_PERSONAL = ['swap', 'privacy', 'billing', 'support', 'remind', 'notif_remind', 'pending_user', 'apply', 'review', 'chat_admin', 'request', 'digest', 'move'];
 
 /** Son 30 günde giden bildirimler, gönderim gönderim (yönetici hepsini, sorumlu kendi gönderdiklerini görür) */
 function a_notif_sent(): void

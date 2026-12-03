@@ -342,7 +342,7 @@ function nm_email_in_other_tenant(string $email): bool
 /** Yeni hesap / e-posta değişikliği öncesi: başka birimdeyse dur */
 function nm_email_guard(string $email): void
 {
-    if (nm_email_in_other_tenant($email)) fail('Bu e-posta başka bir birimde kayıtlı. Bir kişi yalnız bir birimde hesap açabilir.', 409);
+    if (nm_email_in_other_tenant($email)) fail('Bu e-posta başka bir birimde kayıtlı. Bir kişi yalnız bir birimde hesap açabilir; kişi birim değiştirecekse kendi hesabından Hesabım › Birim değiştir’i kullanır.', 409);
 }
 
 /* ---------------- api.php yardımcıları ---------------- */

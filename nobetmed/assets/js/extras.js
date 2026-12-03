@@ -1208,7 +1208,7 @@ function qrSvg(text, size = 220) {
 }
 ACT['inv-qr'] = async () => {
   const m = openModal({ title: 'QR kodla kayıt', body: html`<form class="stack" id="qrForm">
-      <p class="small muted">Servise asacağınız QR kodu okutan kişi kayıt formuna gider. Bağlantı 30 gün geçerlidir.</p>
+      <p class="small muted">Servise asacağınız QR kodu okutan kişi kayıt formuna gider. Bağlantı 30 gün geçerlidir.${S.move_code ? html` Başka birimde hesabı olan kişi yeni kayıt açmaz: bu bağlantıyı ya da birim kodunuzu (<b class="mono">${S.move_code}</b>) Hesabım › Birim değiştir’e yazar.` : ''}</p>
       <div class="field"><label>Birim</label><select class="select" name="unit_id">${options(S.units, (S.units[0] || {}).id, 'Seçmesine izin ver')}</select></div>
       <label class="switch"><input type="checkbox" name="auto_approve"><span class="track"></span><span class="s-text"><b>Onay beklemeden giriş yapabilsin</b><span>Kapalıysa her başvuruyu siz onaylarsınız (önerilir).</span></span></label>
     </form><div id="qrOut"></div>`,

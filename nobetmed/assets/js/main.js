@@ -46,6 +46,8 @@ async function start() {
     if (!S.me) return renderInvite(BOOT.invite);
     history.replaceState(null, '', location.pathname + location.hash);
   }
+  // Birim bekleyen hesap (4.63.0): uygulama yerine yalnız birim değiştirme ekranı
+  if (!S.me && S.waiting && typeof renderWaiting === 'function') return renderWaiting();
   if (!S.me && typeof renderApply === 'function' && apIsRoute()) return renderApply();
   if (!S.me && typeof renderSpPublic === 'function' && spPublicRoute()) return renderSpPublic();
   if (!S.me) return renderAuth('login');

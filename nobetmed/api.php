@@ -442,6 +442,8 @@ function user_out(array $u): array
         'ephemeral' => !empty($_SESSION['eph']), // tarayıcı kapanınca biten oturum: çevrimdışı önbellek bu cihazda kalıcı tutulmaz
         'role_id' => isset($u['role_id']) && $u['role_id'] !== null ? (int)$u['role_id'] : null,
         'view_as' => !empty($u['view_as']),
+        'left_at' => $u['left_at'] ?? null,
+        'left_to' => $u['left_to'] ?? null,
     ];
 }
 
@@ -569,7 +571,7 @@ function counts_for(array $me): array
         'todo' => $todo,
         'saved' => (int)val('SELECT COUNT(*) FROM saves WHERE user_id = ?', [$me['id']]),
         'pending_posts' => is_post_manager($me) ? (int)val("SELECT COUNT(*) FROM posts WHERE status = 'pending'") : 0,
-        'pending_users' => is_admin($me) ? (int)val("SELECT COUNT(*) FROM users WHERE status = 'pending'") : 0,
+        'pending_users' => is_admin($me) ? (int)val("SELECT COUNT(*) FROM users WHERE status = 'pending'") + (function_exists('tm_incoming_count') ? tm_incoming_count() : 0) : 0,
         'notif_unread' => (int)val('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND read_at IS NULL', [$me['id']]),
     ];
 }
@@ -625,6 +627,9 @@ function a_boot(): void
         'chunk_size' => chunk_size(),
         'mail_ready' => mail_ready(),
     ] + lists();
+    // Birim bekleyen kişi (4.63.0): uygulama yerine yalnız birim değiştirme ekranı
+    if (!$me && function_exists('nm_waiting_user') && ($wu = nm_waiting_user()) && function_exists('tm_state_out')) $data['waiting'] = tm_state_out($wu);
+    if (!$me && !empty($_SESSION['moved_to'])) { $data['moved_to'] = (string)$_SESSION['moved_to']; unset($_SESSION['moved_to']); }
     // Birden çok birim varken giriş ekranı hiçbir birimin adını/ayarını göstermez (bağlantı ipucu yoksa)
     if (!$me && !nm_tenant_hinted()) {
         $data['settings'] = ['org_name' => 'dupcii', 'registration' => 'closed', 'brand' => brand_out_neutral()];
@@ -738,7 +743,8 @@ function a_login(): void
         fail('E-posta veya şifre hatalı.', 401);
     }
     if ($u['status'] === 'pending') fail('Hesabınız yönetici onayı bekliyor. Onaylandığında giriş yapabilirsiniz.', 403);
-    if ($u['status'] !== 'active') fail('Hesabınız devre dışı bırakılmış. Yöneticinizle iletişime geçin.', 403);
+    if ($u['status'] === 'waiting' && !nm_multi()) fail('Hesabınız devre dışı bırakılmış. Yöneticinizle iletişime geçin.', 403);
+    if ($u['status'] !== 'active' && $u['status'] !== 'waiting') fail('Hesabınız devre dışı bırakılmış. Yöneticinizle iletişime geçin.', 403);
     if (password_needs_rehash($u['password_hash'], PASSWORD_DEFAULT)) {
         q('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash($pw, PASSWORD_DEFAULT), $u['id']]);
     }
@@ -757,7 +763,7 @@ function a_forgot(): void
     if ($recent >= 10) fail('Çok fazla deneme. Lütfen bir saat sonra tekrar deneyin.', 429);
     $perMail = (int)val('SELECT COUNT(*) FROM login_attempts WHERE email = ? AND at > ?', ['reset:' . $email, time() - 3600]);
     q('INSERT INTO login_attempts (ip, email, at) VALUES (?, ?, ?)', ['reset:' . $ip, 'reset:' . $email, time()]);
-    $u = $perMail < 3 ? one("SELECT * FROM users WHERE email = ? AND status = 'active'", [$email]) : null;
+    $u = $perMail < 3 ? one("SELECT * FROM users WHERE email = ? AND status IN ('active', 'waiting')", [$email]) : null;
     // Sitenin adresi henüz bilinmiyorsa (APP_URL yok, yönetici hiç girmedi) bağlantı isteğin Host başlığından kurulurdu:
     // sahte Host ile sıfırlama bağlantısı başka alan adına gitmesin — sunucunun kendi adıyla eşleşmiyorsa gönderme
     if ($u && !nm_base_url_known()) {
@@ -785,7 +791,7 @@ function a_reset(): void
     $r = $token !== '' ? one('SELECT * FROM password_resets WHERE token_hash = ? AND used = 0 AND expires > ?', [hash('sha256', $token), time()]) : null;
     if (!$r) fail('Bağlantı geçersiz veya süresi dolmuş. Yeniden “Şifremi unuttum” deyin.', 400);
     validate_password($pw);
-    $u = one("SELECT * FROM users WHERE id = ? AND status = 'active'", [$r['user_id']]);
+    $u = one("SELECT * FROM users WHERE id = ? AND status IN ('active', 'waiting')", [$r['user_id']]);
     if (!$u) fail('Hesap bulunamadı veya devre dışı.', 404);
     // Bağlantı tek kullanımlık: aynı anda iki istek gelirse yalnız biri geçer
     if (q('UPDATE password_resets SET used = 1 WHERE token_hash = ? AND used = 0', [$r['token_hash']])->rowCount() !== 1) fail('Bağlantı geçersiz veya süresi dolmuş. Yeniden “Şifremi unuttum” deyin.', 400);
@@ -818,7 +824,7 @@ function a_register(): void
         q('INSERT INTO login_attempts (ip, email, at) VALUES (?, ?, ?)', ['reg:' . $ip, 'reg:', time()]);
     }
     if (one('SELECT id FROM users WHERE email = ?', [$email]) || (function_exists('nm_email_in_other_tenant') && nm_email_in_other_tenant($email)))
-        fail('Bu e-posta ile kayıt yapılamıyor. Hesabınız varsa giriş yapın ya da “Şifremi unuttum” deyin; bir kişi yalnız bir birimde hesap açabilir.', 409);
+        fail('Bu e-posta ile kayıt yapılamıyor. Hesabınız varsa giriş yapın ya da “Şifremi unuttum” deyin; bir kişi yalnız bir birimde hesap açabilir. Birim değiştiriyorsanız mevcut hesabınızla girip Hesabım › Birim değiştir’i kullanın.', 409);
     $status = $mode === 'open' ? 'active' : 'pending';
     $role = 'member';
     if ($inv) {
@@ -906,7 +912,7 @@ function a_google(): void
         q('UPDATE users SET google_sub = ? WHERE id = ?', [$sub, $u['id']]);
     }
     if ($u['status'] === 'pending') out(['pending' => true]);
-    if ($u['status'] !== 'active') fail('Hesabınız devre dışı bırakılmış.', 403);
+    if ($u['status'] !== 'active' && !($u['status'] === 'waiting' && nm_multi())) fail('Hesabınız devre dışı bırakılmış.', 403);
     login_user($u);
     out(['pending' => false]);
 }
@@ -1774,7 +1780,10 @@ function a_admin_user_save(): void
     $unitId = i('unit_id');
     if (mb_strlen($name) < 3) fail('Ad soyad girin.');
     if (!in_array($role, ROLES, true)) $role = 'member';
-    if (!in_array($status, ['active', 'pending', 'disabled'], true)) $status = 'active';
+    $prev = $id ? one('SELECT status FROM users WHERE id = ?', [$id]) : null;
+    if ($prev && $prev['status'] === 'left') fail('Birimden ayrılmış kişinin kaydı düzenlenemez (yalnız geçmiş için adı tutulur).', 409);
+    // Birim bekleyen kişi formda aynı durumda kalabilir; "Etkin" seçilirse birime geri alınır
+    if (!in_array($status, ['active', 'pending', 'disabled'], true) && !($status === 'waiting' && $prev && $prev['status'] === 'waiting')) $status = 'active';
     if (!valid_id('titles', $titleId)) $titleId = null;
     if (!valid_id('units', $unitId)) $unitId = null;
     $dupe = one('SELECT id FROM users WHERE email = ?', [$email]);
@@ -1791,6 +1800,7 @@ function a_admin_user_save(): void
         if ($losingAdmin && admin_count() <= 1) fail('Sistemde en az bir aktif yönetici kalmalıdır.');
         q('UPDATE users SET name = ?, email = ?, role = ?, status = ?, title_id = ?, unit_id = ? WHERE id = ?',
             [$name, $email, $role, $status, $titleId, $unitId, $id]);
+        if ($u['status'] === 'waiting' && $status !== 'waiting') q('UPDATE users SET left_at = NULL WHERE id = ?', [$id]);
         if (function_exists('bl_acct_mark') && $status !== $u['status']) bl_acct_mark($id, $status === 'disabled' ? 'disabled' : '');
         if (mb_strtolower((string)$u['email']) !== $email) { nm_dir_del((string)$u['email']); nm_dir_put($email); }
         if (array_key_exists('phone', $IN)) q('UPDATE users SET phone = ?, extension = ? WHERE id = ?', [preg_replace('/[^0-9+ ()-]/', '', s('phone', 30)) ?: null, preg_replace('/[^0-9A-Za-z -]/', '', s('extension', 12)) ?: null, $id]);
@@ -1864,11 +1874,13 @@ function a_admin_user_delete(): void
     if ($u['role'] === 'admin' && $u['status'] === 'active' && admin_count() <= 1) fail('Son yönetici silinemez.');
     foreach (['acks', 'views', 'saves'] as $t) q("DELETE FROM $t WHERE user_id = ?", [$id]);
     foreach (['passkeys', 'push_subscriptions', 'notifications'] as $t) q("DELETE FROM $t WHERE user_id = ?", [$id]);
+    try { q('DELETE FROM presence WHERE user_id = ?', [$id]); } catch (Throwable $e) { /* çevrimiçi tablosu yok */ }
     avatar_delete_file($u);
     q('DELETE FROM users WHERE id = ?', [$id]);
     nm_dir_del((string)$u['email']);
     if (function_exists('bl_acct_mark')) bl_acct_mark($id, 'deleted');
-    audit($me, 'user.delete', $u['name'], $u['email']);
+    if (function_exists('tm_on_delete')) tm_on_delete($id);
+    audit($me, 'user.delete', $u['name'], $u['status'] === 'left' ? 'Ayrılan kişinin arşiv kaydı' : $u['email']);
     out();
 }
 

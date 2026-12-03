@@ -12,9 +12,9 @@ foreach (['DB_DRIVER' => 'sqlite', 'DB_HOST' => 'localhost', 'DB_NAME' => '', 'D
 date_default_timezone_set(APP_TIMEZONE);
 mb_internal_encoding('UTF-8');
 
-const NM_VERSION = '4.62.5';
+const NM_VERSION = '4.63.0';
 // Veritabanı şema sürümü: tabloya/sütuna her eklemede ARTIRIN (yoksa güncellenen sitelerde nm_migrate çalışmaz)
-const NM_SCHEMA = 24;
+const NM_SCHEMA = 25;
 const NM_ROOT = __DIR__ . '/..';
 require_once __DIR__ . '/tenant.php';
 
@@ -404,7 +404,9 @@ function nm_migrate(PDO $pdo): void
             // Sürüm 15: bildirim tercihleri (kategori, sessiz saatler, önizleme, duraklatma)
             'notif_prefs TEXT NULL',
             // Sürüm 21: aydınlatma metni okundu kaydı (sürüm|tarih) ve KVKK hesap silme talebi
-            'kvkk_ack VARCHAR(40) NULL', 'del_req VARCHAR(19) NULL'],
+            'kvkk_ack VARCHAR(40) NULL', 'del_req VARCHAR(19) NULL',
+            // Sürüm 25 (4.63.0): birim değiştirme — birimden çıkış zamanı ve gidilen birim (status 'waiting' = birim bekleniyor, 'left' = ayrıldı, arşiv)
+            'left_at VARCHAR(19) NULL', 'left_to VARCHAR(160) NULL'],
         'push_subscriptions' => ['label VARCHAR(80) NULL'],
         'posts' => ['review_at VARCHAR(10) NULL', 'review_notified VARCHAR(20) NULL', 'auto_reminded INT NOT NULL DEFAULT 0'],
         'attachments' => [($my ? 'text_content MEDIUMTEXT NULL' : 'text_content TEXT NULL'), 'text_done INT NOT NULL DEFAULT 0'],
@@ -656,7 +658,7 @@ function current_user(): ?array
     }
     if (!empty($_SESSION['uid'])) {
         $u = one('SELECT * FROM users WHERE id = ?', [(int)$_SESSION['uid']]);
-        if ($u && $u['status'] === 'active' && function_exists('us_check') && !us_check($u)) {
+        if ($u && in_array($u['status'], ['active', 'waiting'], true) && function_exists('us_check') && !us_check($u)) {
             // Oturum başka cihazdan kapatıldı ya da boşta süresi doldu (QR ile açılan bilgisayar oturumu)
             $_SESSION = ['csrf' => bin2hex(random_bytes(24))];
             return $user;
@@ -679,11 +681,23 @@ function current_user(): ?array
                 q('UPDATE users SET last_seen_at = ? WHERE id = ?', [now(), $u['id']]);
                 $_SESSION['seen'] = time();
             }
+        } elseif ($u && $u['status'] === 'waiting' && nm_multi()) {
+            // Birim bekleyen hesap (4.63.0): oturum sürer ama kişi birimin hiçbir yerini görmez; yalnız birim değiştirme ekranı (nm_waiting_user)
+            $GLOBALS['NM_WAIT'] = $u;
         } else {
+            // Hesap başka birime taşındıysa: giriş ekranında bilgi (aynı e-posta ve şifreyle yeni birime girilir)
+            if ($u && $u['status'] === 'left') $_SESSION['moved_to'] = (string)($u['left_to'] ?? '');
             unset($_SESSION['uid']);
         }
     }
     return $user;
+}
+
+/** Birim bekleyen (birimden çıkarılmış, henüz başka birime geçmemiş) giriş yapmış kişi */
+function nm_waiting_user(): ?array
+{
+    current_user();
+    return $GLOBALS['NM_WAIT'] ?? null;
 }
 
 function client_ip(): string

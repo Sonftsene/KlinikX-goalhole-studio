@@ -255,7 +255,7 @@ function kv_export(array $me): array
 /** GET: verilerimi indir */
 function a_me_export_get(): void
 {
-    $me = current_user();
+    $me = current_user() ?: (function_exists('nm_waiting_user') ? nm_waiting_user() : null); // birim bekleyen kişi de verisini indirir
     if (!$me || !empty($me['sa_virtual'])) { http_response_code(401); exit; }
     $j = json_encode(kv_export($me), JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT | JSON_INVALID_UTF8_SUBSTITUTE);
     audit($me, 'kvkk.export', $me['name'], 'Kişisel veri kopyası indirildi');

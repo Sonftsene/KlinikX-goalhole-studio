@@ -49,15 +49,20 @@ async function drawUsers(body) {
   usPresStart();
   const users = AD.users;
   const q = trLower(AD.userQ);
-  const n = { all: users.length, pending: users.filter((u) => u.status === 'pending').length, active: users.filter((u) => u.status === 'active').length, disabled: users.filter((u) => u.status === 'disabled').length };
+  // Ayrılanlar (4.63.0): birim bekleyen (birimden çıkarılmış) ve başka birime geçmiş kişiler ayrı sekmede
+  const gone = (u) => u.status === 'waiting' || u.status === 'left';
+  const n = { all: users.filter((u) => !gone(u)).length, pending: users.filter((u) => u.status === 'pending').length, active: users.filter((u) => u.status === 'active').length, disabled: users.filter((u) => u.status === 'disabled').length, gone: users.filter(gone).length };
+  if (AD.userFilter === 'gone' && !n.gone) AD.userFilter = 'all';
   const act = US.act; const role = US.role;
-  const list = usSort(users.filter((u) => (AD.userFilter === 'all' || u.status === AD.userFilter) && (!q || trLower(u.name + ' ' + u.email).includes(q))
+  const list = usSort(users.filter((u) => (AD.userFilter === 'all' ? !gone(u) : AD.userFilter === 'gone' ? gone(u) : u.status === AD.userFilter) && (!q || trLower(u.name + ' ' + u.email).includes(q))
     && usActOk(u, act) && (!role || (role[0] === 'r' ? u.role_id === +role.slice(1) && u.role !== 'admin' : u.role === role))));
   const online = users.filter((u) => usState(u) !== 'off');
+  setTimeout(() => { if (typeof mvIncomingMount === 'function') mvIncomingMount(); }, 0);
   setHTML(body, html`
     <div class="us-live card card-pad" id="usLive">${usLiveHtml(online)}</div>
+    ${S.move_code ? html`<div id="mvIn" class="stack"></div>` : ''}
     <div class="toolbar">
-      <div class="seg">${[['all', 'Tümü'], ['pending', 'Onay bekleyen'], ['active', 'Aktif'], ['disabled', 'Pasif']].map(([k, l]) => html`<button class="${AD.userFilter === k ? 'on' : ''}" data-act="u-filter" data-f="${k}">${l}<span class="count ${k === 'pending' && n[k] ? 'warn' : 'muted'}">${n[k]}</span></button>`)}</div>
+      <div class="seg">${[['all', 'Tümü'], ['pending', 'Onay bekleyen'], ['active', 'Aktif'], ['disabled', 'Pasif'], ...(n.gone ? [['gone', 'Ayrılanlar']] : [])].map(([k, l]) => html`<button class="${AD.userFilter === k ? 'on' : ''}" data-act="u-filter" data-f="${k}">${l}<span class="count ${k === 'pending' && n[k] ? 'warn' : 'muted'}">${n[k]}</span></button>`)}</div>
       <div class="us-tools"><div class="us-fl">
         <div class="search us-search" style="flex:1 1 200px;min-width:180px;max-width:100%">${icon('search')}<input class="input" placeholder="Kullanıcı ara" value="${AD.userQ}" data-input="u-search" style="height:36px"></div>
         <select class="select us-sel" data-change="us-sort" aria-label="Sırala" title="Sırala">${[['name', 'Ada göre (A–Z)'], ['name_desc', 'Ada göre (Z–A)'], ['online', 'Çevrimiçi olanlar önce'], ['seen', 'Son görülme (yeniden eskiye)'], ['seen_old', 'Son görülme (eskiden yeniye)'], ['new', 'Kayıt tarihi (yeni önce)'], ['role', 'Yetkiye göre']].map(([k, l]) => html`<option value="${k}" ${US.sort === k ? raw('selected') : ''}>${l}</option>`)}</select>
@@ -72,11 +77,13 @@ async function drawUsers(body) {
     </div>
     <div class="card"><div class="table-wrap"><table class="t users-t">
       <thead><tr><th>Kişi</th><th>Unvan / Birim</th><th>Yetki</th><th>Durum</th><th>Çevrimiçi / son görülme</th><th></th></tr></thead>
-      <tbody>${list.length ? list.map((u) => html`<tr class="${u.status === 'disabled' ? 'dim' : ''}" data-uid="${u.id}">
-        <td><div class="row"><span class="us-av">${avatar(u.name)}<i class="us-dot ${usState(u)}"></i></span><div><div><b>${u.name}</b>${u.id === S.me.id ? html` <span class="tiny faint">(siz)</span>` : ''}${u.no_duty ? html` <span class="badge" title="Blok yerleşimi, kura, eksik çağrısı ve değişimlere dahil edilmez">Nöbet hesabı dışı</span>` : ''}</div><div class="tiny faint">${u.email}</div></div></div></td>
+      <tbody>${list.length ? list.map((u) => html`<tr class="${u.status === 'disabled' || gone(u) ? 'dim' : ''}" data-uid="${u.id}">
+        <td><div class="row"><span class="us-av">${avatar(u.name)}<i class="us-dot ${usState(u)}"></i></span><div><div><b>${u.name}</b>${u.id === S.me.id ? html` <span class="tiny faint">(siz)</span>` : ''}${u.no_duty ? html` <span class="badge" title="Blok yerleşimi, kura, eksik çağrısı ve değişimlere dahil edilmez">Nöbet hesabı dışı</span>` : ''}</div><div class="tiny faint">${u.status === 'left' ? '' : u.email}</div></div></div></td>
         <td><div class="small">${titleName(u.title_id) || html`<span class="faint">—</span>`}</div><div class="tiny faint">${unitName(u.unit_id)}</div></td>
         <td><span class="badge ${u.role === 'admin' ? 'brand' : u.role === 'editor' ? 'info' : ''}">${ROLE_LABEL[u.role]}</span>${u.role_id && u.role !== 'admin' && (S.roles || []).some((ro) => ro.id === u.role_id) ? html` <span class="badge tone-violet">${S.roles.find((ro) => ro.id === u.role_id).name}</span>` : ''}${(u.hidden || []).length ? html` <span class="badge warn" title="${'Göremediği bölümler: ' + u.hidden.map((h) => h.name + ' (' + h.why + ')').join(', ')}">${icon('eyeOff', 'sm')}${u.hidden.length === 1 ? u.hidden[0].name + ' görünmüyor' : u.hidden.length + ' bölüm görünmüyor'}</span>` : ''}</td>
-        <td>${u.status === 'pending' ? html`<span class="badge warn">Onay bekliyor</span>` : u.status === 'active' ? html`<span class="badge success">Aktif</span>` : html`<span class="badge">Pasif</span>`}${u.del_req ? html` <span class="badge danger" title="KVKK: en geç 30 gün içinde silinmeli">Silme talebi · ${fmtDate(u.del_req)}</span>` : ''}</td>
+        <td>${u.status === 'pending' ? html`<span class="badge warn">Onay bekliyor</span>` : u.status === 'active' ? html`<span class="badge success">Aktif</span>`
+          : u.status === 'waiting' ? html`<span class="badge warn" title="Birimden çıkarıldı; hesabı korunuyor, yeni birim bekliyor">Birim bekliyor · ${fmtDate(u.left_at)}</span>`
+          : u.status === 'left' ? html`<span class="badge" title="Başka birime geçti; geçmiş kayıtları için yalnız adı tutulur">Ayrıldı → ${u.left_to || 'başka birim'} · ${fmtDate(u.left_at)}</span>` : html`<span class="badge">Pasif</span>`}${u.del_req ? html` <span class="badge danger" title="KVKK: en geç 30 gün içinde silinmeli">Silme talebi · ${fmtDate(u.del_req)}</span>` : ''}</td>
         <td class="small us-pres">${usPresCell(u)}</td>
         <td style="text-align:right" class="nowrap">
           ${u.status === 'pending' ? html`<button class="btn sm primary" data-act="u-approve" data-id="${u.id}">${icon('check', 'sm')}Onayla</button>` : ''}
@@ -189,6 +196,9 @@ ACT['u-approve'] = (el) => busy(el, async () => {
 });
 ACT['u-menu'] = (el) => {
   const u = AD.users.find((x) => x.id === +el.dataset.id);
+  // Başka birime geçmiş kişi: yalnız arşiv kaydı (ad) — silinebilir; birim bekleyen: geri al / sil
+  if (u.status === 'left') return openMenu(el, [{ id: 'd', icon: 'trash', label: 'Arşiv kaydını sil', danger: true, run: () => deleteUser(u) }]);
+  if (u.status === 'waiting') return openMenu(el, [{ id: 'r', icon: 'checkCircle', label: 'Birime geri al', run: () => mvRestore(u) }, '-', { id: 'd', icon: 'trash', label: 'Hesabı sil', danger: true, run: () => deleteUser(u) }]);
   const items = [{ id: 'e', icon: 'edit', label: 'Düzenle', run: () => userModal(u) },
     { id: 'p', icon: 'key', label: 'Geçici şifre oluştur', run: () => resetPw(u) },
     { id: 'n', icon: u.no_duty ? 'checkCircle' : 'eyeOff', label: u.no_duty ? 'Nöbet hesaplarına yeniden dahil et' : 'Nöbet hesaplarına dahil etme', run: () => setNoDuty(u, !u.no_duty) }];
@@ -201,6 +211,7 @@ ACT['u-menu'] = (el) => {
     items.push(u.status === 'disabled'
       ? { id: 's', icon: 'checkCircle', label: 'Etkinleştir', run: () => setStatus(u, 'active') }
       : { id: 's', icon: 'lock', label: 'Pasifleştir', run: () => setStatus(u, 'disabled') });
+    if (S.move_code && u.status !== 'pending') items.push({ id: 'm', icon: 'logout', label: 'Birimden çıkar (hesabı korunur)', run: () => mvRelease(u) });
     items.push('-', { id: 'd', icon: 'trash', label: 'Sil', danger: true, run: () => deleteUser(u) });
   }
   openMenu(el, items);
@@ -214,7 +225,8 @@ async function setStatus(u, status) {
   try { await saveUser(u, { status }); toast(status === 'active' ? 'Kullanıcı etkinleştirildi' : 'Kullanıcı pasifleştirildi; artık giriş yapamaz'); afterUserChange(); } catch (e) { toast(e.message, 'err'); }
 }
 async function deleteUser(u) {
-  const ok = await confirmDialog({ title: 'Kullanıcı silinsin mi?', text: `${u.name} kalıcı olarak silinecek. Eklediği içerikler kalır, nöbet çizelgesindeki adı korunur. Geçici olarak engellemek için “Pasifleştir” kullanabilirsiniz.`, ok: 'Sil', danger: true });
+  const ok = await confirmDialog(u.status === 'left' ? { title: 'Arşiv kaydı silinsin mi?', text: `${u.name} başka birime geçti; burada yalnız adı tutuluyor. Kayıt silinirse geçmiş içeriklerde “silinmiş kişi” görünür; nöbet çizelgesindeki adı korunur.`, ok: 'Sil', danger: true }
+    : { title: 'Kullanıcı silinsin mi?', text: `${u.name} kalıcı olarak silinecek. Eklediği içerikler kalır, nöbet çizelgesindeki adı korunur. Geçici olarak engellemek için “Pasifleştir” kullanabilirsiniz.${S.move_code && u.status !== 'waiting' ? ' Kişi başka birime geçecekse “Birimden çıkar”ı kullanın: hesabı korunur.' : ''}`, ok: 'Sil', danger: true });
   if (!ok) return;
   try { await api('admin.user.delete', { id: u.id }); toast('Kullanıcı silindi'); afterUserChange(); } catch (e) { toast(e.message, 'err'); }
 }
@@ -259,7 +271,7 @@ function userModal(u) {
         <p class="hint">Rol, modül modül neyi göreceğini / yöneteceğini belirler (Ayarlar › Güvenlik › Roller). Yönetici her zaman tam yetkilidir.</p></div>` : ''}
       ${u && (u.hidden || []).length ? html`<div class="mk-box warn">${icon('eyeOff', 'sm')}<div class="grow small"><b>Bu kişi şu bölümleri göremiyor:</b> ${u.hidden.map((h) => `${h.name} (${h.why})`).join(', ')}.
         <div class="tiny">Görmesi için “Birime özel rol”ü “Yok” yapın ya da Ayarlar › Güvenlik › Roller’de bu rolde ilgili bölümü “Kullanır” yapın.</div></div></div>` : ''}
-      ${u ? html`<div class="field"><label>Durum</label><select class="select" name="status">${[['active', 'Aktif'], ['pending', 'Onay bekliyor'], ['disabled', 'Pasif']].map(([k, l]) => html`<option value="${k}" ${u.status === k ? raw('selected') : ''}>${l}</option>`)}</select></div>`
+      ${u ? html`<div class="field"><label>Durum</label><select class="select" name="status">${[['active', 'Aktif'], ['pending', 'Onay bekliyor'], ['disabled', 'Pasif'], ...(u.status === 'waiting' ? [['waiting', 'Birim bekliyor']] : [])].map(([k, l]) => html`<option value="${k}" ${u.status === k ? raw('selected') : ''}>${l}</option>`)}</select></div>`
         : html`<div class="field"><label>Geçici şifre (isteğe bağlı)</label><input class="input" name="password" type="text" minlength="8" placeholder="Boş bırakırsanız otomatik oluşturulur" autocomplete="off"><p class="hint">Kişi ilk girişte kendi şifresini belirler.</p></div>
           ${S.settings.mail_ready ? html`<label class="switch"><input type="checkbox" name="send_email" checked><span class="track"></span><span class="s-text"><b>Giriş bilgilerini e-postayla gönder</b><span>E-posta adresi ve geçici şifre kişiye iletilir.</span></span></label>` : ''}`}
       <div class="form-error hidden" data-err></div>

@@ -119,6 +119,7 @@ function renderAuth(mode = 'login') {
       <div class="auth-brand">${brandLogo()}<div class="brand-org">${S.settings.org_name}</div></div>
       <h1>Tekrar hoş geldiniz</h1>
       <p class="sub">Devam etmek için hesabınıza giriş yapın.</p>
+      ${S.moved_to ? html`<div class="mk-box info" data-moved>${icon('building', 'sm')}<span>Hesabınız <b>${S.moved_to}</b> birimine taşındı. Aynı e-posta ve şifreyle giriş yapın.</span></div>` : ''}
       ${passkeyLoginButton()}
       ${window.NM_DEMO_API ? '' : html`<button class="btn block qr-login-btn" type="button" data-act="qr-login" style="height:44px">${icon('qr')}Telefonla QR kod okutarak giriş</button>`}
       ${googleBlock()}
