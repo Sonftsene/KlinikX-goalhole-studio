@@ -105,18 +105,27 @@ try {
   const uIn = await unitsOf(d(10)), uNext = await unitsOf(`${ym1}-03`);
   if (!uIn || uIn['T2 blok'] !== 1) fail('bu ayın blok sayısı yanlış: ' + JSON.stringify(uIn));
   if (!uNext || (uNext['T2 blok'] || 0) !== 0) fail('blok sayıları ayın 1’inde sıfırlanmadı: ' + JSON.stringify(uNext));
-  // Eski kurala göre kaydedilmiş 1’i parçası (ay sonu 24’ünün devamı): blok, geçiş, ay tablosu ve gün yerleşiminde görünmez
+  // Eski kurala göre kaydedilmiş 1’i parçası (ay sonu 24’ünün devamı) + aynı gün ayrıca çağrılma kaydı: güncellemeden sonraki ilk açılışta
+  // parça (work) bir kez temizlenir, çağrılma kalır; parça blok / geçiş / ay tablosu / gün yerleşiminde görünmez (4.62.4)
   const sq = (v) => "'" + String(v).replace(/'/g, "''") + "'";
-  execFileSync('php', ['-r', `require '${path.join(SITE, 'inc/bootstrap.php')}'; db(); q("INSERT INTO placements (date, name, side, unit, code, period, method, counted, created_at, status) VALUES (${sq(first1)}, ${sq(E)}, 'ta', 'T2 blok', '24 8', 'night', 'elle', 1, ?, 'work')", [now()]);`]);
+  const php = (code) => execFileSync('php', ['-r', `require '${path.join(SITE, 'inc/bootstrap.php')}'; db(); ${code}`]).toString();
+  php(`q("INSERT INTO placements (date, name, side, unit, code, period, method, counted, created_at, status) VALUES (${sq(first1)}, ${sq(E)}, 'ta', 'T2 blok', '24 8', 'night', 'elle', 1, ?, 'work')", [now()]);
+    q("INSERT INTO placements (date, name, side, unit, code, period, method, counted, created_at, status) VALUES (${sq(first1)}, ${sq(E)}, 'ta', 'T1 blok', '', 'day', 'elle', 0, ?, 'called')", [now()]);
+    set_setting('pl_tail_sig', '');`); // güncelleme öncesi durum: temizlik henüz yapılmamış
   const mo1 = await call(A, 'placement.month', { month: ym1 });
-  const placed1 = Object.keys((mo1.placed || {})[first1] || {});
+  const cell1 = ((mo1.placed || {})[first1] || {});
+  const ek = Object.keys(cell1).find((k) => /elif/i.test(k));
   const st1 = (mo1.stats || []).find((x) => x.name === E);
   const day1 = await call(A, 'placement.day', { date: first1 });
-  if (placed1.length) fail(`${first1} parçası ay tablosunda blok olarak görünüyor: ` + JSON.stringify(placed1));
-  if (st1 && (st1.month || (st1.units && st1.units['T2 blok']))) fail('1’i parçası blok / geçiş sayıldı: ' + JSON.stringify(st1));
-  if ((day1.saved || []).some((x) => x.name === E)) fail('1’i parçası gün yerleşiminde görünüyor');
-  execFileSync('php', ['-r', `require '${path.join(SITE, 'inc/bootstrap.php')}'; db(); q("DELETE FROM placements WHERE date = ${sq(first1)} AND name = ${sq(E)}");`]);
-  step(`blok sayıları aylık (bu ay T2: ${uIn && uIn['T2 blok']}, sonraki ay: ${(uNext && uNext['T2 blok']) || 0}); eskiden kaydedilmiş ${first1} parçası blok / geçiş / ay tablosu / gün yerleşiminde yok`);
+  const left = php(`echo json_encode(all("SELECT status, unit FROM placements WHERE date = ${sq(first1)} AND name = ${sq(E)}"));`);
+  if (/"work"/.test(left)) fail(`${first1} eski parça kaydı temizlenmedi: ` + left);
+  if (!/"called"/.test(left)) fail('aynı gün ayrıca çağrılma kaydı da silindi: ' + left);
+  if (ek && (cell1[ek].u || []).includes('T2 blok')) fail(`${first1} parçası ay tablosunda T2 blok olarak görünüyor: ` + JSON.stringify(cell1[ek]));
+  if (st1 && st1.units && st1.units['T2 blok']) fail('1’i parçası blok sayıldı: ' + JSON.stringify(st1));
+  if ((day1.saved || []).some((x) => x.name === E && x.status === 'work')) fail('1’i parçası gün yerleşiminde görünüyor');
+  if (!(day1.saved || []).some((x) => x.name === E && x.status === 'called')) fail('1’inde ayrıca çağrılan kişi gün yerleşiminde görünmüyor');
+  php(`q("DELETE FROM placements WHERE date = ${sq(first1)} AND name = ${sq(E)}");`);
+  step(`blok sayıları aylık (bu ay T2: ${uIn && uIn['T2 blok']}, sonraki ay: ${(uNext && uNext['T2 blok']) || 0}); eskiden kaydedilmiş ${first1} parçası bir kez temizlendi (blok / geçiş / ay tablosu / gün yerleşiminde yok), aynı gün çağrılma kaydı kaldı`);
   const mon = await call(A, 'placement.month', { month: ym }).catch(() => null);
   void mon;
   await set(false);

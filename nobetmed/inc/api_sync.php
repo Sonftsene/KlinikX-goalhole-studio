@@ -217,6 +217,12 @@ function side_people(array $side, string $from, string $to): array
 /** Sayılan geçiş sayıları: [nameKey => ['total' => n, 'month' => n]] */
 function side_counts(string $ym): array
 {
+    // Blok yerleşimi kullanılıyorsa sayılar oradan (eski taraf kayıtları + yerleşim + elle düzeltmeler, aylık sıfırlama, bölünmüş 24) (4.62.4)
+    if (function_exists('pl_records')) {
+        $c = [];
+        foreach (pl_records(null, $ym . '-01') as $k => $r) $c[$k] = ['total' => (int)$r['total'], 'month' => (int)($r['months'][$ym] ?? 0) + (int)($r['adj_m'][$ym] ?? 0)];
+        return $c;
+    }
     $since = setting('side_since');
     $p = [];
     $w = 'counted = 1';
@@ -292,9 +298,12 @@ function side_day_data(string $date): array
     $out = [];
     foreach ($sides as $sd) {
         $list = [];
-        foreach (side_people($sd, $date, $date) as $k => $p) {
+        $prev = date('Y-m-d', strtotime($date . ' -1 day'));
+        foreach (side_people($sd, $prev, $date) as $k => $p) {
             $row = $p['days'][$date] ?? null;
             if (!$row || $row['kind'] !== 'shift') continue;
+            // Önceki günün gece yarısına kadar süren nöbetinin devamı (00-08): ayrı aday değil (4.62.4)
+            if (function_exists('pl_is_tail') && pl_is_tail($row) && pl_is_head($p['days'][$prev] ?? null)) continue;
             $list[] = ['name' => $p['name'], 'title' => $p['title'], 'code' => $row['code'], 'label' => $row['label'], 'hours' => $row['hours'] !== null ? (int)$row['hours'] : null,
                 'night' => shift_is_night($row), 'total' => $counts[$k]['total'] ?? 0, 'month' => $counts[$k]['month'] ?? 0,
                 'moved' => isset($moved[$k]) ? ['id' => (int)$moved[$k]['id'], 'unit' => $moved[$k]['unit'], 'to' => $moved[$k]['to_side']] : null];

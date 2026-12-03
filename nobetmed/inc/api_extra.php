@@ -136,9 +136,20 @@ function a_shifts_mine2(): void
     $to = date('Y-m-t', strtotime('+70 days')); // son ay yarım kalmasın: aylık saat özeti o ayın tamamıyla hesaplanır
     $rows = shifts_for_user($me, $from, $to);
     $moves = [];
+    if (function_exists('pl_tail_cleanup')) pl_tail_cleanup();
+    // Takvimdeki blok işareti: blok yerleşimi kaydı (yoksa eski taraf kaydı). Yerleşimi olan günde eski kayıt gösterilmez (4.62.4)
+    $placedDays = [];
+    try { foreach (all('SELECT DISTINCT date FROM placements WHERE date >= ? AND date <= ?', [$from, $to]) as $x) $placedDays[$x['date']] = true; } catch (Throwable $e) { /* taraf modülü yok */ }
     foreach (all('SELECT date, name, user_id, unit, to_side, from_side, counted, method FROM side_moves WHERE date >= ? AND date <= ?', [$from, $to]) as $m) {
-        if (function_exists('pl_split_tails') && isset(pl_split_tails()[swap_key((string)$m['name']) . '|' . $m['date']])) continue; // bölünmüş 24’ün devamı
+        if (isset($placedDays[$m['date']])) continue;
         if ((int)($m['user_id'] ?? 0) === (int)$me['id'] || names_match((string)$m['name'], (string)$me['name'])) $moves[$m['date']] = ['unit' => $m['unit'], 'counted' => (bool)$m['counted'], 'method' => $m['method']];
+    }
+    if ($placedDays) foreach (all("SELECT date, name, user_id, unit, status, counted, method FROM placements WHERE date >= ? AND date <= ? AND status IN ('work', 'called') ORDER BY date, period = 'night', id", [$from, $to]) as $m) {
+        if ((int)($m['user_id'] ?? 0) !== (int)$me['id'] && !names_match((string)$m['name'], (string)$me['name'])) continue;
+        $lbl = function_exists('pl_unit_label') ? pl_unit_label((string)$m['unit']) : (string)$m['unit'];
+        $moves[$m['date']] = isset($moves[$m['date']]) && $moves[$m['date']]['unit'] !== $lbl
+            ? ['unit' => $moves[$m['date']]['unit'] . ' / ' . $lbl, 'counted' => $moves[$m['date']]['counted'] || (bool)$m['counted'], 'method' => $m['method']]
+            : ['unit' => $lbl, 'counted' => (bool)$m['counted'], 'method' => $m['method']];
     }
     out(['entries' => array_map('shift_row_out', $rows), 'moves' => (object)$moves, 'has_data' => (bool)val('SELECT COUNT(*) FROM roster_shifts'), 'name' => $me['name']]);
 }

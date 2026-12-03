@@ -260,7 +260,9 @@ function a_plan_sides_auto(): void
         foreach ($P as $k => $p) if ($p['side'] === $side && $field($k) && isset($p['days'][$d]) && ($p['days'][$d]['kind'] ?? '') === 'shift') $n += shift_cover($p['days'][$d])[$per];
         return round($n, 3);
     };
+    // Karşıya geçiş sırası: kayıtlı geçişlerden başlar (aylık sıfırlamada planlanan ayın), planda eklenenler üstüne (4.62.4)
     $xplan = [];
+    if (function_exists('placement_cross_counts')) { $cc = placement_cross_counts($ym . '-01'); foreach ($P as $k => $_) $xplan[$k] = (int)($cc[$k] ?? 0); }
     $cross = [];
     $unfilled = [];
     // Aralık dengesi (4.60.0): tarafın gün gün ihtiyacından kişi başı hedef saat ve ideal nöbet aralığı
@@ -353,7 +355,7 @@ function a_plan_sides_auto(): void
                         if (!$c) continue;
                         $k = $pick($c);
                         $put($k, $d, $row);
-                        $xplan[$k] = ($xplan[$k] ?? 0) + 1;
+                        if ($per === 'night') $xplan[$k] = ($xplan[$k] ?? 0) + 1; // 08-16 karşı tarafta geçiş sayılmaz
                         $cross[] = ['date' => $d, 'period' => $per, 'name' => $P[$k]['name'], 'from' => $sideName[$P[$k]['side']], 'to' => $sideName[$dk]];
                         $miss -= max(0.01, shift_cover($row)[$per]);
                         $got = true;
@@ -485,7 +487,8 @@ function a_plan_sides_auto(): void
                     $cells[$P[$hk]['rid']][$P[$hk]['name']][$d] = $keep['code'];
                 } else $unput($hk, $d);
                 $put($lk, $d, $give);
-                foreach ($cross as &$x) if ($x['date'] === $d && $x['name'] === $P[$hk]['name'] && !$keep) $x['name'] = $P[$lk]['name'];
+                // Geçiş kaydı nöbetin o dönemini alan kişiye geçer (24 saat bölündüyse geceyi alana) (4.62.4)
+                foreach ($cross as &$x) if ($x['date'] === $d && $x['name'] === $P[$hk]['name'] && (!$keep || in_array($x['period'], shift_periods($give), true))) $x['name'] = $P[$lk]['name'];
                 unset($x);
             }
             $balanced++;

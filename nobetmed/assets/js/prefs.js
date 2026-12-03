@@ -314,7 +314,9 @@ function mountCountdown(anchor, my) {
   box.className = 'cd-box';
   box.dataset.home = 'countdown';
   anchor.insertAdjacentElement('afterend', box);
-  const blk = myBlockOn(e.date);
+  // Bölünmüş 24’ün gece yarısından sonraki parçası: blok önceki günün yerleşimindedir (4.62.4)
+  const pr = typeof shiftPair === 'function' ? shiftPair(e) : null;
+  const blk = myBlockOn(pr && pr.b === e ? pr.a.date : e.date);
   const lbl = cur ? 'Nöbetin bitmesine' : 'Nöbetinin başlamasına';
   const draw = () => {
     if (!document.body.contains(box)) { clearInterval(_cdTimer); return; }
