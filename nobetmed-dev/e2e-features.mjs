@@ -712,6 +712,10 @@ const so = await apiCall(m, 'swap.options', { date: d1(3) });
 const burakOpts = (so.swap.find((p) => p.name === 'BURAK DEMİR') || { options: [] }).options.map((x) => x.date);
 if (!burakOpts.includes(d1(8))) fail('Burak 8. gün seçeneği yok: ' + JSON.stringify(so.swap));
 const blockedWhy = so.blocked.map((x) => x.reason).join(' | ');
+// Diğer listeler / tablonun diğer sekmeleri (4.62.3): 2. Basamak sekmesindeki kişiler de aday, liste adıyla
+const others = [...so.give, ...so.swap, ...so.blocked].filter((p) => /KEMAL BULUT|MERVE KAPLAN/i.test(p.name));
+if (!others.length || !others.every((p) => /2\. Basamak/.test(p.roster || ''))) fail('diğer listedeki kişiler değiş/devret adayı değil: ' + JSON.stringify(others.map((p) => [p.name, p.roster])));
+if ([...so.give, ...so.swap].some((p) => /ELİF|BURAK/i.test(p.name) && p.roster)) fail('aynı listedeki kişi “başka liste” işaretli');
 await m.click('.cal-d[data-d="' + d1(3) + '"]');
 await m.click('#dayPanel [data-act=swap-open]');
 await m.locator('.modal .sw-opt').first().waitFor();

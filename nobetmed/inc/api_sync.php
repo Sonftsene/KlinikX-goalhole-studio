@@ -461,11 +461,18 @@ function swap_req_out(array $r, array $me): array
         'from_user' => (int)$r['from_user'], 'from_name' => $r['from_name'], 'from_date' => $r['from_date'], 'from_code' => $r['from_code'], 'part' => swap_part($r['part'] ?? null),
         'to_user' => $r['to_user'] !== null ? (int)$r['to_user'] : null, 'to_name' => $r['to_name'], 'to_date' => $r['to_date'], 'to_code' => $r['to_code'],
         'note' => $r['note'], 'created_at' => $r['created_at'], 'decided_at' => $r['decided_at'], 'applied_at' => $r['applied_at'],
+        'to_roster' => !empty($r['to_roster_id']) ? (string)(val('SELECT name FROM rosters WHERE id = ?', [(int)$r['to_roster_id']]) ?: '') : null,
+        'roster' => (string)(val('SELECT name FROM rosters WHERE id = ?', [(int)$r['roster_id']]) ?: ''),
         'mine' => (int)$r['from_user'] === (int)$me['id'], 'incoming' => (int)($r['to_user'] ?? 0) === (int)$me['id']];
 }
 
 function swap_req_text(array $r): string
 {
+    // Listeler arası değişim: sorumlu iki listeyi de güncellesin diye liste adları yazılır
+    if (!empty($r['to_roster_id'])) {
+        $rn = fn($id) => (string)(val('SELECT name FROM rosters WHERE id = ?', [(int)$id]) ?: '?');
+        return swap_req_text(array_diff_key($r, ['to_roster_id' => 1])) . ' · listeler arası: ' . $rn($r['roster_id']) . ' ↔ ' . $rn($r['to_roster_id']);
+    }
     return $r['kind'] === 'swap'
         ? $r['from_name'] . ' ' . swap_fmt_date($r['from_date']) . ' (' . $r['from_code'] . ') ↔ ' . $r['to_name'] . ' ' . swap_fmt_date((string)$r['to_date']) . ' (' . $r['to_code'] . ')'
         : $r['from_name'] . ' ' . swap_fmt_date($r['from_date']) . ' (' . $r['from_code'] . (swap_part($r['part'] ?? null) !== '' ? ', ' . swap_part_text(swap_part($r['part'])) : '') . ') nöbetini devrediyor → ' . $r['to_name'];
@@ -495,8 +502,10 @@ function a_swap_request(): void
     }
     if (!$target['user_id']) fail($toName . ' uygulamada kayıtlı değil. Teklifi WhatsApp ile iletebilirsiniz.');
     if (one("SELECT id FROM swap_requests WHERE from_user = ? AND from_date = ? AND to_name = ? AND COALESCE(to_date, '') = ? AND COALESCE(part, '') = ? AND status IN ('pending', 'accepted')", [$me['id'], $date, $toName, $toDate, $part])) fail('Bu teklif zaten gönderildi.');
-    q('INSERT INTO swap_requests (roster_id, kind, from_user, from_name, from_date, from_code, to_user, to_name, to_date, to_code, status, note, created_at, part) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [$o['mine']['roster_id'], $toDate === '' ? 'give' : 'swap', $me['id'], $o['mine']['name'], $date, $o['mine']['code'], $target['user_id'], $toName, $toDate ?: null, $code, 'pending', s('note', 300) ?: null, now(), $part ?: null]);
+    // Karşı taraf başka listedeyse (ya da Google tablosunun başka sekmesinde) o liste de kayda geçer: değişim iki listede de işlenir
+    $toRid = !empty($target['roster_id']) && (int)$target['roster_id'] !== (int)$o['mine']['roster_id'] ? (int)$target['roster_id'] : null;
+    q('INSERT INTO swap_requests (roster_id, kind, from_user, from_name, from_date, from_code, to_user, to_name, to_date, to_code, status, note, created_at, part, to_roster_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [$o['mine']['roster_id'], $toDate === '' ? 'give' : 'swap', $me['id'], $o['mine']['name'], $date, $o['mine']['code'], $target['user_id'], $toName, $toDate ?: null, $code, 'pending', s('note', 300) ?: null, now(), $part ?: null, $toRid]);
     $id = insert_id();
     $r = one('SELECT * FROM swap_requests WHERE id = ?', [$id]);
     $to = one('SELECT * FROM users WHERE id = ?', [$target['user_id']]);

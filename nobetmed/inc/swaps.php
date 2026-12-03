@@ -145,9 +145,15 @@ function swap_timeline(int $rid, string $from, string $to): array
 function swap_pending_overlay(array $tl, string $from, string $to, int $rid = 0): array
 {
     $mv = function (string $k, string $name) use (&$tl): void { if (!isset($tl[$k])) $tl[$k] = ['name' => $name, 'title' => null, 'days' => []]; };
-    foreach (all("SELECT * FROM swap_requests WHERE status = 'accepted' AND ((from_date >= ? AND from_date <= ?) OR (to_date >= ? AND to_date <= ?))" . ($rid ? ' AND roster_id = ' . $rid : ''), [$from, $to, $from, $to]) as $r) {
+    foreach (all("SELECT * FROM swap_requests WHERE status = 'accepted' AND ((from_date >= ? AND from_date <= ?) OR (to_date >= ? AND to_date <= ?))" . ($rid ? ' AND (roster_id = ' . $rid . ' OR to_roster_id = ' . $rid . ')' : ''), [$from, $to, $from, $to]) as $r) {
         $gk = swap_key((string)$r['from_name']); $tk = swap_key((string)$r['to_name']);
         $gRow = $tl[$gk]['days'][$r['from_date']] ?? null;
+        // Listeler arası değişim (4.62.3): bu liste karşı tarafın listesiyse yalnız onun verdiği gün buradan çıkar, veren kişinin günü buraya gelir
+        if ($rid && (int)$r['roster_id'] !== $rid) {
+            $tRow = $r['kind'] === 'swap' && $r['to_date'] ? ($tl[$tk]['days'][$r['to_date']] ?? null) : null;
+            if ($tRow && ($tRow['kind'] ?? '') === 'shift') { unset($tl[$tk]['days'][$r['to_date']]); $mv($gk, (string)$r['from_name']); $tl[$gk]['days'][$r['to_date']] = $tRow; }
+            continue;
+        }
         if (!$gRow || ($gRow['kind'] ?? '') !== 'shift') continue; // başka listenin değişimi ya da zaten işlenmiş
         $part = swap_part($r['part'] ?? null);
         if ($part !== '' && $r['kind'] === 'give') {
@@ -313,12 +319,26 @@ function swap_options(array $me, string $date, string $part = ''): array
     $give = [];
     $swap = [];
     $blocked = [];
-    foreach ($tl as $k => $p) {
+    // Adaylar: bu listedekiler + diğer nöbet listelerindekiler ve bağlı Google tablosunun diğer sekmeleri (4.62.3).
+    // Kurallar her kişinin tüm listelerindeki nöbetlerine göre denetlenir; değişimde yalnız karşı tarafın kendi listesindeki nöbeti seçenek olur.
+    $cand = [];
+    $ym = substr($date, 0, 7);
+    $inMonth = fn(array $p): bool => (bool)array_filter(array_keys($p['days']), fn($d) => strncmp((string)$d, $ym, 7) === 0);
+    foreach ($tl as $k => $p) $cand[$k] = $p + ['rid' => $rid, 'roster' => (string)$mine['roster_name']];
+    foreach (all("SELECT id, name FROM rosters WHERE kind <> 'tablo' AND id <> ? ORDER BY sort, id", [$rid]) as $ro) {
+        foreach (swap_pending_overlay(swap_timeline((int)$ro['id'], $from, $to), $from, $to, (int)$ro['id']) as $k => $p) {
+            // İki listede adı olan kişi: o ay nöbeti olan liste (önce bu liste); ikisinde de varsa bu listedeki kaydı
+            if (isset($cand[$k]) && ($inMonth($cand[$k]) || !$inMonth($p))) continue;
+            $cand[$k] = $p + ['rid' => (int)$ro['id'], 'roster' => (string)$ro['name'], 'other' => true];
+        }
+    }
+    foreach ($cand as $k => $p) {
         if ($k === $mk) continue;
         // Yalnız o ayın listesinde adı geçenler (önceki ayın listesinden kalanlar seçenek olmaz)
         if (!array_filter(array_keys($p['days']), fn($d) => strncmp((string)$d, substr($date, 0, 7), 7) === 0)) continue;
         $u = swap_user_for((string)$p['name'], $users);
-        $person = ['name' => $p['name'], 'title' => $p['title'], 'user_id' => $u ? (int)$u['id'] : null, 'phone' => $u['phone'] ?? null];
+        $person = ['name' => $p['name'], 'title' => $p['title'], 'user_id' => $u ? (int)$u['id'] : null, 'phone' => $u['phone'] ?? null,
+            'roster' => !empty($p['other']) ? $p['roster'] : null, 'roster_id' => (int)$p['rid']];
         $pd = swap_days_full($k, $p['days'], $from, $to);
         $first = explode(' ', trim((string)$p['name']))[0];
         // Devir (parçalıda: tamamlayan parçası olan kişi 24 saate tamamlayabilir)
@@ -361,10 +381,12 @@ function swap_options(array $me, string $date, string $part = ''): array
 /** Kabul edilmiş isteklerin Excel'e işlenip işlenmediğini güncel listeye bakarak kontrol eder */
 function swap_check_applied(int $rid): int
 {
-    $reqs = all("SELECT * FROM swap_requests WHERE roster_id = ? AND status = 'accepted'", [$rid]);
+    $reqs = all("SELECT * FROM swap_requests WHERE (roster_id = ? OR to_roster_id = ?) AND status = 'accepted'", [$rid, $rid]);
     if (!$reqs) return 0;
-    $has = function (string $name, string $date) use ($rid): bool {
-        foreach (all("SELECT s.name FROM roster_shifts s JOIN rosters r ON r.id = s.roster_id AND r.parsed_file_id = s.file_id WHERE s.roster_id = ? AND s.date = ? AND s.kind = 'shift'", [$rid, $date]) as $r) {
+    // Listeler arası değişimde kişi iki listeden birine yazılır: değişimin iki listesine birlikte bakılır
+    $has = function (string $name, string $date, ?array $q = null) use ($rid): bool {
+        $ids = $q ? (int)$q['roster_id'] . (!empty($q['to_roster_id']) ? ',' . (int)$q['to_roster_id'] : '') : (string)$rid;
+        foreach (all("SELECT s.name FROM roster_shifts s JOIN rosters r ON r.id = s.roster_id AND r.parsed_file_id = s.file_id WHERE s.roster_id IN ($ids) AND s.date = ? AND s.kind = 'shift'", [$date]) as $r) {
             if (names_match((string)$r['name'], $name)) return true;
         }
         return false;
@@ -380,10 +402,10 @@ function swap_check_applied(int $rid): int
         if (swap_part($q['part'] ?? null) !== '' && $q['kind'] === 'give') {
             // Parçalı devir: alanın o gün nöbeti var, verenin nöbeti artık 24 saat değil
             $g = $rowOf($q['from_name'], $q['from_date']);
-            $ok = $has($q['to_name'], $q['from_date']) && $g && !swap_splittable($g);
+            $ok = $has($q['to_name'], $q['from_date'], $q) && $g && !swap_splittable($g);
         } else
-        $ok = $has($q['to_name'], $q['from_date']) && !$has($q['from_name'], $q['from_date']);
-        if ($ok && $q['kind'] === 'swap' && $q['to_date']) $ok = $has($q['from_name'], $q['to_date']) && !$has($q['to_name'], $q['to_date']);
+        $ok = $has($q['to_name'], $q['from_date'], $q) && !$has($q['from_name'], $q['from_date'], $q);
+        if ($ok && $q['kind'] === 'swap' && $q['to_date']) $ok = $has($q['from_name'], $q['to_date'], $q) && !$has($q['to_name'], $q['to_date'], $q);
         if (!$ok) continue;
         q("UPDATE swap_requests SET status = 'applied', applied_at = ? WHERE id = ?", [now(), $q['id']]);
         $users = all('SELECT * FROM users WHERE id IN (?, ?)', [(int)$q['from_user'], (int)($q['to_user'] ?? 0)]);

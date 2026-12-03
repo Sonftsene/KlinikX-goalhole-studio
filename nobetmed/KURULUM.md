@@ -1424,3 +1424,9 @@ Ay gece yarısında kapanan birimlerde ayın son günü tutulan 24 saatlik nöbe
 - Önceki günün gece yarısına kadar süren nöbetinin devamı olan 00-08 parçası (“24 8”, “0 8”) taraf yerleşiminde ayrı nöbet ve ayrı karşıya geçiş sayılmaz; nöbet ve geçiş başladığı günde bir kez sayılır. Ay içinde de, ay sonu (30/31) + ayın 1’i bölmesinde de, “her ayın 1’inde sıfırla” açık ya da kapalı fark etmez.
 - Daha önce kaydedilmiş günlerde (ör. 1 Aralık) bu parça için sayılmış geçişler toplamdan kendiliğinden düşer; yeniden kaydetmek gerekmez.
 - **Otomatik çizelge düzeltmesi:** 4.62.0’da eklenen üç kişilik döngüsel takas, nadiren bir kişinin aynı gündeki başka nöbetinin üstüne yazıp o günün ihtiyacını uyarısız eksik bırakabiliyordu; giderildi (aynı denemenin 10 tekrarında kapsama hep tam).
+
+## 88. Değiş / devret: diğer listeler ve tablo sekmeleri (4.62.3)
+- Takvimim › gün › **Değiş / Devret** artık yalnız kendi listenizdeki kişileri değil, birimdeki tüm nöbet listelerindeki ve Google tablosunun diğer sekmelerindeki (ör. 2. Basamak ↔ 3. Basamak) kişileri de gösterir. Başka listedeki kişinin yanında liste adı yazar.
+- Kurallar (dinlenme, üst üste saat, boş gün) her iki kişinin de tüm listelerindeki nöbetlerine göre denetlenir. Değişimde karşı tarafın kendi listesindeki nöbeti seçenek olur.
+- Bir kişi iki listede de yazılıysa o ay nöbeti olan listedeki kaydı kullanılır.
+- Listeler arası değişim kabul edilince sorumluya giden bildirimde iki liste de yazar (“listeler arası: A ↔ B”); iki liste güncellenince değişim kendiliğinden “listeye işlendi” olur. Bekleme süresince iki listede de aynı nöbet ikinci kez verilemez.
