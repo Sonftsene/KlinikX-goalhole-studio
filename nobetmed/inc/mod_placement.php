@@ -277,18 +277,25 @@ function pl_records(?string $exclude = null, ?string $ref = null): array
     $rows = all("SELECT date, name, unit, counted FROM placements WHERE status IN ('work', 'called')" . ($since ? ' AND date >= ?' : '') . ' ORDER BY date, id', $since ? [$since] : []);
     $tails = pl_split_tails();
     $seenUnit = [];
+    $uAdd = function (string $k, string $date, string $unit, int $n = 1) use (&$rec): void {
+        $rec[$k]['units'][$unit] = ($rec[$k]['units'][$unit] ?? 0) + $n;
+        $m = substr($date, 0, 7);
+        $rec[$k]['units_m'][$m][$unit] = ($rec[$k]['units_m'][$m][$unit] ?? 0) + $n;
+    };
     foreach ($rows as $r) {
         if ($exclude !== null && $r['date'] === $exclude) continue;
         $k = $touch((string)$r['name']);
         if ($k === null) continue;
+        // Önceki günün 24:00’e kadar süren nöbetinin devamı (00-08): ayrı nöbet değil — blok, geçiş, son blok hiçbirine girmez
+        // (eskiden kaydedilmiş günler de; ör. 30 Kasım B → 1 Aralık B görünmez) (4.62.4)
+        if (isset($tails[$k . '|' . $r['date']])) continue;
         $su = $k . '|' . $r['date'] . '|' . $r['unit'];
         if (!isset($seenUnit[$su])) {
             $seenUnit[$su] = true;
-            $rec[$k]['units'][$r['unit']] = ($rec[$k]['units'][$r['unit']] ?? 0) + 1;
+            $uAdd($k, (string)$r['date'], (string)$r['unit']);
             $rec[$k]['hist'][] = [$r['date'], $r['unit']];
         }
-        // Önceki günün 24:00’e kadar süren nöbetinin devamı (00-08) geçiş sayılmaz — eskiden kaydedilmiş günler de (4.62.2)
-        if ((int)$r['counted'] === 1 && !isset($tails[$k . '|' . $r['date']])) {
+        if ((int)$r['counted'] === 1) {
             $rec[$k]['total']++;
             $ym = substr((string)$r['date'], 0, 7);
             $rec[$k]['months'][$ym] = ($rec[$k]['months'][$ym] ?? 0) + 1;
@@ -299,8 +306,8 @@ function pl_records(?string $exclude = null, ?string $ref = null): array
     foreach ($legacy as $r) {
         if (isset($placedDates[$r['date']]) || ($exclude !== null && $r['date'] === $exclude)) continue;
         $k = $touch((string)$r['name']);
-        if ($k === null) continue;
-        if ($r['unit'] !== '') { $rec[$k]['units'][$r['unit']] = ($rec[$k]['units'][$r['unit']] ?? 0) + 1; $rec[$k]['hist'][] = [$r['date'], $r['unit']]; }
+        if ($k === null || isset($tails[$k . '|' . $r['date']])) continue;
+        if ($r['unit'] !== '') { $uAdd($k, (string)$r['date'], (string)$r['unit']); $rec[$k]['hist'][] = [$r['date'], $r['unit']]; }
         if ((int)$r['counted'] === 1) {
             $rec[$k]['total']++;
             $ym = substr((string)$r['date'], 0, 7);
@@ -316,7 +323,7 @@ function pl_records(?string $exclude = null, ?string $ref = null): array
         $rec[$k]['adj_month'][$am] = ($rec[$k]['adj_month'][$am] ?? 0) + (int)$r['cross_count'];
         $rec[$k]['adj_cross'] += (int)$r['cross_count'];
         if ($r['unit'] && (int)$r['unit_count']) {
-            $rec[$k]['units'][$r['unit']] = ($rec[$k]['units'][$r['unit']] ?? 0) + (int)$r['unit_count'];
+            $uAdd($k, (string)$r['created_at'], (string)$r['unit'], (int)$r['unit_count']); // aylık modda girildiği aya
             $rec[$k]['adj_units'][$r['unit']] = ($rec[$k]['adj_units'][$r['unit']] ?? 0) + (int)$r['unit_count'];
         }
     }
@@ -325,8 +332,13 @@ function pl_records(?string $exclude = null, ?string $ref = null): array
         // Aylık mod: geçmiş aylar 'months' içinde kalır; adalet sırası ve gösterilen toplam yalnız o ayın geçişleri
         $x['all_total'] = $x['total'];
         // Yöneticinin elle düzeltmesi (+/-) aylık modda girildiği ayın toplamına eklenir
-        if (pl_month_mode()) $x['total'] = max(0, (int)($x['months'][$refYm] ?? 0) + (int)($x['adj_month'][$refYm] ?? 0));
-        unset($x['adj_month']);
+        $x['all_units'] = $x['units'];
+        if (pl_month_mode()) {
+            $x['total'] = max(0, (int)($x['months'][$refYm] ?? 0) + (int)($x['adj_month'][$refYm] ?? 0));
+            // Blok sayıları da (A / B / C sütunları) yalnız o ayın: geçmiş aylar kayıtta kalır (4.62.4)
+            $x['units'] = array_filter(array_map(fn($n) => max(0, (int)$n), $x['units_m'][$refYm] ?? []));
+        }
+        unset($x['adj_month'], $x['units_m']);
     }
     unset($x);
     return $cache[$ck] = $rec;
@@ -636,8 +648,11 @@ function pl_person_out(array $p, ?array $r, string $date, bool $pub, array $user
 
 function pl_saved(string $date): array
 {
-    // Nöbet dışı kişiler de görünür (elle eklendiyse); sayımlara pl_records() zaten almaz
-    return all('SELECT p.*, u.name AS by_name FROM placements p LEFT JOIN users u ON u.id = p.created_by WHERE p.date = ? ORDER BY p.id', [$date]);
+    // Nöbet dışı kişiler de görünür (elle eklendiyse); sayımlara pl_records() zaten almaz.
+    // Bölünmüş 24’ün ertesi günkü parçası (eski kayıtlarda kalmış olabilir) o günün yerleşiminde görünmez (4.62.4)
+    $tails = pl_split_tails();
+    return array_values(array_filter(all('SELECT p.*, u.name AS by_name FROM placements p LEFT JOIN users u ON u.id = p.created_by WHERE p.date = ? ORDER BY p.id', [$date]),
+        fn($r) => !isset($tails[swap_key((string)$r['name']) . '|' . $r['date']])));
 }
 
 /** Kayıtlı yerleşim satırı. Yalnız son hâl: kura adayları ve gerekçe yalnız sorumlulara gider. */
@@ -995,9 +1010,11 @@ function a_placement_month(): void
     // Kayıtlar (ay)
     $placed = [];
     $log = [];
+    $tails = pl_split_tails();
     foreach (all('SELECT p.*, u.name AS by_name FROM placements p LEFT JOIN users u ON u.id = p.created_by WHERE p.date >= ? AND p.date <= ? ORDER BY p.date, p.id', [$from, $to]) as $r) {
         if (pl_excluded((string)$r['name'])) continue;
         $k = swap_key((string)$r['name']);
+        if (isset($tails[$k . '|' . $r['date']])) continue; // bölünmüş 24’ün ertesi günkü parçası: blok olarak görünmez
         $st = $r['status'] ?? 'work';
         if ($st === 'removed') continue;
         if ($st === 'called' && !empty((json_decode((string)$r['meta'], true) ?: [])['plain'])) $st = 'work';
@@ -1009,7 +1026,7 @@ function a_placement_month(): void
         $cross = $r['unit'] !== PL_TEAM && ($u2s[$r['unit']] ?? '') !== '' && $r['side'] !== '' && ($u2s[$r['unit']] ?? '') !== $r['side'];
         if ($st === 'off') $c['off'][] = $r['unit'];
         else { $c['u'][] = $r['unit']; if ($cross) $c['x'] = 1; }
-        if ((int)$r['counted'] && !isset(($GLOBALS['PL_TAILS'] ??= pl_split_tails())[$k . '|' . $d])) $c['c'] = 1; // bölünmüş 24’ün devamı geçiş değil
+        if ((int)$r['counted']) $c['c'] = 1;
         if ($st === 'called') $c['st'] = 'called';
         unset($c);
         if (!isset($log[$d]['names'][$k])) { $log[$d]['names'][$k] = true; $log[$d]['n']++; }
@@ -1133,6 +1150,7 @@ function pl_my_blocks(array $me): array
     $out = [];
     foreach (all("SELECT date, name, user_id, unit, period, status FROM placements WHERE date >= ? AND date <= ? AND status NOT IN ('off', 'removed') ORDER BY date, period = 'night', id", [$from, $to]) as $r) {
         if ((int)$r['user_id'] !== (int)$me['id'] && !names_match((string)$r['name'], (string)$me['name'])) continue;
+        if (isset(($GLOBALS['PL_TAILS'] ??= pl_split_tails())[swap_key((string)$r['name']) . '|' . $r['date']])) continue; // önceki günün bloğunun devamı
         $lbl = $r['status'] === 'standby' ? 'Nöbete gelecek' : pl_unit_label((string)$r['unit']);
         $out[$r['date']] = isset($out[$r['date']]) && $out[$r['date']] !== $lbl ? $out[$r['date']] . ' / ' . $lbl : $lbl;
     }

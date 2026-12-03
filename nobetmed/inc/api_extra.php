@@ -137,6 +137,7 @@ function a_shifts_mine2(): void
     $rows = shifts_for_user($me, $from, $to);
     $moves = [];
     foreach (all('SELECT date, name, user_id, unit, to_side, from_side, counted, method FROM side_moves WHERE date >= ? AND date <= ?', [$from, $to]) as $m) {
+        if (function_exists('pl_split_tails') && isset(pl_split_tails()[swap_key((string)$m['name']) . '|' . $m['date']])) continue; // bölünmüş 24’ün devamı
         if ((int)($m['user_id'] ?? 0) === (int)$me['id'] || names_match((string)$m['name'], (string)$me['name'])) $moves[$m['date']] = ['unit' => $m['unit'], 'counted' => (bool)$m['counted'], 'method' => $m['method']];
     }
     out(['entries' => array_map('shift_row_out', $rows), 'moves' => (object)$moves, 'has_data' => (bool)val('SELECT COUNT(*) FROM roster_shifts'), 'name' => $me['name']]);

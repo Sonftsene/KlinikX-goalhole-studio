@@ -8,10 +8,12 @@
 // 5) Ayar yönetici ayarlarında (Nöbet) ve Taraf ayar penceresinde.
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const BASE = process.argv[2] || 'http://localhost:8240/';
 const OUT = process.argv[3] || '.';
+const SITE = process.argv[4] || '.';
 const errors = [];
 const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP localhost 127.0.0.1'] });
 const step = (s) => console.log('✓', s);
@@ -98,6 +100,23 @@ try {
   const nextM = await cnt(`${ym1}-03`);
   if (inM !== 1) fail(`aynı ay içinde geçiş sayısı 1 değil: ${inM}`);
   if (nextM !== 0) fail(`ayın 1’inde sayı sıfırlanmadı: ${nextM}`);
+  // Blok sayıları da (A / B / C sütunları) aylık (4.62.4): bu ay T2 blok 1, sonraki ay 0
+  const unitsOf = async (date) => { const x = await call(A, 'placement.day', { date }); const p = x.people.find((y) => y.name === E); return p ? p.units || {} : null; };
+  const uIn = await unitsOf(d(10)), uNext = await unitsOf(`${ym1}-03`);
+  if (!uIn || uIn['T2 blok'] !== 1) fail('bu ayın blok sayısı yanlış: ' + JSON.stringify(uIn));
+  if (!uNext || (uNext['T2 blok'] || 0) !== 0) fail('blok sayıları ayın 1’inde sıfırlanmadı: ' + JSON.stringify(uNext));
+  // Eski kurala göre kaydedilmiş 1’i parçası (ay sonu 24’ünün devamı): blok, geçiş, ay tablosu ve gün yerleşiminde görünmez
+  const sq = (v) => "'" + String(v).replace(/'/g, "''") + "'";
+  execFileSync('php', ['-r', `require '${path.join(SITE, 'inc/bootstrap.php')}'; db(); q("INSERT INTO placements (date, name, side, unit, code, period, method, counted, created_at, status) VALUES (${sq(first1)}, ${sq(E)}, 'ta', 'T2 blok', '24 8', 'night', 'elle', 1, ?, 'work')", [now()]);`]);
+  const mo1 = await call(A, 'placement.month', { month: ym1 });
+  const placed1 = Object.keys((mo1.placed || {})[first1] || {});
+  const st1 = (mo1.stats || []).find((x) => x.name === E);
+  const day1 = await call(A, 'placement.day', { date: first1 });
+  if (placed1.length) fail(`${first1} parçası ay tablosunda blok olarak görünüyor: ` + JSON.stringify(placed1));
+  if (st1 && (st1.month || (st1.units && st1.units['T2 blok']))) fail('1’i parçası blok / geçiş sayıldı: ' + JSON.stringify(st1));
+  if ((day1.saved || []).some((x) => x.name === E)) fail('1’i parçası gün yerleşiminde görünüyor');
+  execFileSync('php', ['-r', `require '${path.join(SITE, 'inc/bootstrap.php')}'; db(); q("DELETE FROM placements WHERE date = ${sq(first1)} AND name = ${sq(E)}");`]);
+  step(`blok sayıları aylık (bu ay T2: ${uIn && uIn['T2 blok']}, sonraki ay: ${(uNext && uNext['T2 blok']) || 0}); eskiden kaydedilmiş ${first1} parçası blok / geçiş / ay tablosu / gün yerleşiminde yok`);
   const mon = await call(A, 'placement.month', { month: ym }).catch(() => null);
   void mon;
   await set(false);

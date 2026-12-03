@@ -913,7 +913,7 @@ function plDrawMonth() {
         <td><b class="${r.month ? 'pl-hot' : 'faint'}">${r.month}</b></td><td><b>${r.total}</b></td>
         ${units.map((u) => html`<td class="${(r.units[u.unit] || 0) ? '' : 'faint'}">${r.units[u.unit] || 0}</td>`)}
         <td>${r.last_unit ? html`<span class="pl-ul sm tone-${plUnitInfo(r.last_unit, d).tone}" title="${plLabel(r.last_unit, d)}">${plLetter(r.last_unit, d)}</span> <span class="tiny faint">${plShortDate(r.last_date)}</span>` : html`<span class="faint">—</span>`}</td></tr>`)}</tbody></table></div>
-    <p class="tiny faint pl-foot">Geçiş: karşı taraftaki blokta gece içeren nöbet (16-08 veya 24 saat). 08-16, ${d.team.name} ve oflanan dönem sayılmaz.${d.since ? ` Sayım ${fmtDate(d.since, true)} tarihinden beri.` : ''}${d.month_reset ? ' Sayılar her ayın 1’inde 08:00’de sıfırlanır (geçmiş aylar kayıtta).' : ''} Bölünmüş 24’ün ertesi günkü 00-08 parçası ayrıca geçiş sayılmaz.</p></div>`;
+    <p class="tiny faint pl-foot">Geçiş: karşı taraftaki blokta gece içeren nöbet (16-08 veya 24 saat). 08-16, ${d.team.name} ve oflanan dönem sayılmaz.${d.since ? ` Sayım ${fmtDate(d.since, true)} tarihinden beri.` : ''}${d.month_reset ? ' Geçiş ve blok (A / B / C …) sayıları her ayın 1’inde 08:00’de sıfırlanır (geçmiş aylar kayıtta).' : ''} Bölünmüş 24’ün ertesi günkü 00-08 parçası ayrıca geçiş sayılmaz.</p></div>`;
 
   // Sorumlular ekibi
   const team = d.team;
