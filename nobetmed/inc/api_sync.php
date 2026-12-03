@@ -303,7 +303,7 @@ function side_day_data(string $date): array
             $row = $p['days'][$date] ?? null;
             if (!$row || $row['kind'] !== 'shift') continue;
             // Önceki günün gece yarısına kadar süren nöbetinin devamı (00-08): ayrı aday değil (4.62.4)
-            if (function_exists('pl_is_tail') && pl_is_tail($row) && pl_is_head($p['days'][$prev] ?? null)) continue;
+            if (function_exists('pl_is_tail') && pl_is_tail($row) && (pl_is_head($p['days'][$prev] ?? null) || pl_is_continuation($k, $date, $row))) continue;
             $list[] = ['name' => $p['name'], 'title' => $p['title'], 'code' => $row['code'], 'label' => $row['label'], 'hours' => $row['hours'] !== null ? (int)$row['hours'] : null,
                 'night' => shift_is_night($row), 'total' => $counts[$k]['total'] ?? 0, 'month' => $counts[$k]['month'] ?? 0,
                 'moved' => isset($moved[$k]) ? ['id' => (int)$moved[$k]['id'], 'unit' => $moved[$k]['unit'], 'to' => $moved[$k]['to_side']] : null];

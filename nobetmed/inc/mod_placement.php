@@ -141,13 +141,14 @@ function pl_split_tails(): array
     $rids = array_values(array_filter(array_map(fn($sd) => (int)($sd['roster_id'] ?? 0), pl_sides())));
     if (!$rids) return [];
     $in = implode(',', $rids);
-    $sel = "SELECT s.roster_id, s.name, s.date, s.start_time, s.end_time, s.kind FROM roster_shifts s JOIN rosters r ON r.id = s.roster_id AND r.parsed_file_id = s.file_id WHERE s.roster_id IN ($in) AND s.kind = 'shift'";
+    $sel = "SELECT s.roster_id, s.name, s.date, s.start_time, s.end_time, s.kind FROM roster_shifts s JOIN rosters r ON r.id = s.roster_id AND r.parsed_file_id = s.file_id WHERE s.kind = 'shift'";
+    // Baş (gece yarısında biten) herhangi bir nöbet listesinde, kuyruk (ertesi gün 00-08) taraf listesinde — ay değişince kişi başka basamakta olabilir
     $head = [];
-    foreach (all($sel . " AND s.end_time IN ('24:00', '00:00')") as $r) if (pl_is_head($r)) $head[$r['roster_id'] . '|' . swap_key((string)$r['name']) . '|' . date('Y-m-d', strtotime($r['date'] . ' +1 day'))] = true;
+    foreach (all($sel . " AND r.kind <> 'tablo' AND s.end_time IN ('24:00', '00:00')") as $r) if (pl_is_head($r)) $head[swap_key((string)$r['name']) . '|' . date('Y-m-d', strtotime($r['date'] . ' +1 day'))] = true;
     $o = [];
-    if ($head) foreach (all($sel . " AND s.start_time IN ('00:00', '24:00')") as $r) {
+    if ($head) foreach (all($sel . " AND s.roster_id IN ($in) AND s.start_time IN ('00:00', '24:00')") as $r) {
         $k = swap_key((string)$r['name']) . '|' . $r['date'];
-        if (isset($head[$r['roster_id'] . '|' . $k]) && pl_is_tail($r)) $o[$k] = true;
+        if (isset($head[$k]) && pl_is_tail($r)) $o[$k] = true;
     }
     return $o;
 }
@@ -163,7 +164,7 @@ function pl_tail_cleanup(): void
     if ($done) return;
     $done = true;
     try {
-        $sig = (int)val('SELECT COUNT(*) FROM roster_shifts') . ':' . (int)val('SELECT MAX(id) FROM roster_shifts');
+        $sig = 'v2:' . (int)val('SELECT COUNT(*) FROM roster_shifts') . ':' . (int)val('SELECT MAX(id) FROM roster_shifts'); // v2: listeler arası devam (4.62.5)
         if (setting('pl_tail_sig') === $sig) return;
         $tails = pl_split_tails();
         $n = 0;
@@ -174,6 +175,28 @@ function pl_tail_cleanup(): void
         set_setting('pl_tail_sig', $sig);
         if ($n) pl_records_reset();
     } catch (Throwable $e) { error_log('[dupcii] taraf parça temizliği: ' . $e->getMessage()); }
+}
+
+/**
+ * O gün gece yarısında biten nöbeti (“8 24”, “16 24”) olan kişiler: [kişi anahtarı => true]. Tüm nöbet listeleri (güncel dosya):
+ * 30 Kasım “8 24” bir basamağın Kasım sekmesinde, 1 Aralık “24 8” başka basamağın Aralık sekmesinde olabilir (4.62.5).
+ */
+function pl_heads_on(string $date): array
+{
+    static $c = [];
+    $ck = ($GLOBALS['PL_GEN'] ?? 0) . '|' . $date;
+    if (isset($c[$ck])) return $c[$ck];
+    $o = [];
+    foreach (all("SELECT s.name, s.start_time, s.end_time, s.kind FROM roster_shifts s JOIN rosters r ON r.id = s.roster_id AND r.parsed_file_id = s.file_id WHERE r.kind <> 'tablo' AND s.date = ? AND s.kind = 'shift' AND s.end_time IN ('24:00', '00:00')", [$date]) as $r) {
+        if (pl_is_head($r) && !(function_exists('rules_is_excluded') && rules_is_excluded((string)$r['name']))) $o[swap_key((string)$r['name'])] = true;
+    }
+    return $c[$ck] = $o;
+}
+
+/** Bu satır, kişinin önceki gün gece yarısında biten nöbetinin devamı mı (hangi listede olursa olsun) */
+function pl_is_continuation(string $key, string $date, array $row): bool
+{
+    return pl_is_tail($row) && isset(pl_heads_on(date('Y-m-d', strtotime($date . ' -1 day')))[$key]);
 }
 
 /** Gece yarısında biten parça (ör. “8 24”, “16 24”): ertesi günün 00-08’i bunun devamıdır */
@@ -205,7 +228,7 @@ function pl_day_people(string $date): array
         foreach (pl_tl($sd['roster_id'], $prev, $date) as $k => $p) {
             $row = $p['days'][$date] ?? null;
             if (!$row || $row['kind'] !== 'shift' || isset($out[$k])) continue;
-            if (pl_is_tail($row) && pl_is_head($p['days'][$prev] ?? null)) continue;
+            if (pl_is_tail($row) && (pl_is_head($p['days'][$prev] ?? null) || pl_is_continuation($k, $date, $row))) continue;
             $per = shift_periods($row);
             if (!$per) continue;
             $out[$k] = ['key' => $k, 'name' => (string)$p['name'], 'title' => $p['title'], 'side' => $sd['key'], 'roster_id' => (int)$sd['roster_id'],

@@ -66,8 +66,10 @@ try {
     { name: E, date: d(20), ...S824 }, { name: E, date: d(21), ...S08 },
     { name: E, date: d(last), ...S824 }, { name: E, date: first1, ...S248 },
     { name: E, date: `${ym1}-03`, ...N }, // yeni ayda geçiş sayısını okumak için
+    { name: B, date: d(last), ...S824 },
   ]);
-  const r2 = await mk('Taraf ay T2', [{ name: B, date: d(5), ...N }]);
+  // Burak: ay sonu “8 24” T1 listesinde, ayın 1’i “24 8” T2 listesinde (ay değişince başka basamağa geçmiş) — tek nöbet (4.62.5)
+  const r2 = await mk('Taraf ay T2', [{ name: B, date: d(5), ...N }, { name: B, date: first1, ...S248 }]);
   const sides = [
     { key: 'ta', name: 'Taraf ay T1', roster_id: r1, units: ['T1 blok'], cross_in: [], max_streak: 0 },
     { key: 'tb', name: 'Taraf ay T2', roster_id: r2, units: ['T2 blok'], cross_in: [], max_streak: 0 },
@@ -83,7 +85,8 @@ try {
   if (elif(await who(d(11)))) fail(`${d(11)} “24 8” parçası ayrı nöbet sayıldı (sonraki güne sarktı)`);
   if (elif(await who(d(21)))) fail(`${d(21)} “0 8” parçası ayrı nöbet sayıldı`);
   if (elif(await who(first1))) fail(`ay başı ${first1} “24 8” parçası ayrı nöbet / geçiş sayıldı`);
-  step(`ayar açık: ${d(10)} “8 24” + ${d(11)} “24 8”, ${d(20)} + ${d(21)} “0 8” ve ay sonu ${d(last)} + ${first1} “24 8” tek nöbet; ertesi günün parçası ayrı geçiş sayılmıyor`);
+  if ((await who(first1)).some((x) => x.name === B)) fail(`${first1} “24 8” başka listede (T2) olunca ayrı nöbet sayıldı (ay sonu T1’de “8 24”)`);
+  step(`ayar açık: ${d(10)} “8 24” + ${d(11)} “24 8”, ${d(20)} + ${d(21)} “0 8” ve ay sonu ${d(last)} + ${first1} “24 8” tek nöbet (başka basamağın listesinde olsa da); ertesi günün parçası ayrı geçiş sayılmıyor`);
   await set(false);
   if (elif(await who(d(11))) || elif(await who(first1))) fail('ayar kapalıyken ertesi günün parçası ayrı nöbet sayıldı');
   step('ayar kapalı: ertesi günün “24 8” parçası yine ayrı sayılmıyor');
@@ -111,6 +114,7 @@ try {
   const php = (code) => execFileSync('php', ['-r', `require '${path.join(SITE, 'inc/bootstrap.php')}'; db(); ${code}`]).toString();
   php(`q("INSERT INTO placements (date, name, side, unit, code, period, method, counted, created_at, status) VALUES (${sq(first1)}, ${sq(E)}, 'ta', 'T2 blok', '24 8', 'night', 'elle', 1, ?, 'work')", [now()]);
     q("INSERT INTO placements (date, name, side, unit, code, period, method, counted, created_at, status) VALUES (${sq(first1)}, ${sq(E)}, 'ta', 'T1 blok', '', 'day', 'elle', 0, ?, 'called')", [now()]);
+    q("INSERT INTO placements (date, name, side, unit, code, period, method, counted, created_at, status) VALUES (${sq(first1)}, ${sq(B)}, 'tb', 'T1 blok', '24 8', 'night', 'elle', 1, ?, 'work')", [now()]);
     set_setting('pl_tail_sig', '');`); // güncelleme öncesi durum: temizlik henüz yapılmamış
   const mo1 = await call(A, 'placement.month', { month: ym1 });
   const cell1 = ((mo1.placed || {})[first1] || {});
@@ -119,6 +123,8 @@ try {
   const day1 = await call(A, 'placement.day', { date: first1 });
   const left = php(`echo json_encode(all("SELECT status, unit FROM placements WHERE date = ${sq(first1)} AND name = ${sq(E)}"));`);
   if (/"work"/.test(left)) fail(`${first1} eski parça kaydı temizlenmedi: ` + left);
+  const leftB = php(`echo json_encode(all("SELECT status FROM placements WHERE date = ${sq(first1)} AND name = ${sq(B)}"));`);
+  if (leftB !== '[]') fail(`${first1} başka listedeki parça kaydı (Burak) temizlenmedi: ` + leftB);
   if (!/"called"/.test(left)) fail('aynı gün ayrıca çağrılma kaydı da silindi: ' + left);
   if (ek && (cell1[ek].u || []).includes('T2 blok')) fail(`${first1} parçası ay tablosunda T2 blok olarak görünüyor: ` + JSON.stringify(cell1[ek]));
   if (st1 && st1.units && st1.units['T2 blok']) fail('1’i parçası blok sayıldı: ' + JSON.stringify(st1));
