@@ -1490,9 +1490,9 @@ Ay gece yarısında kapanan birimlerde ayın son günü tutulan 24 saatlik nöbe
 - **Mesaj dosyaları:** Silinen mesajın ya da kişinin temizlediği / çöp kutusuna taşınan sohbet geçmişinin dosyası artık bağlantıyla da açılmaz.
 
 ## 94. PRO rozeti ve sistem yöneticisinin genel ayarları (4.66.0)
-**PRO rozeti:** Kendi ücretli aboneliği etkin olan kişi (ek süre dahil), kendi ekranında profil resminin köşesinde küçük bir **PRO** rozeti görür: grafit ve gümüş metalik bir kapsül, içinde EKG ritmi. Hesabım sayfasında “Pro üyesiniz · paket · bitiş tarihi” satırı çıkar.
+**PRO rozeti:** Pro olan kişi (kendi ödediği, kişiye ya da birime verilen; ek süre dahil), kendi ekranında profil resminin köşesinde küçük bir **PRO** rozeti görür: grafit ve gümüş metalik bir kapsül, içinde EKG ritmi. Hesabım sayfasında “Pro üyesiniz · paket · bitiş tarihi” satırı çıkar.
 - Rozet **yalnız kişinin kendisine** görünür; kişi kartı, mesajlar, listeler ve yönetici ekranlarında hiç yoktur.
-- Deneme sürümündeki, ücretsiz tanımlanan, birimi kurumca ödenen ya da yönetici / sorumlu olduğu için ücretsiz kullanan kişiler PRO sayılmaz.
+- 4.66.1’den beri: kişiye ya da birime Pro verildiğinde (ödenmiş ya da sistem yöneticisinin ücretsiz tanımladığı) o kişiler de, birim yöneticisi ve sorumlular dahil, kendi ekranlarında PRO görür. Herkes yalnız kendi rozetini görür. Yalnız deneme sürümündekiler ve yalnız yönetici olduğu için ücretsiz kullananlar (kendisine ya da birimine Pro verilmemişse) PRO sayılmaz.
 - **Sistem paneli › Abonelik ve ödeme › PRO rozeti:** rozeti aç / kapat, boyut (%30–120; varsayılan %50), nerede görüneceği (profil köşesi, ana sayfa selamlaması, bilgisayarda menüdeki ad, Hesabım), kendi görselinizi yükleme (PNG, WebP, JPG ya da SVG; en fazla 300 KB; SVG’de betik kabul edilmez). Canlı önizleme açık ve koyu zeminde görünür. **Tümünü varsayılana döndür** her zaman ilk tasarıma döner.
 
 **Genel ayarlar artık sistem yöneticisinde:** “Tüm birimlerin ayarları” (ya da hastane ayarları) şablonunda şu gruplar eklendi; uygulanınca tüm birimlere yazılır, istenirse kilitlenir:

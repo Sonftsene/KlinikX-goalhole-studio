@@ -76,6 +76,24 @@ try {
   if (await E.p.evaluate(() => !!S.pro)) fail('denemedeki kişi PRO gösterildi');
   php(`require_once NM_ROOT . '/inc/billing.php'; bl_sub_put('${proKey}', ['status' => 'active', 'current_end' => date('Y-m-d H:i:s', time() + 30 * 86400)], 'test', 'yeniden etkin');`);
   step('PRO: ücretli abonede profil köşesinde küçük (12 px) metalik kapsül, Hesabım’da “Pro üyesiniz”; başkası görmez, kişi listesinde yok, denemede yok');
+  // Kişiye Pro verildi (sistem yöneticisi ücretsiz tanımı) → PRO
+  php(`require_once NM_ROOT . '/inc/billing.php'; bl_sub_put('${proKey}', ['status' => 'comp'], 'test', 'kişiye pro');`);
+  await reload(E.p);
+  if (!(await E.p.evaluate(() => !!S.pro))) fail('kişiye verilen Pro rozeti göstermedi');
+  // Birime Pro verildi → birimdeki herkes (yönetici dahil) kendi ekranında görür
+  php(`require_once NM_ROOT . '/inc/billing.php'; bl_sub_put('${def.tk}', ['status' => 'comp'], 'test', 'birime pro');`);
+  const A0 = await ctx('ayse-pro'); await login(A0.p, 'ayse@test.com', 'Sifre1234');
+  await reload(B.p);
+  if (!(await A0.p.evaluate(() => !!S.pro)) || !(await A0.p.locator('#topMe .pro-cap').count())) fail('birime Pro verilince birim yöneticisi rozeti görmedi');
+  if (!(await B.p.evaluate(() => !!S.pro))) fail('birime Pro verilince üye rozeti görmedi');
+  if (/"pro"|pro-cap/i.test(JSON.stringify(await call(B.p, 'people.list')))) fail('birim Pro iken kişi listesinde rozet bilgisi var');
+  php(`require_once NM_ROOT . '/inc/billing.php'; bl_ensure(); m_q('DELETE FROM bl_subs WHERE tkey = ?', ['${def.tk}']);`);
+  await reload(B.p);
+  if (await B.p.evaluate(() => !!S.pro)) fail('birimin Pro’su kaldırılınca rozet kalkmadı');
+  await A0.c.close();
+  php(`require_once NM_ROOT . '/inc/billing.php'; bl_sub_put('${proKey}', ['status' => 'active', 'current_end' => date('Y-m-d H:i:s', time() + 30 * 86400)], 'test', 'yeniden ödemeli');`);
+  await reload(E.p);
+  step('kişiye Pro verilince ve birime Pro verilince (birim yöneticisi ve üye dahil) herkes kendi rozetini görüyor; kişi listesinde yok; birimin Pro’su kalkınca rozet kalktı');
 
   // ---- 1) Sistem yöneticisi ayarları ----
   const sa = JSON.parse(php(`$u = m_one('SELECT id, email, totp_secret FROM superadmins WHERE totp_on = 1'); $u['last'] = (int)m_setting('totp_last_' . $u['id'], '0'); echo json_encode($u);`));
@@ -139,7 +157,7 @@ try {
 } catch (e) {
   fail('beklenmeyen hata: ' + (e && e.stack || e));
 } finally {
-  try { php(`m_q('DELETE FROM bl_subs WHERE tkey = ?', ['${proKey}']); m_q("DELETE FROM m_settings WHERE k IN ('pro_badge', 'pro_badge_img', 'site_url_fixed')");`); } catch (e) { fail('temizlik: ' + e.message); }
+  try { php(`m_q('DELETE FROM bl_subs WHERE tkey IN (?, ?)', ['${proKey}', '${def.tk}']); m_q("DELETE FROM m_settings WHERE k IN ('pro_badge', 'pro_badge_img', 'site_url_fixed')");`); } catch (e) { fail('temizlik: ' + e.message); }
 }
 await browser.close();
 if (errors.length) { console.log('\nHATALAR:\n' + errors.join('\n')); process.exit(1); }

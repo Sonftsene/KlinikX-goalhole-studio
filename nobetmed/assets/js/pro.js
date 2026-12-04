@@ -1,4 +1,4 @@
-/* dupcii — PRO rozeti (4.66.0): ücretli aboneliği etkin olan kişiye, yalnız kendi ekranında.
+/* dupcii — PRO rozeti (4.66.0): Pro verilmiş kişiye (kendi ödediği, kişiye ya da birime verilen), yalnız kendi ekranında.
    Varsayılan görsel: grafit + gümüş metalik kapsül, EKG ritmi ve PRO. Boyut, yerleşim ve görsel sistem yöneticisi ayarıdır (S.pro). */
 'use strict';
 
@@ -36,7 +36,7 @@ function proSaDraw(box) {
   const img = PRO_SA.img === undefined ? c.img : (PRO_SA.img || null);
   setHTML(box, html`<div class="card card-pad stack" id="proSa">
     <div><h3 style="font-size:15px">${icon('star', 'sm')} PRO rozeti</h3>
-      <p class="small muted">Ücretli aboneliği etkin olan kişi kendi ekranında görür; başkalarına (kişi kartı, mesajlar, listeler, yöneticiler) hiç gösterilmez. Deneme ve ücretsiz tanımlı hesaplarda görünmez.</p></div>
+      <p class="small muted">Pro olan herkes (kendi ödeyen, kişiye ya da birime Pro verilen; birim yöneticileri dahil) yalnız kendi ekranında görür; başkalarına (kişi kartı, mesajlar, listeler, yöneticiler) hiç gösterilmez. Deneme sürümünde görünmez.</p></div>
     <label class="switch"><input type="checkbox" id="proOn" ${c.on ? raw('checked') : ''}><span class="track"></span><span class="s-text"><b>Rozet açık</b><span>Kapatılırsa hiçbir yerde görünmez</span></span></label>
     <div class="field"><label>Boyut <span class="tiny faint" id="proSzV">${Math.round(c.size * 100)}%</span></label>
       <input type="range" id="proSz" min="30" max="120" step="2" value="${Math.round(c.size * 100)}" style="width:100%"><p class="hint">Varsayılan ${Math.round(D.default.size * 100)}%. Profil köşesindeki boyuttur; diğer yerler buna göre ölçeklenir.</p></div>

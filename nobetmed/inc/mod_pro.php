@@ -1,6 +1,6 @@
 <?php
 /**
- * PRO rozeti (4.66.0) — ücretli aboneliği etkin olan kişiye, yalnız kendi ekranında.
+ * PRO rozeti (4.66.0) — Pro verilmiş kişiye (kendi ödediği, kişiye ya da birime verilen; yöneticiler dahil), yalnız kendi ekranında.
  * Başkalarına (kişi kartı, mesaj, listeler, yönetici ekranları) hiçbir zaman gösterilmez.
  * Varsayılan: grafit + gümüş metalik kapsül, içinde EKG ritmi ve PRO; profil resminin köşesinde, küçük boy.
  * Sistem yöneticisi Abonelik sekmesinden boyutu, yerleşim yerlerini değiştirir, kendi görselini yükler; “Varsayılana dön” her zaman vardır.
@@ -30,15 +30,24 @@ function pro_cfg_put(array $c): void
 {
     m_q('INSERT OR REPLACE INTO m_settings (k, v) VALUES (?, ?)', ['pro_badge', json_encode($c, JSON_UNESCAPED_UNICODE)]);
 }
-/** Kişinin kendi ücretli aboneliği etkin mi (ek süre dahil). Deneme, ücretsiz tanımlı, birimce ödenmiş ya da yönetici olduğu için ücretsiz olan PRO sayılmaz. */
-function pro_is(array $me): bool
+/**
+ * PRO mu (4.66.1): birime ya da kişiye verilmiş Pro — ödenmiş (ek süre dahil) ya da sistem yöneticisinin ücretsiz tanımladığı.
+ * Birim yöneticisi ve sorumlular dahil. Yalnız deneme sürümü PRO sayılmaz. Dönen: null ya da ['ends' => …, 'plan' => …]
+ */
+function pro_state(array $me): ?array
 {
-    if (!empty($me['sa_virtual']) || !empty($me['view_as']) || !function_exists('bl_on') || !bl_on() || !function_exists('bl_state_cur')) return false;
-    $s = bl_state_cur();
-    $m = $s['enforce'] ? (string)$s['mode'] : (string)($s['real_mode'] ?? '');
-    // Birimin tamamı kurumca ödendiyse (sponsor) kişi kendisi abone olmamıştır
-    return in_array($m, ['active', 'grace'], true) && ($s['status'] ?? '') === 'active' && empty($s['sponsor']);
+    if (!empty($me['sa_virtual']) || !empty($me['view_as']) || !function_exists('bl_on') || !bl_on() || !function_exists('bl_sub')) return null;
+    $tk = (string)nm_tenant()['tkey'];
+    $ok = function (string $key): ?array {
+        $sub = bl_sub($key);
+        if (!in_array($sub['status'], ['active', 'comp'], true)) return null; // kaydı yok / deneme / askıda: bl_state deneme başlatmasın
+        $x = bl_state($key);
+        $m = (string)($x['real_mode'] ?? $x['mode']);
+        return in_array($m, ['active', 'grace', 'comp'], true) ? ['ends' => $m === 'comp' ? null : ($x['ends'] ?? null), 'plan' => $x['plan']['name'] ?? null] : null;
+    };
+    return $ok(bl_pkey($tk, (int)$me['id'])) ?? $ok($tk); // önce kişiye verilen, yoksa birime verilen
 }
+function pro_is(array $me): bool { return pro_state($me) !== null; }
 function pro_out(array $c): array
 {
     return ['size' => $c['size'], 'places' => $c['places'], 'img' => $c['img_v'] ? 'api.php?action=probadge&v=' . $c['img_v'] : null];
@@ -46,10 +55,10 @@ function pro_out(array $c): array
 
 $GLOBALS['NM_BOOT'][] = function (array $me): array {
     try { $c = pro_cfg(); } catch (Throwable $e) { return []; }
-    if (!$c['on'] || !$c['places'] || !pro_is($me)) return [];
-    $o = pro_out($c);
-    try { $s = bl_state_cur(); $o['ends'] = $s['ends'] ?? null; $o['plan'] = $s['plan']['name'] ?? null; } catch (Throwable $e) { /* */ }
-    return ['pro' => $o];
+    if (!$c['on'] || !$c['places']) return [];
+    try { $st = pro_state($me); } catch (Throwable $e) { $st = null; }
+    if (!$st) return [];
+    return ['pro' => pro_out($c) + $st];
 };
 
 /** Yüklenen rozet görseli (giriş yapmış herkes alabilir; yalnız PRO olana gösterilir) */
