@@ -78,7 +78,7 @@ function a_gsync_source_save(): void
     } else {
         $purpose = s('purpose', 10) === 'tablo' ? 'tablo' : 'nobet';
         q('INSERT INTO gs_sources (sheet_id, name, purpose, created_at, mask_mode, mask_cols) VALUES (?, ?, ?, ?, ?, ?)',
-            [$sheet, $name, $purpose, now(), $purpose === 'tablo' ? 'surname' : 'none', $purpose === 'tablo' ? 'Hastanın Adı Soyadı' : null]);
+            [$sheet, $name, $purpose, now(), $purpose === 'tablo' ? 'bed' : 'none', $purpose === 'tablo' ? 'Hastanın Adı Soyadı' : null]);
         $id = insert_id();
         if ($purpose === 'tablo') {
             q("INSERT INTO rosters (name, sort, created_at, kind, src_on, src_tab, src_source) VALUES (?, ?, ?, 'tablo', 1, '*', ?)", [$name, (int)val('SELECT COALESCE(MAX(sort), 0) + 1 FROM rosters'), now(), $id]);
@@ -93,7 +93,7 @@ function a_gsync_source_mask(): void
 {
     $me = need_admin();
     $src = gs_source((int)i('id')) ?? fail('Tablo bulunamadı.', 404);
-    $mode = in_array(s('mode', 10), ['surname', 'initials', 'none'], true) ? s('mode', 10) : 'surname';
+    $mode = in_array(s('mode', 10), ['bed', 'surname', 'initials', 'none'], true) ? s('mode', 10) : 'bed';
     $cols = implode("\n", array_slice(array_filter(array_map('trim', preg_split('/[,;\n]+/u', s('cols', 600)) ?: []), fn($x) => $x !== ''), 0, 10));
     if ($mode !== 'none' && $cols === '') fail('Kısaltılacak sütunun başlığını yazın (ör. Hastanın Adı Soyadı).');
     gs_src_set((int)$src['id'], ['mask_mode' => $mode, 'mask_cols' => $cols ?: null, 'hash' => null]);

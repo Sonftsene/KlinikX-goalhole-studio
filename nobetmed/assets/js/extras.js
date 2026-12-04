@@ -1058,7 +1058,14 @@ function passkeyErr(e) {
   return e instanceof Error ? e : new Error(String(e));
 }
 async function passkeyAdd() {
-  const o = (await api('passkey.reg.begin')).publicKey;
+  let o;
+  try { o = (await api('passkey.reg.begin')).publicKey; } catch (e) {
+    if (e.status !== 428) throw e;
+    // Son girişin üstünden zaman geçtiyse: hesabın sahibi olduğunu şifreyle doğrula (4.64.0)
+    const password = await promptDialog({ title: 'Şifrenizi girin', label: 'Güvenlik için mevcut şifreniz', ok: 'Devam', password: true });
+    if (!password) throw new Error('İptal edildi.');
+    o = (await api('passkey.reg.begin', { password })).publicKey;
+  }
   const publicKey = { ...o, challenge: b64uToBuf(o.challenge), user: { ...o.user, id: b64uToBuf(o.user.id) }, excludeCredentials: (o.excludeCredentials || []).map((c) => ({ ...c, id: b64uToBuf(c.id) })) };
   let cred;
   try { cred = await navigator.credentials.create({ publicKey }); } catch (e) { throw passkeyErr(e); }
@@ -1300,7 +1307,7 @@ async function renderInvite(token) {
       <div class="field"><label>Ad soyad</label><input class="input" name="name" value="${inv.name || ''}" ${personal ? raw('readonly') : ''} required minlength="3" autocomplete="name"></div>
       ${!personal ? html`<div class="grid2"><div class="field"><label>Unvan</label><select class="select" name="title_id">${options(S.titles, inv.title_id, 'Seçin')}</select></div>
         <div class="field"><label>Birim</label><select class="select" name="unit_id" ${inv.unit_id ? raw('disabled') : ''}>${options(S.units, inv.unit_id, 'Seçin')}</select></div></div>` : ''}
-      <div class="field"><label>E-posta</label><input class="input" type="email" name="email" value="${inv.email || ''}" required autocomplete="email"></div>
+      <div class="field"><label>E-posta</label><input class="input" type="email" name="email" value="${inv.email || ''}" ${personal && inv.email ? raw('readonly') : ''} required autocomplete="email">${personal && inv.email ? html`<p class="hint">Davet bu adrese gönderildi; hesap bu adresle açılır.</p>` : ''}</div>
       <div class="field"><label>Şifre</label>${pwField('password', 'En az 8 karakter', 'new-password')}</div>
       <div class="form-error hidden" data-err></div>
       <button class="btn primary block" type="submit">Hesabımı oluştur</button>
@@ -1424,7 +1431,7 @@ function settingsExtrasHtml(A) {
   return html`
     ${brandCardHtml()}
     <div class="card card-pad stack" data-sec="bildirim">
-      <div><h3 style="font-size:15px">${icon('clock', 'sm')} Hatırlatmalar ve sabah özeti</h3><p class="small muted">Kendiliğinden çalışır. Tam saatinde gitmesi için hPanel’de zamanlanmış görev (Cron Jobs) kurun — Kurulum rehberi, 13. bölüm.</p></div>
+      <div><h3 style="font-size:15px">${icon('clock', 'sm')} Hatırlatmalar ve sabah özeti</h3><p class="small muted">Kendiliğinden çalışır.${S.tenant && S.tenant.sys ? ' Zamanlanmış görevler sunucuda sistem yöneticisince tüm birimler için kuruludur; sizin bir şey yapmanız gerekmez.' : ' Tam saatinde gitmesi için hPanel’de zamanlanmış görev (Cron Jobs) kurun — Kurulum rehberi, 13. bölüm.'}</p></div>
       ${SWX('shift_remind_on', A.shift_remind_on, 'Nöbetten bir gün önce hatırlat', 'Nöbet listesinde adı geçen kişiye e-posta ve telefon bildirimi.')}
       <div class="row wrap"><span class="small muted">Hatırlatma saati</span>${hours('shift_remind_hour', A.shift_remind_hour)}</div>
       ${SWX('digest_on', A.digest_on, 'Sabah özeti e-postası', '“Sabah özeti” seçenlere her sabah tek e-posta: bugünkü nöbet, yeni duyurular, okunacaklar, onay bekleyenler.')}
@@ -1553,7 +1560,7 @@ async function mountSetupBox(box) {
     [st.parsed, 'Nöbetleri okut', 'Listeyi bir kez açmanız yeterli. Takvimim ve hatırlatmalar buradan beslenir.', '#/nobet'],
     [team, 'Ekibi davet et' + (st.roster_people ? ` (${st.matched}/${st.roster_people})` : ''), 'QR kod veya nöbet listesinden kişiye özel davet bağlantısı.', '#/yonetim/kullanicilar'],
     [st.mail, 'E-posta gönderimini ayarla', 'Duyuru, hatırlatma ve şifre e-postaları için.', '#/yonetim/ayarlar/bildirim'],
-    [st.cron, 'Zamanlanmış görevi kur', 'Hatırlatmalar saatinde gitsin: hPanel › Cron Jobs (Kurulum rehberi, 13. bölüm).', '#/yonetim/ayarlar/bildirim'],
+    ...(st.cron_central ? [] : [[st.cron, 'Zamanlanmış görevi kur', 'Hatırlatmalar saatinde gitsin: hPanel › Cron Jobs (Kurulum rehberi, 13. bölüm).', '#/yonetim/ayarlar/bildirim']]),
     [location.protocol === 'https:' || !!window.NM_DEMO_API, 'Güvenli bağlantıyı (SSL) aç', 'Parmak izi girişi ve telefon bildirimleri için gerekli: hPanel › SSL.', ''],
   ];
   const done = items.filter((x) => x[0]).length;

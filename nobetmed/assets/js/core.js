@@ -650,19 +650,22 @@ function modOn(m) {
 }
 function canManage(m) {
   if (!S.me) return false;
-  if (S.me.role === 'admin') return true;
+  // Yönetici dahil: sistem yöneticisi bir bölümün yönetimini kısıtlamış olabilir (4.64.0)
   if (m && S.perm && S.perm[m]) return S.perm[m] === 'manage';
+  if (S.me.role === 'admin') return true;
   return S.me.role === 'editor';
 }
+/** Birim yöneticisinin yönetim yetkisi (kişi / rol / ayar) — sistem yöneticisi kapatabilir (4.64.0) */
+const adminCap = (c) => !!S.me && S.me.role === 'admin' && !(S.acaps && S.acaps[c] === false);
 /** Beklerken sayfa değişti mi? Geç gelen cevap yeni sayfanın üstüne çizilmesin (4.55.0): const gone = routeGone(); … if (gone()) return; */
 function routeGone() { const h = location.hash; return () => location.hash !== h; }
 function routeMod() { return ROUTE_MOD[(location.hash || '').replace(/^#\/?/, '').split(/[/?]/)[0]] || null; }
 /** Yayıncı mı? Modül sayfasında o modüldeki yetkiye göre (ör. üyeye “Eksik personel: Yönetir” verilmiş olabilir) */
 const isPublisher = () => { const m = routeMod(); return m ? canManage(m) : isPublisherBase(); };
 /** İçerik (duyuru) ekleyebilir mi: yönetici / sorumlu ya da rolünde “İçerik ekleme” açık (4.62.0) */
-const canCompose = () => !!S.me && (S.me.role === 'admin' || !!(S.perm && S.perm.icerik && S.perm.icerik !== 'off'));
+const canCompose = () => !!S.me && (S.perm && S.perm.icerik ? S.perm.icerik !== 'off' : S.me.role === 'admin');
 /** İçerikleri yönetir mi (yayımlar, onaylar, düzenler): yönetici ya da rolünde “İçerik ekleme: Yönetir” (sorumlular başlangıçta Yönetir) */
-const canPublishPost = () => !!S.me && (S.me.role === 'admin' || !!(S.perm ? S.perm.icerik === 'manage' : S.me.role === 'editor'));
+const canPublishPost = () => !!S.me && (S.perm && S.perm.icerik ? S.perm.icerik === 'manage' : (S.me.role === 'admin' || S.me.role === 'editor'));
 function catIcon(cat, size = '') {
   return html`<span class="cat-ico ${size} tone-${cat.color}">${icon(cat.icon)}</span>`;
 }
@@ -903,11 +906,12 @@ function confirmDialog({ title, text, ok = 'Onayla', danger = false }) {
   });
 }
 
-function promptDialog({ title, label, placeholder = '', ok = 'Kaydet', value = '', multiline = false, danger = false }) {
+function promptDialog({ title, label, placeholder = '', ok = 'Kaydet', value = '', multiline = false, danger = false, password = false }) {
   return new Promise((resolve) => {
     let done = false;
     const input = multiline
       ? html`<textarea class="textarea" style="min-height:90px" name="v" placeholder="${placeholder}">${value}</textarea>`
+      : password ? html`<input class="input" type="password" name="v" autocomplete="current-password" placeholder="${placeholder}">`
       : html`<input class="input" name="v" placeholder="${placeholder}" value="${value}">`;
     const m = openModal({
       title, size: 'narrow',

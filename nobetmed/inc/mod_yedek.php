@@ -61,6 +61,25 @@ function obk_slug(string $s): string
     return trim((string)preg_replace('/[^A-Za-z0-9]+/', '-', $s), '-') ?: 'x';
 }
 
+/**
+ * KVKK (4.64.0): sistem yöneticisinin yedeğine sohbet içeriği girmez — kopyada mesaj metinleri, çöp kutusundaki sohbet dökümleri,
+ * arama sinyalleri ve bildirimlerdeki mesaj önizlemeleri silinir (canlı veriye dokunulmaz). Kişiler, gruplar ve sohbetlerin varlığı kalır.
+ */
+function obk_scrub(string $file): void
+{
+    try {
+        $p = new PDO('sqlite:' . $file, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $has = fn(string $t): bool => (bool)$p->query("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = " . $p->quote($t))->fetchColumn();
+        $p->exec('PRAGMA journal_mode = DELETE');
+        if ($has('c_msgs')) $p->exec("UPDATE c_msgs SET body = ''");
+        if ($has('c_trash')) $p->exec("UPDATE c_trash SET saved = ''");
+        if ($has('c_sig')) $p->exec('DELETE FROM c_sig');
+        if ($has('notifications')) $p->exec("UPDATE notifications SET body = '' WHERE kind IN ('chat', 'call')");
+        $p->exec('VACUUM');
+        $p = null;
+    } catch (Throwable $e) { error_log('[dupcii] yedek temizliği: ' . $e->getMessage()); }
+}
+
 /** Şifreli yedek ZIP'i oluşturur: [yol, bayt, birim sayısı] */
 function obk_build(string $pass): array
 {
@@ -74,7 +93,7 @@ function obk_build(string $pass): array
     $snap = function (string $src, string $name) use (&$files, &$snaps, $tmp, $id) {
         if (!is_file($src)) return;
         $dst = $tmp . '/s-' . $id . '-' . count($snaps) . '.sqlite';
-        if (obk_snap($src, $dst)) { $snaps[] = $dst; $files[$name] = $dst; if (is_file($dst . '-wal')) { $snaps[] = $dst . '-wal'; $files[$name . '-wal'] = $dst . '-wal'; } }
+        if (obk_snap($src, $dst)) { obk_scrub($dst); $snaps[] = $dst; $files[$name] = $dst; if (is_file($dst . '-wal')) { $snaps[] = $dst . '-wal'; $files[$name . '-wal'] = $dst . '-wal'; } }
     };
     $mdir = NM_ROOT . '/data/merkez';
     foreach (glob($mdir . '/m-*.sqlite') ?: [] as $f) $snap($f, 'merkez/' . basename($f));

@@ -549,8 +549,18 @@ function passkey_ready(): void
 
 function a_passkey_reg_begin(): void
 {
+    global $IN;
     $me = need_user();
     passkey_ready();
+    // Açık kalmış bir oturumdan başkası kendi parmak iziyle kalıcı giriş eklemesin (4.64.0): son 15 dakikada giriş ya da şifre
+    if ((int)($_SESSION['login_at'] ?? 0) < time() - 900) {
+        $pw = (string)($IN['password'] ?? '');
+        $row = one('SELECT password_hash FROM users WHERE id = ?', [(int)$me['id']]);
+        if (empty($row['password_hash'])) fail('Güvenlik için çıkış yapıp yeniden giriş yapın, ardından parmak izi / Face ID ekleyin.', 403);
+        if ($pw === '') fail('Güvenlik için şifrenizi girin.', 428);
+        if (!password_verify($pw, (string)$row['password_hash'])) fail('Şifre yanlış.', 403);
+        $_SESSION['login_at'] = time();
+    }
     $challenge = random_bytes(32);
     $_SESSION['wa_reg'] = ['v' => $challenge, 't' => time()];
     $exclude = array_map(fn($r) => ['type' => 'public-key', 'id' => $r['credential_id']], all('SELECT credential_id FROM passkeys WHERE user_id = ?', [$me['id']]));
@@ -695,6 +705,9 @@ function a_setup_status(): void
 {
     need_admin();
     $cron = (int)setting('cron_last', '0');
+    // Çok birimli kurulumda zamanlanmış görev sunucuda bir kez, sistem yöneticisince kurulur (tek komut tüm birimleri çalıştırır):
+    // birim yöneticisine sorulmaz (4.64.0)
+    $central = function_exists('nm_multi') && nm_multi() && (int)m_val('SELECT COUNT(*) FROM superadmins') > 0;
     $rosterPeople = [];
     foreach (all('SELECT DISTINCT s.name FROM roster_shifts s JOIN rosters r ON r.id = s.roster_id AND r.parsed_file_id = s.file_id WHERE s.date >= ?', [date('Y-m-01', strtotime('first day of last month'))]) as $x) $rosterPeople[] = (string)$x['name'];
     $users = all("SELECT name FROM users WHERE status = 'active'");
@@ -702,7 +715,8 @@ function a_setup_status(): void
     foreach ($rosterPeople as $n) foreach ($users as $u) if (names_match($n, (string)$u['name'])) { $matched++; break; }
     out(['status' => [
         'mail' => mail_ready(),
-        'cron' => $cron > time() - 2 * 86400,
+        'cron' => $central || $cron > time() - 2 * 86400,
+        'cron_central' => $central,
         'cron_last' => $cron ? date('Y-m-d H:i:s', $cron) : null,
         'roster' => (bool)val('SELECT COUNT(*) FROM roster_files'),
         'parsed' => (bool)val('SELECT COUNT(*) FROM roster_shifts'),
@@ -816,6 +830,7 @@ function a_me_email(): void
     if (one('SELECT id FROM users WHERE LOWER(email) = ? AND id <> ?', [$email, $me['id']])) fail('Bu e-posta başka bir hesapta kullanılıyor.', 409);
     nm_email_guard($email);
     q('UPDATE users SET email = ? WHERE id = ?', [$email, $me['id']]);
+    q('UPDATE password_resets SET used = 1 WHERE user_id = ?', [$me['id']]); // eski adrese giden bağlantılar geçersiz
     nm_dir_del((string)$me['email']);
     nm_dir_put($email);
     audit($me, 'user.edit', $me['name'], 'E-posta değişti: ' . $me['email'] . ' → ' . $email);

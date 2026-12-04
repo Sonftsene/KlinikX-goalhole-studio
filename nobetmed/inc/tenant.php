@@ -14,7 +14,7 @@
  */
 declare(strict_types=1);
 
-const NM_MERKEZ_SCHEMA = 3;
+const NM_MERKEZ_SCHEMA = 4;
 
 /** Çok birimli yapı etkin mi (SQLite) */
 function nm_multi(): bool
@@ -66,6 +66,9 @@ function merkez_migrate(PDO $pdo): void
     // Şema 3 (4.62.0): birim ayarı katmanları — scope 'g' (tüm birimler, sid 0) | 'h' (hastane) | 't' (birim); grp = ayar grubu
     $pdo->exec('CREATE TABLE IF NOT EXISTS cfg_layer (scope TEXT NOT NULL, sid INTEGER NOT NULL, grp TEXT NOT NULL, data TEXT NOT NULL, locked INTEGER NOT NULL DEFAULT 0,
         updated_at TEXT NOT NULL, by_name TEXT, PRIMARY KEY (scope, sid, grp))');
+    // Şema 4 (4.64.0): yetki katmanları — scope 'g' | 'h' | 't' (cls = admin | editor | member) ve 'u' (sid = birim, uid = kişi)
+    $pdo->exec('CREATE TABLE IF NOT EXISTS perm_cfg (scope TEXT NOT NULL, sid INTEGER NOT NULL, uid INTEGER NOT NULL DEFAULT 0, cls TEXT NOT NULL, module TEXT NOT NULL,
+        lvl TEXT NOT NULL, PRIMARY KEY (scope, sid, uid, cls, module))');
     $st = $pdo->prepare("INSERT OR IGNORE INTO m_settings (k, v) VALUES ('secret', ?)");
     $st->execute([bin2hex(random_bytes(32))]);
     $pdo->prepare("INSERT OR REPLACE INTO m_settings (k, v) VALUES ('schema', ?)")->execute([(string)NM_MERKEZ_SCHEMA]);

@@ -127,7 +127,7 @@ Liste Google E-Tablolar'da tutuluyorsa (siz yalnızca **görüntüleyen** olsan�
 3. Üstteki listeden **kur** işlevini seçip **Çalıştır**'a basın ve izin verin (Gelişmiş → projeye git → İzin ver). Bu sizin kendi betiğinizdir; veriler yalnızca sizin sitenize gider.
 4. İlk veri gelince uygulamada tablodaki sekme türleri listelenir (ör. “3. BASAMAK”, “2. BASAMAK”). Her türü bir nöbet listesine bağlayın veya **+ Yeni liste oluştur** deyin. Her ayın sekmesi (KASIM 3, BASAMAK · ARALIK 3.BASAMAK …) aynı listeye kendiliğinden eklenir.
 
-**Birden fazla tablo:** Aynı bölümde **Tablo ekle** ile başka Google tabloları da ekleyebilirsiniz. Türü **Nöbet listesi** olan tabloların nöbetleri takvime işlenir; **Yalnızca görüntülenen tablo** (ör. hasta listesi) menüde “Tablolar” altında salt okunur görünür. Kod hangi tabloları göndereceğini uygulamadan öğrenir; yeni tablo eklediğinizde kodu yeniden yapıştırmanız gerekmez (3.8.0'dan önceki kodu kurduysanız bir kez yeni kodla değiştirin). Yalnızca görüntülenen tablolarda **“Hastanın Adı Soyadı”** sütunundaki adlar, dosya sunucuya kaydedilmeden önce kısaltılır (Ayşe Yılmaz → Ayşe Y.; istenirse A. Y.). Tam ad uygulamada ve indirilen dosyada bulunmaz. Sütun başlığı ve biçim tablonun yanındaki **Değiştir** ile ayarlanır. TC, tanı gibi bilgiler de özel nitelikli kişisel veridir (KVKK); kurumunuzun izni olmadan paylaşmayın.
+**Birden fazla tablo:** Aynı bölümde **Tablo ekle** ile başka Google tabloları da ekleyebilirsiniz. Türü **Nöbet listesi** olan tabloların nöbetleri takvime işlenir; **Yalnızca görüntülenen tablo** (ör. hasta listesi) menüde “Tablolar” altında salt okunur görünür. Kod hangi tabloları göndereceğini uygulamadan öğrenir; yeni tablo eklediğinizde kodu yeniden yapıştırmanız gerekmez (3.8.0'dan önceki kodu kurduysanız bir kez yeni kodla değiştirin). Yalnızca görüntülenen tablolarda **“Hastanın Adı Soyadı”** sütunundaki adların yerine, dosya sunucuya kaydedilmeden önce yatak numarası yazılır (Ayşe Yılmaz → Yatak 12; istenirse Ayşe Y. ya da A. Y. — bkz. §92). Tam ad uygulamada ve indirilen dosyada bulunmaz. Sütun başlığı ve biçim tablonun yanındaki **Değiştir** ile ayarlanır. TC, tanı gibi bilgiler de özel nitelikli kişisel veridir (KVKK); kurumunuzun izni olmadan paylaşmayın.
 
 Liste görüntüsünde yalnızca o listeye ait sekmeler görünür (ör. 3. Basamak listesinde yalnızca “… 3. BASAMAK” ayları); açılışta bu ayın sekmesi seçilidir.
 
@@ -1451,3 +1451,25 @@ Ay gece yarısında kapanan birimlerde ayın son günü tutulan 24 saatlik nöbe
 - **Korumalar:** birimin tek yöneticisi ayrılamaz (önce başka yönetici atanır); hedef birimde aynı adla bir hesap varsa onay olmaz (nöbetler ada göre eşleştiği için); dondurulmuş birime geçilmez. Bir aşama yarıda kalırsa iki taraf da eski haline döner.
 - **Sistem yöneticisi:** Sistem paneli › **Birim geçişleri**: e-posta + hedef birim kodu ile kişiyi doğrudan taşır; son geçişler listelenir.
 - Tek birimli (MySQL) kurulumda bu özellik görünmez.
+
+## 92. Yetkiler (sistem yöneticisi), hasta listesinde yatak numarası, hesap güvenliği (4.64.0)
+**Hasta listesi (KVKK):** Google E-Tablolardan gelen “Yalnızca görüntülenen tablo”larda hasta adının yerine artık **yatak numarası** yazılır (Ayşe Yılmaz → **Yatak 12**). Tabloda “Yatak” (ya da “Yatak No”) sütunu varsa o satırdaki numara, yoksa satır sırası (Yatak 1, Yatak 2…) kullanılır. Ad, dosya sunucuya kaydedilmeden önce değiştirilir; uygulamada ve indirilen dosyada hiç bulunmaz. Yeni eklenen tablolarda varsayılan budur. Önceden eklenmiş tablolar eski ayarında (Ayşe Y.) kalır: tablonun yanındaki **Değiştir** › Biçim › “Yatak numarası” seçilirse liste yeniden işlenir ve eski sürümler silinir.
+
+**Yetkiler (Sistem paneli › Yetkiler):** Sistem yöneticisi birim yöneticilerinin, yayıncıların (sorumlular) ve üyelerin her bölümdeki yetkisini ayarlar: Kapalı / Kullanır / Yönetir.
+- **Kapsam:** önce **Tüm birimler** (genel varsayılan), gerekirse **hastane geneli**, sonra **tek birim**, en son **kişiye özel**. Özel olan genelin üstündedir. “Üst ayara uy” bir üstteki değeri kullanır; hiçbir kayıt yoksa eski davranış sürer (yönetici ve yayıncı Yönetir, üye Kullanır).
+- **Tavan:** Birim yöneticisinin tanımladığı roller ve yayıncılar, sistem yöneticisinin yayıncılara izin verdiği düzeyi aşamaz (yayıncılar için ayar yoksa yöneticilere izin verilen düzey). Böylece kendisine kapatılan bir yetkiyi bir rol ya da başka hesapla dağıtamaz.
+- **Yönetim yetkileri (yalnız birim yöneticisi):** Kişi yönetimi (ekleme, düzenleme, onay, şifre sıfırlama, davet, birimden çıkarma), Yetki ve rol verme (yönetici / yayıncı yapma, roller), Birim ayarları. Kapatılan işi yönetici yapamaz, sayfada neyin kapalı olduğu yazar.
+- **Sorumlular:** birim seçilince yöneticiler, yayıncılar ve birim rolü verilmiş kişiler etkin yetkileriyle listelenir; **Yetkileri** ile kişiye özel ayar yapılır. Sistem yöneticisi yalnız ad, e-posta ve yetkiyi görür; birimin içeriğini görmez.
+- Birim menüsünde “Yetkiler ve sorumlular”, hastane menüsünde “Yetkiler (hastane geneli)” kısayolu vardır. Her değişiklik sistem günlüğüne yazılır.
+
+**Zamanlanmış görevler (cron):** Çok birimli kurulumda tek cron komutu tüm birimleri çalıştırır ve sunucuda sistem yöneticisince bir kez kurulur. Birim yöneticisinin kurulum listesinde ve ayarlarında artık “Zamanlanmış görevi kur” istenmez. Durumu Sistem paneli › Sistem sağlığı’nda görünür.
+
+**Hesap güvenliği (kimse başkasının yerine geçemesin):**
+- Yönetici başka bir yöneticinin şifresini sıfırlayamaz, e-postasını değiştiremez (kişi “Şifremi unuttum” ya da Hesabım’ı kullanır). Birime giren sistem yöneticisi kimsenin şifresini sıfırlamaz, e-postasını değiştirmez.
+- E-posta gönderimi ayarlıysa yöneticinin oluşturduğu geçici şifre yalnız kişinin e-postasına gider, yöneticiye gösterilmez (yönetici kişinin hesabına ve sohbetlerine giremez).
+- Yönetici bir kişinin e-postasını değiştirince eski adrese bilgi gider ve eski adrese gönderilmiş şifre sıfırlama bağlantıları geçersiz olur.
+- Parmak izi / Face ID eklemek için son 15 dakikada giriş yapmış olmak ya da şifreyi girmek gerekir (açık kalmış bir oturuma başkası kendi parmak izini ekleyemez). Şifre “Şifremi unuttum” ile ya da yönetici tarafından sıfırlanınca o hesabın parmak izi girişleri kapanır.
+- E-postayla gönderilen kişiye özel davet yalnız o adresle kullanılır.
+- Google hesabıyla bağlanmış bir hesaba, aynı e-postayı taşıyan başka bir Google hesabıyla girilemez.
+- Sistem yöneticisinin sunucu dışı yedeğinde mesaj metinleri ve mesaj önizlemeleri yoktur (kişiler, gruplar ve diğer veriler vardır).
+- İçerik ekleme yetkisi “Kullanır” ya da “Kapalı” olan yayıncı, başkalarının onay bekleyen içeriklerini ve eklerini göremez.

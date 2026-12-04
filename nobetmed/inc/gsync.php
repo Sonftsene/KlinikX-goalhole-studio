@@ -243,7 +243,7 @@ function gs_ingest(array $src, string $file, string $title = '', bool $force = f
     if ($prevAtt && $prevAtt !== $attId) gs_delete_attachment_if_unused($prevAtt);
     if (!$rosters) q('UPDATE attachments SET roster_id = 0 WHERE id = ?', [$attId]); // girişli herkes görebilsin (bağlama önizlemesi)
     $msg = $rosters ? implode(' · ', array_map(fn($x) => $x['name'] . ': ' . $x['status'], $summary)) : count($tabs) . ' sekme alındı; henüz bağlı liste yok';
-    if (($src['mask_mode'] ?? 'none') !== 'none') $msg .= ' · ' . ($masked ? $masked . ' ad kısaltıldı' : 'kısaltılacak sütun bulunamadı (“' . implode('”, “', gs_mask_headers($src)) . '”)');
+    if (($src['mask_mode'] ?? 'none') !== 'none') $msg .= ' · ' . ($masked ? $masked . (($src['mask_mode'] ?? '') === 'bed' ? ' hasta adı yerine yatak numarası yazıldı' : ' ad kısaltıldı') : 'kısaltılacak sütun bulunamadı (“' . implode('”, “', gs_mask_headers($src)) . '”)');
     gs_status($sid, $msg);
     if (function_exists('audit')) audit(null, 'roster.sync', $title ?: $src['name'], mb_substr($msg, 0, 250));
     return ['changed' => true, 'message' => $msg, 'rosters' => $summary];
@@ -713,13 +713,14 @@ function gs_mask_headers(array $src): array
     return array_values(array_filter(array_map('trim', preg_split('/[,;\n]+/u', (string)($src['mask_cols'] ?? '')) ?: []), fn($x) => $x !== ''));
 }
 
-/** "Ayşe Nur Yılmaz" -> "Ayşe Nur Y." (surname) veya "A. N. Y." (initials) */
+/** "Ayşe Nur Yılmaz" -> "Ayşe Nur Y." (surname) veya "A. N. Y." (initials). Yatak biçimi (bed) hücre konumuna göre gs_mask_xlsx içinde yazılır. */
 function gs_mask_name(string $s, string $mode): string
 {
     $s = trim((string)preg_replace('/\s+/u', ' ', $s));
     if ($s === '' || $mode === 'none') return $s;
     $w = explode(' ', $s);
     $ini = fn($x) => mb_substr($x, 0, 1) . '.';
+    if ($mode === 'bed') return 'Yatak';
     if ($mode === 'initials') return implode(' ', array_map($ini, $w));
     if (count($w) < 2) return $ini($w[0]);
     $last = array_pop($w);
@@ -766,18 +767,37 @@ function gs_mask_xlsx(string $path, array $headers, string $mode): int
             return '';
         };
         $cols = []; // sütun harfi => başlık satırı
+        $bedCol = null; // "Yatak" / "Yatak No" sütunu (yatak numarası biçiminde ad yerine yazılır)
         foreach ($cells as $c) {
             if (!preg_match('/^([A-Z]+)(\d+)$/', $c->getAttribute('r'), $m)) continue;
-            if (!isset($cols[$m[1]]) && $isHeader($text($c))) $cols[$m[1]] = (int)$m[2];
+            $ht = $text($c);
+            if (!isset($cols[$m[1]]) && $isHeader($ht)) { $cols[$m[1]] = (int)$m[2]; continue; }
+            if ($bedCol === null && (int)$m[2] <= 20) { $hf = gs_fold($ht); if ($hf !== '' && strlen($hf) <= 12 && strpos($hf, 'yatak') === 0) $bedCol = $m[1]; }
         }
         if (!$cols) continue;
+        $bedAt = []; // satır => yatak sütunundaki değer
+        if ($mode === 'bed' && $bedCol !== null) foreach ($cells as $c) {
+            if (!preg_match('/^([A-Z]+)(\d+)$/', $c->getAttribute('r'), $m) || $m[1] !== $bedCol) continue;
+            $bt = trim($text($c));
+            if ($bt === '' && in_array($c->getAttribute('t'), ['', 'n'], true) && ($v = $xp->query('m:v', $c)->item(0))) $bt = trim($v->textContent); // sayı olarak yazılmış yatak no
+            $bedAt[(int)$m[2]] = $bt;
+        }
+        $seq = []; // sütun => sıradaki yatak numarası
         $changed = false;
         foreach ($cells as $c) {
             if (!preg_match('/^([A-Z]+)(\d+)$/', $c->getAttribute('r'), $m) || !isset($cols[$m[1]]) || (int)$m[2] <= $cols[$m[1]]) continue;
             $t = $c->getAttribute('t');
             $orig = $text($c);
             if (trim($orig) === '' || $isHeader($orig)) continue;
-            $new = gs_mask_name($orig, $mode);
+            if ($mode === 'bed') {
+                $seq[$m[1]] = ($seq[$m[1]] ?? 0) + 1;
+                $bv = mb_substr((string)($bedAt[(int)$m[2]] ?? ''), 0, 20);
+                $new = $bv !== '' ? (gs_fold($bv) !== '' && strpos(gs_fold($bv), 'yatak') === 0 ? $bv : 'Yatak ' . $bv) : 'Yatak ' . $seq[$m[1]];
+                // Aynı ad başka hücrelerde de paylaşılan metin olabilir: hücre kendi etiketini alır, paylaşılan metin de silinir
+                if ($t === 's') { $v = $xp->query('m:v', $c)->item(0); if ($v) $ssNew[(int)$v->textContent] = 'Yatak'; $t = 'x'; }
+            } else {
+                $new = gs_mask_name($orig, $mode);
+            }
             if ($new === $orig) continue;
             if ($t === 's') {
                 $v = $xp->query('m:v', $c)->item(0);

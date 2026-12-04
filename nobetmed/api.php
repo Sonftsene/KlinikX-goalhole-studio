@@ -359,10 +359,10 @@ function is_admin(?array $u): bool
 function is_publisher(?array $u): bool
 {
     if (!$u) return false;
-    if ($u['role'] === 'admin') return true;
-    // Modüle bağlı eylemde: kişinin (rolüne göre) o modüldeki yetkisi "Yönetir" mi
+    // Modüle bağlı eylemde: kişinin (rolüne ve sistem yöneticisi ayarına göre) o modüldeki yetkisi "Yönetir" mi — yönetici dahil (4.64.0)
     $m = $GLOBALS['NM_MOD'] ?? null;
     if ($m !== null && function_exists('user_perm')) return user_perm($u, $m) === 'manage';
+    if ($u['role'] === 'admin') return true;
     return $u['role'] === 'editor';
 }
 
@@ -370,14 +370,17 @@ function is_publisher(?array $u): bool
 function is_post_manager(?array $u): bool
 {
     if (!$u) return false;
-    if ($u['role'] === 'admin') return true;
-    return function_exists('user_perm') ? user_perm($u, 'icerik') === 'manage' : $u['role'] === 'editor';
+    if (function_exists('user_perm')) return user_perm($u, 'icerik') === 'manage';
+    return in_array($u['role'], ['admin', 'editor'], true);
 }
 
 function need_admin(): array
 {
     $u = need_user();
     if (!is_admin($u)) fail('Bu işlem yalnızca yöneticiler içindir.', 403);
+    // Modüle bağlı yönetici işlemi: sistem yöneticisi bu modülde yönetiminizi kısıtladıysa (4.64.0)
+    $m = $GLOBALS['NM_MOD'] ?? null;
+    if ($m !== null && function_exists('user_perm') && user_perm($u, $m) !== 'manage') fail('“' . (NM_MODULES[$m][0] ?? $m) . '” bölümünü yönetme yetkiniz sistem yöneticisince kapatıldı.', 403);
     return $u;
 }
 
@@ -477,7 +480,7 @@ function lists(): array
 /** Üyenin görebileceği yayınlanmış içerik koşulu */
 function vis_sql(array $me, array &$p): string
 {
-    if (is_publisher($me)) return '1=1';
+    if (is_post_manager($me)) return '1=1';
     $p[':vis_unit'] = (int)($me['unit_id'] ?? 0);
     return '(p.unit_id IS NULL OR p.unit_id = :vis_unit)';
 }
@@ -495,7 +498,8 @@ function audience_counts(): array
 
 function can_view_post(array $me, array $p): bool
 {
-    if (is_publisher($me)) return true;
+    // İçerikleri yönetenler (yönetici ya da rolünde “İçerik ekleme: Yönetir”) her içeriği görür; dosya indirme de buradan geçer (4.64.0)
+    if (is_post_manager($me)) return true;
     if ((int)$p['author_id'] === (int)$me['id']) return true;
     if ($p['status'] !== 'published') return false;
     return $p['unit_id'] === null || (int)$p['unit_id'] === (int)($me['unit_id'] ?? 0);
@@ -798,6 +802,8 @@ function a_reset(): void
     q('UPDATE users SET password_hash = ?, must_change = 0 WHERE id = ?', [password_hash($pw, PASSWORD_DEFAULT), $u['id']]);
     q('UPDATE password_resets SET used = 1 WHERE user_id = ?', [$u['id']]);
     if (function_exists('us_revoke_user')) us_revoke_user((int)$u['id'], 'password'); // şifre sıfırlanınca tüm cihazlardan çıkış
+    // Hesabı geri alan kişi: başkasının eklediği parmak izi / Face ID ile girişler de kapanır (4.64.0)
+    q('DELETE FROM passkeys WHERE user_id = ?', [$u['id']]);
     login_user($u);
     out();
 }
@@ -828,6 +834,8 @@ function a_register(): void
     $status = $mode === 'open' ? 'active' : 'pending';
     $role = 'member';
     if ($inv) {
+        // E-postayla gönderilmiş kişisel davet yalnız o adresle kullanılır: iletilen bağlantıyla başkası o kişi olarak giremez (4.64.0)
+        if ($inv['kind'] === 'personal' && !empty($inv['email']) && mb_strtolower((string)$inv['email']) !== mb_strtolower($email)) fail('Bu davet ' . $inv['email'] . ' adresi için gönderildi; hesap bu adresle açılır.', 403);
         if ($inv['kind'] === 'personal') { $name = $inv['name'] ?: $name; $titleId = $inv['title_id'] !== null ? (int)$inv['title_id'] : $titleId; }
         if ($inv['unit_id'] !== null) $unitId = (int)$inv['unit_id'];
         if ((int)$inv['auto_approve'] === 1) $status = 'active';
@@ -894,6 +902,8 @@ function a_google(): void
     if (!$u && ($byMail = one('SELECT * FROM users WHERE email = ?', [$email]))) {
         // Şifreli hesap Google'a kendiliğinden bağlanmasın (başkası o e-postayla önceden hesap açmış olabilir)
         if (!empty($byMail['password_hash'])) fail('Bu e-postayla şifreli bir hesap var. Lütfen e-posta ve şifrenizle giriş yapın.', 409);
+        // Hesap başka bir Google hesabına bağlıysa, aynı e-postayı taşıyan farklı Google hesabı giremez (4.64.0)
+        if (!empty($byMail['google_sub']) && !hash_equals((string)$byMail['google_sub'], $sub)) fail('Bu hesap başka bir Google hesabına bağlı. E-posta ve şifrenizle ya da “Şifremi unuttum” ile girin.', 409);
         $u = $byMail;
     }
     if (!$u) {
@@ -1029,7 +1039,7 @@ function a_posts_list(): void
         $p[':author'] = $me['id'];
         $where[] = 'p.author_id = :author';
     } elseif ($filter === 'pending') {
-        if (!is_publisher($me)) fail('Bu işlem için yetkiniz yok. Gerekirse birim yöneticinize başvurun.', 403);
+        if (!is_post_manager($me)) fail('Bu işlem için yetkiniz yok. Gerekirse birim yöneticinize başvurun.', 403);
         $where[] = "p.status = 'pending'";
     } else {
         $where[] = "p.status = 'published'";
@@ -1100,7 +1110,7 @@ function a_posts_get(): void
     $post = post_out($r, audience_counts());
     $post['body'] = $r['body'];
     $post['attachments'] = attachments_for($id);
-    $canManage = is_publisher($me) || (int)$r['author_id'] === (int)$me['id'];
+    $canManage = is_post_manager($me) || (int)$r['author_id'] === (int)$me['id'];
     $post['share'] = $canManage && setting('allow_guest', '0') === '1' && $r['share_token'] && (!$r['share_expires'] || $r['share_expires'] > now())
         ? ['token' => $r['share_token'], 'expires' => $r['share_expires']] : null;
     if ($canManage && $r['required'] && $r['status'] === 'published') {
@@ -1203,7 +1213,7 @@ function a_posts_delete(): void
     $post = one('SELECT * FROM posts WHERE id = ?', [$id]);
     if (!$post) fail('İçerik bulunamadı.', 404);
     $own = (int)$post['author_id'] === (int)$me['id'];
-    if (!is_publisher($me) && !($own && $post['status'] !== 'published')) fail('Bu içeriği silme yetkiniz yok.', 403);
+    if (!is_post_manager($me) && !($own && $post['status'] !== 'published')) fail('Bu içeriği silme yetkiniz yok.', 403);
     delete_post_files($id);
     foreach (['acks', 'views', 'saves'] as $t) q("DELETE FROM $t WHERE post_id = ?", [$id]);
     q('DELETE FROM posts WHERE id = ?', [$id]);
@@ -1279,7 +1289,7 @@ function a_posts_remind(): void
     $id = (int)i('id');
     $p = one('SELECT * FROM posts WHERE id = ?', [$id]);
     if (!$p || $p['status'] !== 'published' || !(int)$p['required']) fail('Yalnızca yayımlanmış zorunlu okumalar için hatırlatma gönderilebilir.');
-    if (!is_publisher($me) && (int)$p['author_id'] !== (int)$me['id']) fail('Hatırlatma gönderme yetkiniz yok.', 403);
+    if (!is_post_manager($me) && (int)$p['author_id'] !== (int)$me['id']) fail('Hatırlatma gönderme yetkiniz yok.', 403);
     $last = (int)setting('remind_' . $id, '0');
     if ($last > time() - 600) fail('Bu içerik için az önce hatırlatma gönderildi. Lütfen birkaç dakika sonra tekrar deneyin.', 429);
     $params = [':pid' => $id];
@@ -1304,7 +1314,7 @@ function a_posts_share(): void
     $id = (int)i('id');
     $post = one('SELECT * FROM posts WHERE id = ?', [$id]);
     if (!$post || $post['status'] !== 'published') fail('Yalnızca yayımlanmış içerikler paylaşılabilir.');
-    if (!is_publisher($me) && (int)$post['author_id'] !== (int)$me['id']) fail('Paylaşım bağlantısı oluşturma yetkiniz yok.', 403);
+    if (!is_post_manager($me) && (int)$post['author_id'] !== (int)$me['id']) fail('Paylaşım bağlantısı oluşturma yetkiniz yok.', 403);
     $days = (int)i('days');
     if ($days <= 0) {
         q('UPDATE posts SET share_token = NULL, share_expires = NULL WHERE id = ?', [$id]);
@@ -1790,10 +1800,20 @@ function a_admin_user_save(): void
     if ($dupe && (int)$dupe['id'] !== (int)$id) fail('Bu e-posta başka bir hesapta kullanılıyor.', 409);
     nm_email_guard($email);
 
+    // Yetki verme sistem yöneticisince kapatıldıysa: yönetici / yayıncı yapamaz, birim rolü değiştiremez (4.64.0)
+    if (function_exists('nm_admin_cap') && !nm_admin_cap($me, 'y_rol')) {
+        $was = $id ? one('SELECT role, role_id FROM users WHERE id = ?', [$id]) : null;
+        if ($role !== ($was['role'] ?? 'member')) fail('“Yetki ve rol verme” yetkiniz sistem yöneticisince kapatıldı: kişinin yetkisini değiştiremezsiniz.', 403);
+        if (array_key_exists('role_id', $IN) && (int)(i('role_id') ?? 0) !== (int)($was['role_id'] ?? 0)) fail('“Yetki ve rol verme” yetkiniz sistem yöneticisince kapatıldı: rol atayamazsınız.', 403);
+    }
     if (function_exists('nl_bound_to_other') && nl_bound_to_other($name, (int)$id)) fail('Bu ad nöbet listesinde başka bir hesaba bağlı. Önce Ayarlar › Nöbet › Liste adları’ndan bağı değiştirin.', 409);
     if ($id) {
         $u = one('SELECT * FROM users WHERE id = ?', [$id]);
         if (!$u) fail('Kullanıcı bulunamadı.', 404);
+        $mailChanged = mb_strtolower((string)$u['email']) !== $email;
+        // E-posta değişikliği hesabı “Şifremi unuttum” ile ele geçirmenin yolu olmasın (4.64.0)
+        if ($mailChanged && !empty($me['sa_virtual'])) fail('Sistem yöneticisi birim içinde kişinin e-postasını değiştirmez.', 403);
+        if ($mailChanged && $u['role'] === 'admin' && (int)$u['id'] !== (int)$me['id']) fail('Başka bir yöneticinin e-postası değiştirilemez; kişi kendi Hesabım sayfasından değiştirir.', 403);
         if ($status === 'active' && $u['status'] !== 'active' && function_exists('bl_user_room') && ($e = bl_user_room())) fail($e, 402);
         $approved = $u['status'] === 'pending' && $status === 'active';
         $losingAdmin = $u['role'] === 'admin' && $u['status'] === 'active' && ($role !== 'admin' || $status !== 'active');
@@ -1802,7 +1822,14 @@ function a_admin_user_save(): void
             [$name, $email, $role, $status, $titleId, $unitId, $id]);
         if ($u['status'] === 'waiting' && $status !== 'waiting') q('UPDATE users SET left_at = NULL WHERE id = ?', [$id]);
         if (function_exists('bl_acct_mark') && $status !== $u['status']) bl_acct_mark($id, $status === 'disabled' ? 'disabled' : '');
-        if (mb_strtolower((string)$u['email']) !== $email) { nm_dir_del((string)$u['email']); nm_dir_put($email); }
+        if ($mailChanged) {
+            nm_dir_del((string)$u['email']); nm_dir_put($email);
+            // Eski adrese giden sıfırlama bağlantıları geçersiz; eski adrese haber verilir
+            q('UPDATE password_resets SET used = 1 WHERE user_id = ?', [$id]);
+            if (mail_ready()) mail_queue_to([['id' => (int)$u['id'], 'name' => (string)$u['name'], 'email' => (string)$u['email']]], 'E-posta adresiniz değiştirildi', 'E-posta adresiniz değiştirildi',
+                ['Yöneticiniz portal hesabınızın e-posta adresini ' . $email . ' olarak değiştirdi. Bundan sonra girişte bu adres kullanılır.', 'Bu değişikliği siz istemediyseniz hemen biriminizin yöneticisine ya da sistem yöneticisine haber verin.'],
+                null, null, 'credentials', false);
+        }
         if (array_key_exists('phone', $IN)) q('UPDATE users SET phone = ?, extension = ? WHERE id = ?', [preg_replace('/[^0-9+ ()-]/', '', s('phone', 30)) ?: null, preg_replace('/[^0-9A-Za-z -]/', '', s('extension', 12)) ?: null, $id]);
         user_save_role($id);
         audit($me, $approved ? 'user.approve' : 'user.edit', $name, 'Yetki: ' . $role . ', durum: ' . $status);
@@ -1851,17 +1878,22 @@ function send_credentials(array $u, string $pw, bool $new): int
 
 function a_admin_user_resetpw(): void
 {
-    need_admin();
+    $me = need_admin();
     $id = (int)i('id');
-    if (!one('SELECT id FROM users WHERE id = ?', [$id])) fail('Kullanıcı bulunamadı.', 404);
+    $t = one('SELECT id, role, status FROM users WHERE id = ?', [$id]) ?? fail('Kullanıcı bulunamadı.', 404);
+    // Başka bir hesaba geçilmesin (4.64.0): yönetici başka yöneticinin şifresini, birime giren sistem yöneticisi kimsenin şifresini sıfırlayamaz
+    if (!empty($me['sa_virtual'])) fail('Sistem yöneticisi birim içinde şifre sıfırlamaz. Kişi “Şifremi unuttum” ile kendi şifresini alır; birime yönetici gerekiyorsa sistem panelinde “Yönetici ekle”yi kullanın.', 403);
+    if ($t['role'] === 'admin' && (int)$t['id'] !== (int)$me['id']) fail('Başka bir yöneticinin şifresi sıfırlanamaz. Kişi “Şifremi unuttum” ile kendi şifresini alır.', 403);
     $pw = random_token(6);
     q('UPDATE users SET password_hash = ?, must_change = 1 WHERE id = ?', [password_hash($pw, PASSWORD_DEFAULT), $id]);
     q('UPDATE password_resets SET used = 1 WHERE user_id = ?', [$id]);
     if (function_exists('us_revoke_user')) us_revoke_user($id, 'password');
+    q('DELETE FROM passkeys WHERE user_id = ?', [$id]); // eski parmak izi girişleri de kapanır
     $u = one('SELECT name, email FROM users WHERE id = ?', [$id]);
-    audit(current_user(), 'user.resetpw', $u['name']);
+    audit($me, 'user.resetpw', $u['name']);
     $mailed = b('send_email') ? send_credentials($u, $pw, false) : 0;
-    out(['password' => $pw, 'mailed' => $mailed]);
+    // E-postayla gittiyse geçici şifre yöneticiye gösterilmez: yönetici kişinin hesabına (sohbetlerine) giremez (KVKK)
+    out(['password' => $mailed ? null : $pw, 'mailed' => $mailed]);
 }
 
 function a_admin_user_delete(): void

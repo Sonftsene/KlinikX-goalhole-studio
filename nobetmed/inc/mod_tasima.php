@@ -411,6 +411,8 @@ function a_move_decide(): void
     $srcT = nm_tenant_by_key((string)$r['src_tkey']) ?? fail('Kişinin eski birimi artık yok.', 409);
     $src = nm_tenant_peek($srcT) ?? fail('Kişinin eski birimine şu an ulaşılamıyor. Biraz sonra tekrar deneyin.', 503);
     $opt = ['title_id' => i('title_id'), 'unit_id' => i('unit_id'), 'role' => s('role', 10)];
+    // “Yetki ve rol verme” sistem yöneticisince kapatıldıysa gelen kişi üye olarak alınır (4.64.0)
+    if (function_exists('nm_admin_cap') && !nm_admin_cap($me, 'y_rol')) $opt['role'] = 'member';
     try { $res = tm_execute($r, $srcT, nm_tenant(), $src, db(), $opt, $who, (int)$me['id']); }
     catch (TmError $e) { fail($e->getMessage(), 409); }
     out(['ok' => true, 'id' => $res['uid'], 'name' => $res['name']]);

@@ -134,7 +134,7 @@ function gsSourceHtml(src, g) {
           <option value="new">+ Yeni liste oluştur</option></select></div>`;
     })}</div></div>${gsTabsRow(src)}` : src.purpose === 'nobet' ? html`<p class="tiny faint">İlk veri gelince tablodaki sekme türleri (ör. 3. BASAMAK, 2. BASAMAK) burada çıkar; her birini bir listeye bağlarsınız.</p>${gsTabsRow(src)}`
       : html`<p class="tiny faint">${icon('table', 'sm')} Uygulamada “${src.name}” adıyla, yalnızca görüntülenen bir liste olarak görünür.</p>
-        <div class="gs-mask row wrap"><span class="small">${icon('lock', 'sm')} ${src.mask_mode === 'none' ? html`<b>Adlar kısaltılmıyor</b>` : html`<b>${src.mask_cols.split('\n').join(', ')}</b> sütunu kısaltılıyor: ${src.mask_mode === 'initials' ? 'Ayşe Yılmaz → A. Y.' : 'Ayşe Yılmaz → Ayşe Y.'}`}</span>
+        <div class="gs-mask row wrap"><span class="small">${icon('lock', 'sm')} ${src.mask_mode === 'none' ? html`<b>Adlar kısaltılmıyor</b>` : src.mask_mode === 'bed' ? html`<b>${src.mask_cols.split('\n').join(', ')}</b> sütununda ad yerine yatak numarası: Ayşe Yılmaz → Yatak 1` : html`<b>${src.mask_cols.split('\n').join(', ')}</b> sütunu kısaltılıyor: ${src.mask_mode === 'initials' ? 'Ayşe Yılmaz → A. Y.' : 'Ayşe Yılmaz → Ayşe Y.'} <span class="tiny faint">(önerilen: yatak numarası)</span>`}</span>
           <button type="button" class="btn sm" data-act="gs-mask" data-sid="${src.id}">Değiştir</button></div>
         ${gsTabsRow(src)}`}
   </div>`;
@@ -195,10 +195,11 @@ ACT['gs-add-save'] = (el) => busy(el, async () => {
 ACT['gs-mask'] = (el) => {
   const src = GS.data.sources.find((x) => x.id === +el.dataset.sid);
   if (!src) return;
-  const m = openModal({ title: 'Adları kısaltma', size: 'narrow', body: html`<div class="stack">
-      <p class="small muted">Tablo sunucuya kaydedilmeden önce bu sütunlardaki adlar kısaltılır; tam ad uygulamada ve indirilen dosyada hiç bulunmaz.</p>
+  const m = openModal({ title: 'Hasta adlarını gizleme', size: 'narrow', body: html`<div class="stack">
+      <p class="small muted">Tablo sunucuya kaydedilmeden önce bu sütunlardaki adlar değiştirilir; tam ad uygulamada ve indirilen dosyada hiç bulunmaz. KVKK için önerilen: <b>Yatak numarası</b>. Tabloda “Yatak” sütunu varsa o numara yazılır (Yatak 12), yoksa satır sırası (Yatak 1, Yatak 2…).</p>
       <div class="field"><label>Sütun başlığı</label><textarea class="textarea" id="gmCols" style="min-height:70px" placeholder="Hastanın Adı Soyadı">${src.mask_cols || 'Hastanın Adı Soyadı'}</textarea><p class="hint">Excel’deki başlık yazıldığı gibi; birden fazlaysa her satıra bir tane. Büyük/küçük harf önemli değil.</p></div>
       <div class="field"><label>Biçim</label><select class="select" id="gmMode">
+        <option value="bed" ${src.mask_mode === 'bed' ? raw('selected') : ''}>Yatak numarası: ad hiç görünmez (Yatak 1, Yatak 2) — önerilen</option>
         <option value="surname" ${src.mask_mode === 'surname' ? raw('selected') : ''}>Ad + soyadın baş harfi (Ayşe Y.)</option>
         <option value="initials" ${src.mask_mode === 'initials' ? raw('selected') : ''}>Yalnızca baş harfler (A. Y.)</option>
         <option value="none" ${src.mask_mode === 'none' ? raw('selected') : ''}>Kısaltılmasın (önerilmez — hasta listesinde kullanmayın)</option></select></div></div>`,

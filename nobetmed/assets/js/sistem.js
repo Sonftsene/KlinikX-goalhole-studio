@@ -33,7 +33,7 @@ FORMS['sys-totp'] = (f) => submitForm(f, async (d) => { await api('sa.totp', d);
 
 /* ---------------- Panel ---------------- */
 const SYS = { data: null, tab: 'birimler' };
-const SYS_TABS = ['birimler', 'gecis', 'basvuru', 'destek', 'abonelik', 'site', 'saglik', 'gunluk'];
+const SYS_TABS = ['birimler', 'yetki', 'gecis', 'basvuru', 'destek', 'abonelik', 'site', 'saglik', 'gunluk'];
 function sysTabFromHash() { const m = /^#\/sistem\/([a-z]+)/.exec(location.hash); return m && SYS_TABS.includes(m[1]) ? m[1] : null; }
 // Sekmeler adreste (#/sistem/<sekme>): telefonun geri tuşu bir önceki sekmeye döner
 window.addEventListener('hashchange', () => {
@@ -53,7 +53,7 @@ async function renderSistem() {
     <main class="sys-main">
       <div class="page-head"><div><h1>Hastaneler ve birimler</h1><p>Her birimin verisi ayrı tutulur. Birimin içini yönetmek için <b>Birime gir</b>: yönetici yetkisiyle girersiniz; giriş, çıkış ve her işlem birimin günlüğüne de yazılır.</p></div>
         <div class="row sys-head-btns" style="gap:6px;flex-wrap:wrap"><button class="btn" data-act="sys-enter" data-k="zzsg" data-n="Tüm birimlerin ayarları" data-tpl="1" title="Birim yöneticisinin ayar ekranının aynısı: kaydettikleriniz tüm birimlere uygulanır">${icon('sliders', 'sm')}<span>Tüm birimlerin ayarları</span></button><button class="btn primary" data-act="sys-h-new">${icon('plus', 'sm')}<span>Hastane ekle</span></button></div></div>
-      <div class="seg sys-tabs" role="tablist" style="margin-bottom:14px"><button class="${SYS.tab === 'birimler' ? 'on' : ''}" data-act="sys-tab" data-t="birimler">Birimler</button><button class="${SYS.tab === 'gecis' ? 'on' : ''}" data-act="sys-tab" data-t="gecis">Birim geçişleri</button><button class="${SYS.tab === 'basvuru' ? 'on' : ''}" data-act="sys-tab" data-t="basvuru">Başvurular<span class="sys-badge" id="sysApN"></span></button><button class="${SYS.tab === 'destek' ? 'on' : ''}" data-act="sys-tab" data-t="destek">Destek<span class="sys-badge" id="sysSpN"></span></button><button class="${SYS.tab === 'abonelik' ? 'on' : ''}" data-act="sys-tab" data-t="abonelik">Abonelik ve ödeme</button><button class="${SYS.tab === 'site' ? 'on' : ''}" data-act="sys-tab" data-t="site">Site ve yedek</button><button class="${SYS.tab === 'saglik' ? 'on' : ''}" data-act="sys-tab" data-t="saglik">Sistem sağlığı</button><button class="${SYS.tab === 'gunluk' ? 'on' : ''}" data-act="sys-tab" data-t="gunluk">İşlem günlüğü</button></div>
+      <div class="seg sys-tabs" role="tablist" style="margin-bottom:14px"><button class="${SYS.tab === 'birimler' ? 'on' : ''}" data-act="sys-tab" data-t="birimler">Birimler</button><button class="${SYS.tab === 'yetki' ? 'on' : ''}" data-act="sys-tab" data-t="yetki">Yetkiler</button><button class="${SYS.tab === 'gecis' ? 'on' : ''}" data-act="sys-tab" data-t="gecis">Birim geçişleri</button><button class="${SYS.tab === 'basvuru' ? 'on' : ''}" data-act="sys-tab" data-t="basvuru">Başvurular<span class="sys-badge" id="sysApN"></span></button><button class="${SYS.tab === 'destek' ? 'on' : ''}" data-act="sys-tab" data-t="destek">Destek<span class="sys-badge" id="sysSpN"></span></button><button class="${SYS.tab === 'abonelik' ? 'on' : ''}" data-act="sys-tab" data-t="abonelik">Abonelik ve ödeme</button><button class="${SYS.tab === 'site' ? 'on' : ''}" data-act="sys-tab" data-t="site">Site ve yedek</button><button class="${SYS.tab === 'saglik' ? 'on' : ''}" data-act="sys-tab" data-t="saglik">Sistem sağlığı</button><button class="${SYS.tab === 'gunluk' ? 'on' : ''}" data-act="sys-tab" data-t="gunluk">İşlem günlüğü</button></div>
       <div id="sysBody"><div class="empty"><div class="spinner"></div></div></div>
     </main></div>`);
   sysLoad();
@@ -68,6 +68,7 @@ ACT['sys-tab'] = (el) => { SYS.tab = el.dataset.t; navStep('#/sistem/' + SYS.tab
 async function sysLoad() {
   const box = $('#sysBody');
   if (!box) return;
+  if (SYS.tab === 'yetki' && typeof spRender === 'function') return spRender(box);
   if (SYS.tab === 'gecis' && typeof mvSaRender === 'function') return mvSaRender(box);
   if (SYS.tab === 'abonelik' && typeof blSaRender === 'function') return blSaRender(box);
   if (SYS.tab === 'basvuru' && typeof apSaRender === 'function') return apSaRender(box);
@@ -98,7 +99,7 @@ async function sysLoad() {
 const SYS_ACT = {
   login: 'Giriş', logout: 'Çıkış', 'move.run': 'Kişiyi başka birime taşıdı', password: 'Şifre değişti', 'sa.created': 'Hesap etkinleşti', 'hospital.create': 'Hastane eklendi', 'hospital.rename': 'Hastane adı değişti',
   'hospital.freeze': 'Hastane donduruldu', 'hospital.unfreeze': 'Hastane açıldı', 'tenant.create': 'Birim eklendi', 'tenant.rename': 'Birim düzenlendi',
-  'tenant.enter': 'Birime girdi', 'tenant.exit': 'Birimden çıktı', 'tenant.freeze': 'Birim donduruldu', 'tenant.unfreeze': 'Birim açıldı', 'tenant.admin': 'Birim yöneticisi açıldı', modules: 'Modüller değişti',
+  'tenant.enter': 'Birime girdi', 'tenant.exit': 'Birimden çıktı', 'tenant.freeze': 'Birim donduruldu', 'tenant.unfreeze': 'Birim açıldı', 'tenant.admin': 'Birim yöneticisi açıldı', modules: 'Modüller değişti', perms: 'Varsayılan yetkiler değişti', 'perms.person': 'Kişiye özel yetki',
   'billing.cfg': 'Abonelik ayarları', 'billing.plan': 'Paket kaydedildi', 'billing.plan.off': 'Paket satıştan kaldırıldı', 'billing.plan.del': 'Paket silindi', 'billing.sub': 'Birim aboneliği değişti',
   'billing.bulk': 'Toplu deneme', 'billing.pay': 'Ödeme işlemi', 'billing.note': 'Abonelik bildirimi',
   'apply.cfg': 'Başvuru ayarları', 'apply.approve': 'Başvuru onaylandı', 'apply.reject': 'Başvuru reddedildi', 'apply.info': 'Başvurudan bilgi istendi', 'apply.spam': 'Başvuru geçersiz sayıldı',
@@ -129,6 +130,7 @@ ACT['sys-h-menu'] = (el) => {
   const h = SYS.data.hospitals.find((x) => x.id === +el.dataset.h);
   sysMenu(el, [
     { label: 'Modüller (hastane geneli)', icon: 'layers', run: () => sysModules('hospital', h.id, h.name) },
+    { label: 'Yetkiler (hastane geneli)', icon: 'shield', run: () => sysGoPerms('h:' + h.id) },
     { label: 'Adını değiştir', icon: 'edit', run: () => sysNameModal('Hastane adı', 'Hastane adı', h.name, async (name) => { await api('sa.hospital.save', { id: h.id, name }); sysLoad(); }) },
     h.status === 'frozen'
       ? { label: 'Hastaneyi aç', icon: 'checkCircle', run: () => sysStatus('hospital', h.id, 'active') }
@@ -139,6 +141,7 @@ ACT['sys-t-menu'] = (el) => {
   const [, t] = sysFind(+el.dataset.id);
   sysMenu(el, [
     { label: 'Modüller (bu birim)', icon: 'layers', run: () => sysModules('tenant', t.id, t.name) },
+    { label: 'Yetkiler ve sorumlular (bu birim)', icon: 'shield', run: () => sysGoPerms('t:' + t.id) },
     { label: 'Giriş bağlantısını kopyala', icon: 'link', run: async () => toast((await copyText(t.link)) ? 'Bağlantı kopyalandı' : t.link) },
     { label: 'Adını / notunu değiştir', icon: 'edit', run: () => sysNameModal('Birim adı', 'Birim adı', t.name, async (name) => { await api('sa.tenant.save', { id: t.id, name, note: t.note }); sysLoad(); }) },
     t.status === 'frozen'
@@ -146,6 +149,7 @@ ACT['sys-t-menu'] = (el) => {
       : { label: 'Birimi dondur', icon: 'lock', danger: true, run: () => sysStatus('tenant', t.id, 'frozen', `${t.name} dondurulsun mu?`, 'Bu birimde kimse giriş yapamaz, Google eşitlemesi ve bildirimler durur; veriler silinmez. İstediğinizde açabilirsiniz.') },
   ]);
 };
+function sysGoPerms(sc) { SYS.pscope = sc; const b = $('[data-act=sys-tab][data-t=yetki]'); if (b) ACT['sys-tab'](b); }
 function sysMenu(el, items) {
   const m = openModal({ title: 'İşlemler', size: 'narrow', body: html`<div class="list">${items.map((x, i) => html`<button type="button" class="list-row ${x.danger ? 'tone-danger' : ''}" data-i="${i}" style="width:100%;border:0;background:none;text-align:left">${icon(x.icon, 'sm')}<span>${x.label}</span></button>`)}</div>` });
   m.el.addEventListener('click', (ev) => { const b = ev.target.closest('[data-i]'); if (!b) return; m.close(); items[+b.dataset.i].run(); });

@@ -236,6 +236,16 @@ try {
         const tc = +php('echo count(nm_tenants());').trim();
         if (z.birim !== tc || z.merkez < 1 || z.h < 1) fail('yedekte eksik veritabanı: ' + chk);
         if (!z.enc || !z.nopass || !z.sqlite) fail('yedek şifreli değil ya da şifreyle açılmadı: ' + chk);
+        // KVKK (4.64.0): yedekteki hastane veritabanlarında mesaj metni yok; canlı veride duruyor
+        const msg = JSON.parse(php(`$z = new ZipArchive(); $z->open('${zp}'); $z->setPassword('YedekSifre-2026!'); $o = ['yedek' => 0, 'satir' => 0, 'canli' => 0];
+          for ($i = 0; $i < $z->numFiles; $i++) { $n = $z->getNameIndex($i); if (!str_starts_with($n, 'hastaneler/') || !str_ends_with($n, '.sqlite')) continue;
+            $f = '${OUT}/yedek-h-' . $i . '.sqlite'; file_put_contents($f, $z->getFromName($n)); $p = new PDO('sqlite:' . $f);
+            if ($p->query("SELECT COUNT(*) FROM sqlite_master WHERE name = 'c_msgs'")->fetchColumn()) { $o['satir'] += (int)$p->query('SELECT COUNT(*) FROM c_msgs')->fetchColumn(); $o['yedek'] += (int)$p->query("SELECT COUNT(*) FROM c_msgs WHERE body <> ''")->fetchColumn(); }
+            $p = null; @unlink($f); }
+          foreach (glob(NM_ROOT . '/data/h/*/h-*.sqlite') ?: [] as $f) { $p = new PDO('sqlite:' . $f); if ($p->query("SELECT COUNT(*) FROM sqlite_master WHERE name = 'c_msgs'")->fetchColumn()) $o['canli'] += (int)$p->query("SELECT COUNT(*) FROM c_msgs WHERE body <> ''")->fetchColumn(); }
+          echo json_encode($o);`));
+        if (msg.yedek !== 0) fail('sistem yedeğinde mesaj metni var: ' + JSON.stringify(msg));
+        if (msg.canli > 0 && msg.satir === 0) fail('yedekte mesaj kayıtları hiç yok: ' + JSON.stringify(msg));
       }
     }
     // 4.29: indirme bağlantısı oturum anahtarı (csrf) ister — başka siteden tetiklenemesin

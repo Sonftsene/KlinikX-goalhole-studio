@@ -329,6 +329,9 @@ await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2
 await m.goto(BASE + '#/profil/guvenlik');
 await m.locator('#pkBox [data-act=pk-add]').waitFor();
 await m.click('#pkBox [data-act=pk-add]');
+// Girişin üstünden 15 dakika geçtiyse şifre sorulur (açık kalmış oturuma başkası parmak izi ekleyemesin)
+const pkPw = await m.locator('[data-prompt] input[type=password]').waitFor({ timeout: 2500 }).then(() => true).catch(() => false);
+if (pkPw) { await m.fill('[data-prompt] input[type=password]', 'YeniSifre99'); await m.click('.modal [data-ok]'); }
 await expectText(m, 'Parmak izi / Face ID eklendi');
 await m.locator('#pkBox [data-act=pk-del]').waitFor();
 await m.evaluate(() => logout());
@@ -660,11 +663,13 @@ const hr = (await apiCall(m, 'rosters.list')).rosters.find((r) => r.name === 'Ha
 if (!hr || hr.kind !== 'tablo' || !hr.file || JSON.stringify(hr.tabs) !== '["B BLOK","A BLOK"]') fail('hasta listesi: ' + JSON.stringify(hr));
 const hbytes = Buffer.from(await m.evaluate(async (u) => { const b = new Uint8Array(await (await fetch(u)).arrayBuffer()); let s = ''; b.forEach((x) => { s += String.fromCharCode(x); }); return btoa(s); }, hr.file.url), 'base64');
 const JSZipLike = hbytes.toString('latin1');
-if (!hbytes.length || /Kaplano|Karakurtlu/.test(JSZipLike)) fail('hasta listesi dosyasında tam soyad var (veya dosya boş)');
+if (!hbytes.length || /Kaplano|Karakurtlu|Mehmet|Zeynep/.test(JSZipLike)) fail('hasta listesi dosyasında hasta adı var (veya dosya boş)');
 await m.goto(BASE + '#/nobet/' + hr.id);
 await m.locator('.xv-tabs button').first().waitFor();
-await expectText(m, 'Mehmet Ali K.');
-await expectText(m, 'Zeynep K.');
+// KVKK: varsayılan biçim yatak numarası — "Yatak" sütunundaki numara adın yerine yazılır
+await expectText(m, 'Yatak 1');
+await expectText(m, 'Yatak 2');
+if (await m.locator('.xv-scroll', { hasText: 'Mehmet' }).count()) fail('hasta adı görünüyor');
 if ((await m.locator('.hub-tabs').count()) || (await m.locator('.xv-tabs button').count()) !== 2) fail('hasta listesi görünümü');
 if (await m.locator('#rsTabs button', { hasText: '3. Basamak' }).count()) fail('hasta listesi sayfasında nöbet listeleri sekmesi var');
 // Görünen sekmeler: yalnızca A BLOK; B BLOK içeriği kaydedilen dosyada hiç olmamalı
@@ -680,7 +685,7 @@ await m.goto(BASE + '#/nobet/' + hr.id);
 await m.reload();
 await m.locator('.xv-scroll').waitFor();
 if (await m.locator('.xv-tabs button').count()) fail('tek sekmede sekme çubuğu görünmemeli');
-step('Google E-Tablolar: anahtar, gönderim, sekme türleri, bağlama, yalnızca kendi sekmeleri, salt okunur liste, değişiklik bildirimi, JSON yedek yolu, ikinci tablo (hasta listesi, adlar kısaltılmış: Mehmet Ali K., yalnızca seçilen sekmeler)');
+step('Google E-Tablolar: anahtar, gönderim, sekme türleri, bağlama, yalnızca kendi sekmeleri, salt okunur liste, değişiklik bildirimi, JSON yedek yolu, ikinci tablo (hasta listesi, ad yerine yatak numarası: Yatak 1, yalnızca seçilen sekmeler)');
 
 // 24) Taraf listesi: kura en az geçene, geçiş sayımı, takvimde blok
 const sides = await apiCall(a, 'side.settings', { sides: [{ key: 's3', name: '3. Basamak', roster_id: r3, units: ['B blok'] }, { key: 's2', name: '2. Basamak', roster_id: r2, units: ['A blok', 'C blok'] }] });

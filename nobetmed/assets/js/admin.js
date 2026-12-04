@@ -15,8 +15,17 @@ function renderAdmin(view, tab) {
   setHTML(view, html`
     <div class="page-head"><div><h1>Yönetim</h1><p>${isAdmin() ? 'İçerik onayları, kullanıcılar ve portal ayarları' : 'Ekibinizin gönderdiği içerikleri onaylayın'}</p></div></div>
     <div class="tabs">${tabs.map(([k, l, n]) => html`<button class="${tab === k ? 'on' : ''}" data-act="go" data-href="#/yonetim/${k}">${l}${n ? html`<span class="count warn">${n}</span>` : ''}</button>`)}</div>
+    ${adminCapNote(tab)}
     <div id="adminBody"></div>`);
   drawAdminTab();
+}
+/** Sistem yöneticisinin kapattığı yönetim yetkileri (4.64.0): bu sekmede neyin yapılamayacağını baştan söyle */
+function adminCapNote(tab) {
+  if (!S.me || S.me.role !== 'admin' || !S.acaps) return '';
+  const off = [];
+  if (tab === 'kullanicilar') { if (S.acaps.y_kisi === false) off.push('kişi ekleme, düzenleme, onaylama ve davet'); if (S.acaps.y_rol === false) off.push('yetki ve rol verme'); }
+  if (tab === 'ayarlar' && S.acaps.y_ayar === false) off.push('birim ayarlarını değiştirme');
+  return off.length ? html`<div class="card card-pad small" data-acap-note style="margin-bottom:12px">${icon('lock', 'sm')} Sistem yöneticisi bu bölümde şu yetkilerinizi kapattı: <b>${off.join(', ')}</b>. Görüntüleyebilirsiniz; değişiklik için sistem yöneticisine başvurun.</div>` : '';
 }
 function onAdminChanged() {
   if (currentRoute()[0] !== 'yonetim' || !$('#adminBody')) return;
@@ -241,12 +250,12 @@ function showPassword(name, pw) {
 }
 ACT['copy-pw'] = async (el) => toast((await copyText(el.dataset.v)) ? 'Şifre kopyalandı' : 'Kopyalanamadı');
 async function resetPw(u) {
-  const ok = await confirmDialog({ title: 'Geçici şifre oluşturulsun mu?', text: `${u.name} kullanıcısının mevcut şifresi geçersiz olacak ve yeni bir geçici şifre oluşturulacak. Kişi ilk girişte kendi şifresini belirleyecek.${S.settings.mail_ready ? ` Geçici şifre ${u.email} adresine de e-postayla gönderilecek.` : ''}`, ok: 'Oluştur' });
+  const ok = await confirmDialog({ title: 'Geçici şifre oluşturulsun mu?', text: `${u.name} kullanıcısının mevcut şifresi geçersiz olacak ve yeni bir geçici şifre oluşturulacak. Kişi ilk girişte kendi şifresini belirleyecek.${S.settings.mail_ready ? ` Geçici şifre yalnız ${u.email} adresine e-postayla gönderilir; size gösterilmez.` : ''}`, ok: 'Oluştur' });
   if (!ok) return;
   try {
     const r = await api('admin.user.resetpw', { id: u.id, send_email: !!S.settings.mail_ready });
-    showPassword(u.name, r.password);
-    if (r.mailed) toast('Geçici şifre e-postayla da gönderiliyor');
+    if (r.password) showPassword(u.name, r.password);
+    else toast(`Geçici şifre ${u.email} adresine gönderiliyor. Güvenlik için size gösterilmez.`);
   } catch (e) { toast(e.message, 'err'); }
 }
 ACT['u-new'] = () => userModal(null);

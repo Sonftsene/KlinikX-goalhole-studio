@@ -99,17 +99,114 @@ function role_perms(?int $roleId): ?array
     return $c[$roleId];
 }
 
+/* ---------------- Sistem yöneticisi yetki katmanları (4.64.0) ----------------
+ * Merkez perm_cfg: scope 'g' (tüm birimler, sid 0) | 'h' (hastane) | 't' (birim) için sınıf başına (admin | editor | member)
+ * modül düzeyi; scope 'u' (sid = birim, uid = kişi) kişiye özel. Özel olan genelin üstündedir: kişi > birim > hastane > tüm birimler.
+ * Kayıt yoksa yerleşik varsayılan: yönetici ve yayıncı “Yönetir”, üye “Kullanır” (içerik eklemede “Kapalı”).
+ * Birim yöneticisinin tanımladığı roller, sistem yöneticisinin yayıncılara izin verdiği düzeyi aşamaz (tavan).
+ * Yönetim yetkileri (yalnız birim yöneticisi): kişi yönetimi, yetki / rol verme, birim ayarları — açık | kapalı.
+ */
+const NM_PERM_CLASSES = ['admin' => 'Birim yöneticisi', 'editor' => 'Yayıncı (sorumlu)', 'member' => 'Üye'];
+const NM_ADMIN_CAPS = [
+    'y_kisi' => ['Kişi yönetimi', 'Kişi ekleme, düzenleme, onaylama, şifre sıfırlama, silme; davet bağlantıları; birimden çıkarma / geri alma'],
+    'y_rol' => ['Yetki ve rol verme', 'Kişiyi yönetici / yayıncı yapma, birim rolleri tanımlama ve atama'],
+    'y_ayar' => ['Birim ayarları', 'Ayarlar sayfasındaki birim ayarları, marka, vardiya kodları, kategoriler'],
+];
+/** Eylem → yönetim yetkisi (tam ad ya da "." ile biten önek) */
+const NM_ADMIN_CAP_ACTIONS = [
+    'admin.user.' => 'y_kisi', 'invites.general' => 'y_kisi', 'invites.personal' => 'y_kisi', 'invites.revoke' => 'y_kisi',
+    'move.release' => 'y_kisi', 'move.restore' => 'y_kisi', 'move.decide' => 'y_kisi',
+    'roles.save' => 'y_rol', 'roles.delete' => 'y_rol', 'roles.assign' => 'y_rol',
+    'settings.save' => 'y_ayar', 'brand.save' => 'y_ayar', 'shiftcodes.save' => 'y_ayar', 'tax.save' => 'y_ayar', 'tax.delete' => 'y_ayar',
+    'ui.layout.save' => 'y_ayar', 'ui.labels.save' => 'y_ayar', 'home.default.save' => 'y_ayar', 'notif.policy.save' => 'y_ayar', 'mail.design.save' => 'y_ayar',
+    'presence.cfg' => 'y_ayar', 'call.cfg' => 'y_ayar', 'side.settings' => 'y_ayar', 'swap.rules' => 'y_ayar', 'holidays.save' => 'y_ayar',
+];
+
+function nm_admin_cap_of(string $action): ?string
+{
+    foreach (NM_ADMIN_CAP_ACTIONS as $p => $c) if ($action === $p || (substr($p, -1) === '.' && strncmp($action, $p, strlen($p)) === 0)) return $c;
+    return null;
+}
+
+/** Bu birim için geçerli katmanlar: ['g' => [cls][m], 'h' => …, 't' => …, 'u' => [uid][m]] */
+function nm_perm_layers(): array
+{
+    static $c = null;
+    if ($c !== null) return $c;
+    $c = ['g' => [], 'h' => [], 't' => [], 'u' => []];
+    if (!nm_multi()) return $c;
+    try {
+        $t = nm_tenant();
+        $tid = (int)($t['id'] ?? 0);
+        if ($tid <= 0) return $c; // ayar şablonu: yalnız sistem yöneticisi
+        $rows = m_all("SELECT scope, uid, cls, module, lvl FROM perm_cfg WHERE (scope = 'g' AND sid = 0) OR (scope = 'h' AND sid = ?) OR (scope IN ('t', 'u') AND sid = ?)", [(int)$t['hospital_id'], $tid]);
+        foreach ($rows as $r) {
+            if ($r['scope'] === 'u') $c['u'][(int)$r['uid']][$r['module']] = $r['lvl'];
+            else $c[$r['scope']][$r['cls']][$r['module']] = $r['lvl'];
+        }
+    } catch (Throwable $e) { /* merkez okunamadıysa yerleşik varsayılanlar */ }
+    return $c;
+}
+
+/** Sınıfın varsayılanı (kayıt yoksa null): birim > hastane > tüm birimler */
+function nm_perm_default(string $cls, string $m, ?array $L = null): ?string
+{
+    $L = $L ?? nm_perm_layers();
+    foreach (['t', 'h', 'g'] as $sc) if (isset($L[$sc][$cls][$m])) return $L[$sc][$cls][$m];
+    return null;
+}
+
+function nm_perm_builtin(string $cls, string $m): string
+{
+    if ($cls === 'admin' || $cls === 'editor') return 'manage';
+    return $m === 'icerik' ? 'off' : 'use';
+}
+
+function nm_perm_min(string $a, string $b): string
+{
+    $o = array_flip(NM_PERM_LEVELS);
+    return ($o[$a] ?? 0) <= ($o[$b] ?? 0) ? $a : $b;
+}
+
+/**
+ * Yetki hesabı (modülün açık olduğu varsayılır): kişiye özel > sınıf varsayılanı (katmanlar ya da yerleşik);
+ * üye / yayıncının birim rolü varsa rol değeri, yayıncı tavanını aşmadan. Dönen: [düzey, kaynak]
+ */
+function nm_perm_eff(array $L, array $u, ?array $rp, string $m): array
+{
+    $uid = (int)($u['id'] ?? 0);
+    if ($uid && isset($L['u'][$uid][$m]) && in_array($L['u'][$uid][$m], NM_PERM_LEVELS, true)) return [$L['u'][$uid][$m], 'kisi'];
+    $cls = ($u['role'] ?? '') === 'admin' ? 'admin' : (($u['role'] ?? '') === 'editor' ? 'editor' : 'member');
+    $d = nm_perm_default($cls, $m, $L);
+    if ($cls === 'admin') return [$d ?? nm_perm_builtin($cls, $m), $d !== null ? 'varsayilan' : 'yerlesik'];
+    // Tavan: sistem yöneticisinin yayıncılara izin verdiği düzey; yayıncılar için ayar yoksa yöneticilere izin verilen düzey.
+    // Böylece birim yöneticisi, kendisine kapatılan bir yetkiyi bir rol ya da yayıncı hesabıyla başkasına (ya da ikinci hesabına) veremez.
+    $ceil = nm_perm_default('editor', $m, $L) ?? nm_perm_default('admin', $m, $L);
+    $lim = function (string $v, string $src) use ($ceil): array { return $ceil !== null && nm_perm_min($v, $ceil) !== $v ? [$ceil, 'tavan'] : [$v, $src]; };
+    if ($rp !== null && isset($rp[$m]) && in_array($rp[$m], NM_PERM_LEVELS, true)) return $lim($rp[$m], 'rol');
+    if ($d !== null) return [$d, 'varsayilan']; // sistem yöneticisinin bu sınıf için açıkça verdiği düzey
+    return $lim(nm_perm_builtin($cls, $m), 'yerlesik');
+}
+
 /** Kişinin modüldeki yetkisi: 'off' | 'use' | 'manage' */
 function user_perm(?array $u, string $m): string
 {
     if (!$u || !nm_mod_on($m)) return 'off';
-    if ($u['role'] === 'admin') return 'manage';
-    // Üye (özel rolü yoksa): modüllerde “Kullanır”, içerik eklemede “Kapalı”
-    $base = $u['role'] === 'editor' ? 'manage' : ($m === 'icerik' ? 'off' : 'use');
-    $rp = role_perms(isset($u['role_id']) ? (int)$u['role_id'] : null);
-    if ($rp === null) return $base;
-    $v = $rp[$m] ?? $base;
-    return in_array($v, NM_PERM_LEVELS, true) ? $v : $base;
+    if (!empty($u['sa_virtual'])) return 'manage';
+    $rp = ($u['role'] ?? '') === 'admin' ? null : role_perms(isset($u['role_id']) ? (int)$u['role_id'] : null);
+    return nm_perm_eff(nm_perm_layers(), $u, $rp, $m)[0];
+}
+
+/** Birim yöneticisinin yönetim yetkisi açık mı (sistem yöneticisi her zaman) */
+function nm_admin_cap(?array $u, string $cap): bool
+{
+    if (!$u) return false;
+    if (!empty($u['sa_virtual'])) return true;
+    if (($u['role'] ?? '') !== 'admin') return false;
+    $L = nm_perm_layers();
+    $uid = (int)($u['id'] ?? 0);
+    if ($uid && isset($L['u'][$uid][$cap])) return $L['u'][$uid][$cap] !== 'off';
+    return (nm_perm_default('admin', $cap, $L) ?? 'manage') !== 'off';
 }
 
 /** Kişinin tüm modüllerdeki yetkisi (açılış verisi için) */
@@ -126,12 +223,22 @@ function user_perms(array $u): array
  */
 function nm_perm_gate(string $action): void
 {
+    nm_admin_cap_gate($action);
     $m = nm_action_module($action);
     if ($m === null) return;
     $GLOBALS['NM_MOD'] = $m;
     if (!nm_mod_on($m)) fail('“' . NM_MODULES[$m][0] . '” bu birimde kapalı.', 403);
     $u = current_user();
     if ($u && user_perm($u, $m) === 'off') fail('“' . NM_MODULES[$m][0] . '” için yetkiniz yok. Birim yöneticinize başvurun.', 403);
+}
+
+/** Yönetim yetkisi kapalı birim yöneticisi o işlemleri yapamaz (dağıtıcıdan önce) */
+function nm_admin_cap_gate(string $action): void
+{
+    $c = nm_admin_cap_of($action);
+    if ($c === null) return;
+    $u = current_user();
+    if ($u && ($u['role'] ?? '') === 'admin' && !nm_admin_cap($u, $c)) fail('“' . NM_ADMIN_CAPS[$c][0] . '” yetkiniz sistem yöneticisince kapatıldı.', 403);
 }
 
 /* ---------------- Roller: birim yöneticisi ---------------- */
@@ -249,6 +356,141 @@ function a_sa_modules_save(): void
     out();
 }
 
+/* ---------------- Sistem yöneticisi: yetki katmanları (4.64.0) ---------------- */
+
+/** Kapsam çözümü: g (tüm birimler) | h (hastane) | t (birim) → [scope, sid, kayıt, ad] */
+function sa_perm_scope(): array
+{
+    $sc = s('scope', 2);
+    $id = (int)(i('id') ?? 0);
+    if ($sc === 'g') return ['g', 0, null, 'Tüm birimler'];
+    if ($sc === 'h') { $h = m_one('SELECT * FROM hospitals WHERE id = ?', [$id]) ?? fail('Hastane bulunamadı. Sayfayı yenileyin.', 404); return ['h', $id, $h, (string)$h['name']]; }
+    if ($sc === 't') { $t = m_one('SELECT * FROM tenants WHERE id = ?', [$id]) ?? fail('Birim bulunamadı. Sayfayı yenileyin.', 404); return ['t', $id, $t, (string)$t['name']]; }
+    fail('Geçersiz kapsam.');
+}
+
+/** Bir birimin katmanları (o birime girmeden) */
+function sa_perm_layers_for(array $t): array
+{
+    $L = ['g' => [], 'h' => [], 't' => [], 'u' => []];
+    foreach (m_all("SELECT scope, uid, cls, module, lvl FROM perm_cfg WHERE (scope = 'g' AND sid = 0) OR (scope = 'h' AND sid = ?) OR (scope IN ('t', 'u') AND sid = ?)", [(int)$t['hospital_id'], (int)$t['id']]) as $r) {
+        if ($r['scope'] === 'u') $L['u'][(int)$r['uid']][$r['module']] = $r['lvl'];
+        else $L[$r['scope']][$r['cls']][$r['module']] = $r['lvl'];
+    }
+    return $L;
+}
+
+function sa_perm_catalog(): array
+{
+    $mods = [];
+    foreach (NM_MODULES as $k => [$name, $desc, $dep]) $mods[] = ['key' => $k, 'name' => $name, 'desc' => $desc];
+    $caps = [];
+    foreach (NM_ADMIN_CAPS as $k => [$name, $desc]) $caps[] = ['key' => $k, 'name' => $name, 'desc' => $desc];
+    return ['modules' => $mods, 'caps' => $caps, 'classes' => NM_PERM_CLASSES];
+}
+
+function a_sa_perms_get(): void
+{
+    need_sa();
+    [$sc, $sid, $row] = sa_perm_scope();
+    $own = [];
+    foreach (m_all("SELECT cls, module, lvl FROM perm_cfg WHERE scope = ? AND sid = ? AND uid = 0", [$sc, $sid]) as $r) $own[$r['cls']][$r['module']] = $r['lvl'];
+    // Üst katmanın değeri (bu kapsamda kayıt yoksa geçerli olan)
+    $up = ['g' => [], 'h' => []];
+    if ($sc !== 'g') foreach (m_all("SELECT cls, module, lvl FROM perm_cfg WHERE scope = 'g' AND sid = 0", []) as $r) $up['g'][$r['cls']][$r['module']] = $r['lvl'];
+    if ($sc === 't') foreach (m_all("SELECT cls, module, lvl FROM perm_cfg WHERE scope = 'h' AND sid = ?", [(int)$row['hospital_id']]) as $r) $up['h'][$r['cls']][$r['module']] = $r['lvl'];
+    $inh = [];
+    foreach (array_keys(NM_PERM_CLASSES) as $cls) {
+        foreach (array_merge(array_keys(NM_MODULES), array_keys(NM_ADMIN_CAPS)) as $m) {
+            $v = $up['h'][$cls][$m] ?? $up['g'][$cls][$m] ?? null;
+            $from = isset($up['h'][$cls][$m]) ? 'hastane' : (isset($up['g'][$cls][$m]) ? 'genel' : 'yerlesik');
+            $inh[$cls][$m] = ['v' => $v ?? (isset(NM_ADMIN_CAPS[$m]) ? 'manage' : nm_perm_builtin($cls, $m)), 'from' => $from];
+        }
+    }
+    out(sa_perm_catalog() + ['own' => (object)$own, 'inherit' => $inh]);
+}
+
+function a_sa_perms_save(): void
+{
+    $sa = need_sa();
+    global $IN;
+    [$sc, $sid, , $label] = sa_perm_scope();
+    $vals = is_array($IN['values'] ?? null) ? $IN['values'] : [];
+    $n = 0;
+    foreach (array_keys(NM_PERM_CLASSES) as $cls) {
+        foreach (array_merge(array_keys(NM_MODULES), array_keys(NM_ADMIN_CAPS)) as $m) {
+            if (!isset($vals[$cls]) || !is_array($vals[$cls]) || !array_key_exists($m, $vals[$cls])) continue;
+            if (isset(NM_ADMIN_CAPS[$m]) && $cls !== 'admin') continue; // yönetim yetkileri yalnız yöneticide
+            $v = (string)$vals[$cls][$m];
+            if ($v === 'inherit' || $v === '') { m_q('DELETE FROM perm_cfg WHERE scope = ? AND sid = ? AND uid = 0 AND cls = ? AND module = ?', [$sc, $sid, $cls, $m]); continue; }
+            if (isset(NM_ADMIN_CAPS[$m]) ? !in_array($v, ['manage', 'off'], true) : !in_array($v, NM_PERM_LEVELS, true)) continue;
+            m_q('INSERT OR REPLACE INTO perm_cfg (scope, sid, uid, cls, module, lvl) VALUES (?, ?, 0, ?, ?, ?)', [$sc, $sid, $cls, $m, $v]);
+            $n++;
+        }
+    }
+    sa_audit($sa, 'perms', ['g' => 'Genel', 'h' => 'Hastane', 't' => 'Birim'][$sc] . ': ' . $label, $n . ' özel ayar');
+    out();
+}
+
+/** Birimin sorumluları (yönetici, yayıncı, birim rolü olanlar) ve etkin yetkileri — içerik değil, yalnız ad / yetki */
+function a_sa_perms_people(): void
+{
+    need_sa();
+    $t = m_one('SELECT * FROM tenants WHERE id = ?', [(int)(i('id') ?? 0)]) ?? fail('Birim bulunamadı. Sayfayı yenileyin.', 404);
+    $p = nm_tenant_peek($t);
+    $L = sa_perm_layers_for($t);
+    $people = [];
+    if ($p) {
+        try {
+            $roles = [];
+            foreach ($p->query('SELECT id, name, perms FROM roles')->fetchAll() as $r) $roles[(int)$r['id']] = ['name' => (string)$r['name'], 'perms' => json_decode((string)$r['perms'], true) ?: []];
+            $rows = $p->query("SELECT id, name, email, role, role_id, status FROM users WHERE status IN ('active', 'pending', 'disabled') AND (role IN ('admin', 'editor') OR role_id IS NOT NULL) ORDER BY CASE role WHEN 'admin' THEN 0 WHEN 'editor' THEN 1 ELSE 2 END, name")->fetchAll();
+            $modOn = [];
+            foreach (array_keys(NM_MODULES) as $m) $modOn[$m] = true;
+            foreach (m_all("SELECT module, on_ FROM module_cfg WHERE scope = 'h' AND sid = ?", [(int)$t['hospital_id']]) as $r) if (isset($modOn[$r['module']])) $modOn[$r['module']] = (int)$r['on_'] === 1;
+            foreach (m_all("SELECT module, on_ FROM module_cfg WHERE scope = 't' AND sid = ?", [(int)$t['id']]) as $r) if (isset($modOn[$r['module']])) $modOn[$r['module']] = (int)$r['on_'] === 1;
+            foreach (NM_MODULES as $k => [, , $dep]) if ($dep && empty($modOn[$dep])) $modOn[$k] = false;
+            $modOn['icerik'] = true;
+            foreach ($rows as $u) {
+                $rp = $u['role'] !== 'admin' && $u['role_id'] && isset($roles[(int)$u['role_id']]) ? $roles[(int)$u['role_id']]['perms'] : null;
+                $eff = [];
+                foreach (array_keys(NM_MODULES) as $m) { [$v, $src] = $modOn[$m] ? nm_perm_eff($L, $u, $rp, $m) : ['off', 'modul']; $eff[$m] = ['v' => $v, 'src' => $src]; }
+                if ($u['role'] === 'admin') foreach (array_keys(NM_ADMIN_CAPS) as $c) {
+                    $uo = $L['u'][(int)$u['id']][$c] ?? null;
+                    $eff[$c] = ['v' => $uo ?? nm_perm_default('admin', $c, $L) ?? 'manage', 'src' => $uo !== null ? 'kisi' : (nm_perm_default('admin', $c, $L) !== null ? 'varsayilan' : 'yerlesik')];
+                }
+                $people[] = ['id' => (int)$u['id'], 'name' => (string)$u['name'], 'email' => (string)$u['email'], 'role' => (string)$u['role'], 'status' => (string)$u['status'],
+                    'role_name' => $rp !== null ? $roles[(int)$u['role_id']]['name'] : null, 'own' => (object)($L['u'][(int)$u['id']] ?? []), 'eff' => $eff];
+            }
+        } catch (Throwable $e) { /* yeni birim: tablo henüz yok */ }
+    }
+    out(sa_perm_catalog() + ['people' => $people, 'mod_on' => isset($modOn) ? $modOn : null]);
+}
+
+function a_sa_perms_person(): void
+{
+    $sa = need_sa();
+    global $IN;
+    $t = m_one('SELECT * FROM tenants WHERE id = ?', [(int)(i('tenant_id') ?? 0)]) ?? fail('Birim bulunamadı. Sayfayı yenileyin.', 404);
+    $uid = (int)(i('user_id') ?? 0);
+    $p = nm_tenant_peek($t);
+    $u = null;
+    if ($p) { try { $st = $p->prepare('SELECT id, name, role FROM users WHERE id = ?'); $st->execute([$uid]); $u = $st->fetch() ?: null; } catch (Throwable $e) { $u = null; } }
+    if (!$u) fail('Kişi bulunamadı. Sayfayı yenileyin.', 404);
+    $vals = is_array($IN['values'] ?? null) ? $IN['values'] : [];
+    $n = 0;
+    foreach (array_merge(array_keys(NM_MODULES), array_keys(NM_ADMIN_CAPS)) as $m) {
+        if (!array_key_exists($m, $vals)) continue;
+        $v = (string)$vals[$m];
+        if ($v === 'inherit' || $v === '' || (isset(NM_ADMIN_CAPS[$m]) && $u['role'] !== 'admin')) { m_q("DELETE FROM perm_cfg WHERE scope = 'u' AND sid = ? AND uid = ? AND module = ?", [(int)$t['id'], $uid, $m]); continue; }
+        if (isset(NM_ADMIN_CAPS[$m]) ? !in_array($v, ['manage', 'off'], true) : !in_array($v, NM_PERM_LEVELS, true)) continue;
+        m_q("INSERT OR REPLACE INTO perm_cfg (scope, sid, uid, cls, module, lvl) VALUES ('u', ?, ?, '', ?, ?)", [(int)$t['id'], $uid, $m, $v]);
+        $n++;
+    }
+    sa_audit($sa, 'perms.person', $t['name'] . ' · ' . $u['name'], $n ? $n . ' kişiye özel ayar' : 'varsayılana döndü');
+    out();
+}
+
 // Yöneticiye rol listesi (kullanıcı formunda seçim için)
 /** Bir bölüm bu kişiye neden görünmüyor (görünüyorsa null): birim / hastane ayarı, abonelik paketi, bağlı modül ya da rol */
 function nm_mod_why(string $m, array $u): ?string
@@ -283,6 +525,12 @@ $GLOBALS['NM_BOOT'][] = function (array $me): array {
     foreach (NM_MODULES as $m => $def) { if ($m === 'icerik') continue; /* bölüm değil, ekleme yetkisi */ $w = nm_mod_why($m, $me); if ($w !== null) $o[$m] = ['name' => $def[0], 'why' => $w]; }
     return ['mods_why' => (object)$o];
 };
+$GLOBALS['NM_BOOT'][] = function (array $me): array {
+    if (($me['role'] ?? '') !== 'admin') return [];
+    $o = [];
+    foreach (array_keys(NM_ADMIN_CAPS) as $c) $o[$c] = nm_admin_cap($me, $c);
+    return ['acaps' => $o];
+};
 $GLOBALS['NM_BOOT'][] = fn(array $me): array => $me['role'] === 'admin' ? ['roles' => array_map(fn($r) => ['id' => (int)$r['id'], 'name' => $r['name']], all('SELECT id, name FROM roles ORDER BY sort, name, id'))] : [];
 
 /* ---------------- Görevler: kapalı modülün zamanlanmış işleri çalışmaz ---------------- */
@@ -295,4 +543,8 @@ return [
     'roles.assign' => 'a_roles_assign',
     'sa.modules.get' => 'a_sa_modules_get',
     'sa.modules.save' => 'a_sa_modules_save',
+    'sa.perms.get' => 'a_sa_perms_get',
+    'sa.perms.save' => 'a_sa_perms_save',
+    'sa.perms.people' => 'a_sa_perms_people',
+    'sa.perms.person' => 'a_sa_perms_person',
 ];

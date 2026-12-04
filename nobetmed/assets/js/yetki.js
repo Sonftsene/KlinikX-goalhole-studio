@@ -124,3 +124,93 @@ ACT['vw-pick'] = () => {
   }));
 };
 ACT['vw-exit'] = () => vwSet('', null);
+
+/* ---------------- Sistem yöneticisi: yetkiler (4.64.0) ----------------
+ * Varsayılan yetkiler sınıf başına (birim yöneticisi / yayıncı / üye): Tüm birimler › Hastane › Birim; kişiye özel ayar en üsttedir.
+ * Birim rolleri yayıncı düzeyini aşamaz. Yönetim yetkileri (kişi, yetki verme, ayarlar) yalnız birim yöneticisinde.
+ * Sistem yöneticisi kişilerin yalnız adını ve yetkisini görür; birimin içeriğini görmez. */
+const SP_LVL = { off: 'Kapalı', use: 'Kullanır', manage: 'Yönetir' };
+const SP_CAP = { manage: 'Açık', off: 'Kapalı' };
+const SP_FROM = { genel: 'tüm birimler', hastane: 'hastane', yerlesik: 'varsayılan' };
+function spScopes() {
+  const o = [['g:0', 'Tüm birimler (genel varsayılan)']];
+  for (const h of (SYS.data && SYS.data.hospitals) || []) {
+    o.push([`h:${h.id}`, `${h.name} · hastane geneli`]);
+    for (const t of h.tenants) o.push([`t:${t.id}`, `${h.name} › ${t.name}`]);
+  }
+  return o;
+}
+async function spRender(box) {
+  try { if (!SYS.data) SYS.data = await api('sa.overview'); } catch (e) { setHTML(box, html`<div class="card card-pad small">${e.message}</div>`); return; }
+  SYS.pscope = SYS.pscope || 'g:0';
+  setHTML(box, html`<div class="stack">
+    <div class="card card-pad stack"><div><h3 style="font-size:15px">${icon('shield', 'sm')} Yetkiler</h3>
+      <p class="small muted">Birim yöneticilerinin, yayıncıların (sorumlular) ve üyelerin modüllerdeki yetkisi. Önce <b>tüm birimler</b> için genel varsayılanı, gerekirse hastane ya da birim için farklısını, en son da kişiye özel ayarı yapın: özel olan genelin üstündedir. Birim yöneticisinin tanımladığı roller, burada yayıncılara verilen düzeyi aşamaz. İçerik görülmez; yalnız ad ve yetki.</p></div>
+      <div class="field"><label>Kapsam</label><select class="select" id="spScope">${spScopes().map(([v, l]) => html`<option value="${v}" ${v === SYS.pscope ? raw('selected') : ''}>${l}</option>`)}</select></div></div>
+    <div id="spGrid"><div class="empty"><div class="spinner"></div></div></div>
+    <div id="spPeople"></div></div>`);
+  $('#spScope', box).addEventListener('change', (e) => { SYS.pscope = e.target.value; spLoad(); });
+  spLoad();
+}
+function spSel(name, cur, opts, inh) {
+  return html`<select class="select sm" ${raw(name)}>${[['inherit', inh]].concat(opts).map(([v, l]) => html`<option value="${v}" ${v === cur ? raw('selected') : ''}>${l}</option>`)}</select>`;
+}
+async function spLoad() {
+  const [scope, id] = SYS.pscope.split(':');
+  const g = $('#spGrid'); const pp = $('#spPeople');
+  if (!g) return;
+  let r;
+  try { r = await api('sa.perms.get', { scope, id: +id }); } catch (e) { setHTML(g, html`<div class="card card-pad small">${e.message}</div>`); return; }
+  const own = r.own || {};
+  const inhL = (cls, k, map) => { const x = r.inherit[cls][k]; return `${scope === 'g' ? 'Değiştirme' : 'Üst ayara uy'}: ${map[x.v] || x.v}${x.from !== 'yerlesik' ? ' (' + SP_FROM[x.from] + ')' : ''}`; };
+  const lv = Object.entries(SP_LVL); const cv = Object.entries(SP_CAP);
+  setHTML(g, html`<div class="card"><div class="list">
+    ${r.modules.map((md) => html`<div class="list-row sp-row" style="flex-wrap:wrap;gap:8px"><div class="grow" style="min-width:180px"><div class="small"><b>${md.name}</b></div><div class="tiny faint">${md.desc}</div></div>
+      <div class="row wrap" style="gap:6px">${Object.entries(r.classes).map(([cls, cl]) => html`<label class="tiny faint" style="display:flex;flex-direction:column;gap:2px">${cl}${spSel(`data-cls="${cls}" data-m="${md.key}"`, (own[cls] || {})[md.key] || 'inherit', lv, inhL(cls, md.key, SP_LVL))}</label>`)}</div></div>`)}
+    <div class="list-row"><div class="grow"><div class="small"><b>Birim yöneticisinin yönetim yetkileri</b></div><div class="tiny faint">Kapatılırsa birim yöneticisi o işi yapamaz; görüntüleyebilir.</div></div></div>
+    ${r.caps.map((c) => html`<div class="list-row sp-row" style="flex-wrap:wrap;gap:8px"><div class="grow" style="min-width:180px"><div class="small"><b>${c.name}</b></div><div class="tiny faint">${c.desc}</div></div>
+      <label class="tiny faint" style="display:flex;flex-direction:column;gap:2px">${r.classes.admin}${spSel(`data-cls="admin" data-m="${c.key}"`, (own.admin || {})[c.key] || 'inherit', cv, inhL('admin', c.key, SP_CAP))}</label></div>`)}
+  </div><div class="card-pad row" style="justify-content:flex-end"><button class="btn primary" id="spSave">${icon('check', 'sm')}<span>Kaydet</span></button></div></div>`);
+  $('#spSave', g).addEventListener('click', (ev) => busy(ev.currentTarget, async () => {
+    const values = {};
+    $$('select[data-cls]', g).forEach((s) => { (values[s.dataset.cls] = values[s.dataset.cls] || {})[s.dataset.m] = s.value; });
+    try { await api('sa.perms.save', { scope, id: +id, values }); toast('Yetkiler kaydedildi'); spLoad(); } catch (e) { toast(e.message, 'err'); }
+  }));
+  if (pp) { if (scope === 't') spPeople(pp, +id); else setHTML(pp, ''); }
+}
+async function spPeople(box, tid) {
+  let r;
+  try { r = await api('sa.perms.people', { id: tid }); } catch (e) { setHTML(box, html`<div class="card card-pad small">${e.message}</div>`); return; }
+  SYS.pp = r;
+  const ROLE = { admin: 'Birim yöneticisi', editor: 'Yayıncı', member: 'Üye' };
+  const diff = (p) => Object.entries(p.eff).filter(([k, x]) => x.src === 'kisi' || (x.v !== 'manage' && x.src !== 'modul' && (p.role !== 'member' || x.v === 'off'))).map(([k, x]) => {
+    const md = r.modules.find((z) => z.key === k) || r.caps.find((z) => z.key === k);
+    return `${md ? md.name : k}: ${(SP_LVL[x.v] && !r.caps.find((z) => z.key === k)) ? SP_LVL[x.v] : SP_CAP[x.v]}${x.src === 'kisi' ? ' (kişiye özel)' : x.src === 'tavan' ? ' (tavan)' : ''}`;
+  });
+  setHTML(box, html`<div class="card"><div class="card-head"><div><h3>${icon('users', 'sm')} Sorumlular ve yetkileri</h3><div class="tiny faint">Birim yöneticileri, yayıncılar ve birim rolü verilmiş kişiler. Kişiye özel ayar her şeyin üstündedir.</div></div></div>
+    <div class="list">${r.people.length ? r.people.map((p) => { const d = diff(p); return html`<div class="list-row" data-sp-p="${p.id}"><div class="grow" style="min-width:0">
+      <div class="lr-t">${p.name} <span class="badge">${ROLE[p.role] || p.role}</span>${p.role_name ? html` <span class="badge info">${p.role_name}</span>` : ''}${p.status !== 'active' ? html` <span class="badge warn">${p.status === 'pending' ? 'onay bekliyor' : 'kapalı'}</span>` : ''}</div>
+      <div class="lr-s">${p.email}</div><div class="tiny faint">${d.length ? d.join(' · ') : 'Tüm bölümlerde tam yetkili'}</div></div>
+      <button class="btn sm" data-act="sp-person" data-t="${tid}" data-id="${p.id}">${icon('sliders', 'sm')}<span>Yetkileri</span></button></div>`; })
+      : html`<div class="list-row small muted">Bu birimde henüz sorumlu yok.</div>`}</div></div>`);
+}
+ACT['sp-person'] = (el) => {
+  const r = SYS.pp; const tid = +el.dataset.t;
+  const p = r && r.people.find((x) => x.id === +el.dataset.id);
+  if (!p) return;
+  const own = p.own || {};
+  const lv = Object.entries(SP_LVL); const cv = Object.entries(SP_CAP);
+  const inh = (k, map) => own[k] ? 'Varsayılana dön' : `Varsayılan: ${map[p.eff[k].v] || p.eff[k].v}${p.eff[k].src === 'rol' ? ' (birim rolü)' : p.eff[k].src === 'tavan' ? ' (yayıncı tavanı)' : ''}`;
+  const m = openModal({ title: `${p.name} · yetkiler`, size: 'wide', body: html`<div class="stack">
+      <p class="small muted">Yalnız bu kişi için. “Varsayılan” birim / hastane / genel ayarı ve kişinin birim rolünü izler.</p>
+      <div class="list">${r.modules.map((md) => html`<div class="list-row" style="flex-wrap:wrap;gap:8px"><div class="grow" style="min-width:160px"><div class="small"><b>${md.name}</b></div>${p.eff[md.key].src === 'modul' ? html`<div class="tiny faint">Modül bu birimde kapalı</div>` : ''}</div>
+        ${spSel(`data-pm="${md.key}"`, own[md.key] || 'inherit', lv, inh(md.key, SP_LVL))}</div>`)}
+      ${p.role === 'admin' ? r.caps.map((c) => html`<div class="list-row" style="flex-wrap:wrap;gap:8px"><div class="grow" style="min-width:160px"><div class="small"><b>${c.name}</b></div><div class="tiny faint">${c.desc}</div></div>
+        ${spSel(`data-pm="${c.key}"`, own[c.key] || 'inherit', cv, inh(c.key, SP_CAP))}</div>`) : ''}</div></div>`,
+    foot: html`<button class="btn" data-close>Vazgeç</button><button class="btn primary" id="spPSave">Kaydet</button>` });
+  $('#spPSave', m.el).addEventListener('click', (ev) => busy(ev.currentTarget, async () => {
+    const values = {};
+    $$('select[data-pm]', m.el).forEach((s) => { values[s.dataset.pm] = s.value; });
+    try { await api('sa.perms.person', { tenant_id: tid, user_id: p.id, values }); m.close(); toast('Kişinin yetkileri kaydedildi'); const pp = $('#spPeople'); if (pp) spPeople(pp, tid); } catch (e) { toast(e.message, 'err'); }
+  }));
+};
