@@ -1507,3 +1507,8 @@ Ay gece yarısında kapanan birimlerde ayın son günü tutulan 24 saatlik nöbe
 
 ## 95. Haftalık yemek listesi PDF’i (4.66.2)
 Yemek listesi yüklemede, KAHVALTI / ÖĞLE / AKŞAM sütunları olan aylık tabloların yanında **haftalık, tek öğünlük menüler** de okunur: her gün bir satır, solda gün (“30 · Pazartesi · Kasım” — numara, gün adı ve ay ayrı satırlarda olabilir), sağda yemekler yan yana kutularda. Yıl başlıktan alınır (“30 Kasım – 6 Aralık 2026”); ay ya da yıl dönümü (31 Aralık → 1 Ocak) doğru sayılır. İki satıra bölünmüş yemek adı (“Soslu Hamburger Köfte + Patates Püresi”) tek yemek olur. Başlıkta öğün yazmıyorsa yemekler **Öğle yemeği** olarak okunur; önizlemede kaydetmeden önce düzeltilebilir.
+
+## 96. Fotoğraflar asıl kalitesiyle (4.66.3)
+- **Mesajla gönderilen fotoğraf** artık telefonda küçültülmez ya da yeniden sıkıştırılmaz; çekildiği kalitede gider (liste, belge, reçete fotoğrafı okunabilir kalır). Yalnız 25 MB’ı aşan bir fotoğraf sığacak kadar küçültülür. Grup fotoğrafı (sohbet resmi) eskisi gibi küçültülür.
+- **Fotoğraftan liste okuma:** telefon fotoğrafı asıl çözünürlüğüyle okunur (12 MP fotoğraf küçültülmez; yalnız 48 MP üstü fotoğraf bellek için 5000 px’e iner). Düzleştirilen büyük tablo fotoğraftaki ayrıntısıyla (3600 px’e kadar) okunur; küçük tablo eskisi gibi büyütülür.
+- Excel, PDF ve diğer dosyalar hiçbir yerde sıkıştırılmaz; olduğu gibi yüklenir.

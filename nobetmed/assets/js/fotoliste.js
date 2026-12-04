@@ -29,7 +29,8 @@ async function flDecode(file) {
   }
   const w = bmp.width || bmp.naturalWidth, h = bmp.height || bmp.naturalHeight;
   if (!w || !h) throw new Error('Fotoğraf açılamadı.');
-  const k = Math.min(1, 3200 / Math.max(w, h));
+  // Asıl çözünürlük korunur (12 MP telefon fotoğrafı küçültülmez); yalnız çok büyük (48 MP+) fotoğraf bellek için 5000 px’e iner (4.66.3)
+  const k = Math.min(1, 5000 / Math.max(w, h));
   const c = flCanvas(w * k, h * k);
   c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
   if (bmp.close) bmp.close();
@@ -187,7 +188,8 @@ function flSolve(A, b) {
 function flWarp(c, q) {
   const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   let W = Math.max(dist(q[0], q[1]), dist(q[3], q[2])), H = Math.max(dist(q[0], q[3]), dist(q[1], q[2]));
-  const k = Math.max(0.5, Math.min(2.2, 2400 / W));
+  // Küçük tablo 2400 px’e büyütülür; büyük tablo fotoğraftaki ayrıntısıyla kalır (3600 px’e kadar küçültülmez) (4.66.3)
+  const k = W > 2400 ? Math.max(0.5, Math.min(1, 3600 / W)) : Math.min(2.2, 2400 / W);
   W = Math.round(W * k); H = Math.round(H * k);
   const dst = [[0, 0], [W, 0], [W, H], [0, H]];
   const A = [], b = [];
@@ -941,7 +943,7 @@ CHANGE['fl-year'] = (el) => { const y = Math.max(2020, Math.min(2099, +el.value 
 ACT['fl-back-crop'] = async () => { if (FL.dirty && !(await confirmDialog({ title: 'Köşelere dönülsün mü?', text: 'Yaptığınız düzeltmeler silinir; tablo yeniden okunur.', ok: 'Dön' }))) return; FL.step = 2; flDraw(); };
 ACT['fl-photo'] = () => {
   if (!FL.warp) return;
-  const u = FL.warp.toDataURL('image/jpeg', 0.85);
+  const u = FL.warp.toDataURL('image/jpeg', 0.95);
   openModal({ title: 'Düzleştirilmiş fotoğraf', size: 'wide', body: html`<div class="fl-photo"><img src="${u}" alt="Düzleştirilmiş liste fotoğrafı"></div>` });
 };
 

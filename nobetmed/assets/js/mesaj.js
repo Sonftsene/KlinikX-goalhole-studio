@@ -463,9 +463,12 @@ ACT['ch-send'] = async () => {
     }
   } catch (e) { toast(e.message, 'err'); } finally { CH.sending = false; if (btn) btn.disabled = false; if (CH.id === cid && document.contains(ta)) ta.focus(); }
 };
-/** Fotoğrafı telefonda küçült (en uzun kenar 1600 px, JPEG) — hızlı gönderim, az yer */
-async function chatShrink(file) {
-  if (!/^image\/(jpeg|png|webp|heic|heif)$/i.test(file.type) || file.size < 350000) return file;
+/**
+ * Fotoğrafı küçült (en uzun kenar 1600 px, JPEG). 4.66.3’ten beri mesajda gönderilen fotoğraf ASIL kalitesiyle gider
+ * (liste, belge fotoğrafı okunabilsin); küçültme yalnız grup fotoğrafında ve 25 MB sınırını aşan fotoğrafta kullanılır.
+ */
+async function chatShrink(file, force) {
+  if (!/^image\/(jpeg|png|webp|heic|heif)$/i.test(file.type) || (!force && file.size < 350000)) return file;
   try {
     const bmp = await createImageBitmap(file);
     const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
@@ -477,12 +480,14 @@ async function chatShrink(file) {
 }
 async function chatSendFile(f0, opt = {}) {
   const isVideo = /^video\//.test(f0.type);
+  // Fotoğraf asıl kalitesiyle gider; yalnız 25 MB’ı aşarsa sığacak kadar küçültülür
+  if (!isVideo && /^image\//.test(f0.type) && f0.size > 25 * 1048576) f0 = await chatShrink(f0, true);
   if (f0.size > (isVideo ? 64 : 25) * 1048576) { toast(isVideo ? 'Video en fazla 64 MB olabilir; daha kısa çekin' : 'Dosya en fazla 25 MB olabilir', 'err'); return; }
   // Dosyanın gideceği sohbet yükleme BAŞLAMADAN sabitlenir: yükleme sürerken başka sohbete geçilirse dosya oraya gitmez (4.55.0)
   const cid = opt.cid || CH.id;
   const rep0 = 'reply' in opt ? opt.reply : CH.reply;
   const tip = $('#chReply');
-  const f = await chatShrink(f0);
+  const f = f0;
   const body = typeof opt.caption === 'string' ? opt.caption : ($('#chInput') || {}).value ? $('#chInput').value.trim() : '';
   const here = () => CH.id === cid && $('#chatView');
   try {

@@ -97,7 +97,15 @@ await E.p.locator('.modal [data-close]').last().click();
 await E.p.locator('.modal .ch-pv').waitFor({ state: 'detached' });
 await E.p.waitForTimeout(500);
 if ((await E.p.locator('.ch-msg.mine .ch-img').count()) !== imgN0) fail('önizlemede Vazgeç dendiği hâlde fotoğraf gitti');
-await E.p.setInputFiles('#chFile', path.join(HERE, 'fixtures/kurum-logosu.png'));
+// 4.66.3: büyük fotoğraf (1600 px’ten geniş, 350 KB’tan büyük) — eskiden telefonda küçültülüyordu, artık asıl hâliyle gider
+const BIG = path.join(OUT, 'c-buyuk-foto.png');
+{ const zlib = await import('node:zlib'); const w = 2000, h = 1200; const raw = Buffer.alloc((w * 3 + 1) * h); let x = 12345;
+  for (let y = 0; y < h; y++) { const o = y * (w * 3 + 1); raw[o] = 0; for (let i = 1; i <= w * 3; i++) { x = (x * 1103515245 + 12345) & 0x7fffffff; raw[o + i] = (x >> 16) & 255; } }
+  const crc = (b) => { let c = ~0; for (const v of b) { c ^= v; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); } return (~c) >>> 0; };
+  const ch = (t, d) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t), d]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
+  const ih = Buffer.alloc(13); ih.writeUInt32BE(w, 0); ih.writeUInt32BE(h, 4); ih[8] = 8; ih[9] = 2;
+  fs.writeFileSync(BIG, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), ch('IHDR', ih), ch('IDAT', zlib.deflateSync(raw, { level: 1 })), ch('IEND', Buffer.alloc(0))])); }
+await E.p.setInputFiles('#chFile', BIG);
 await E.p.locator('.modal .ch-pv img').waitFor();
 await E.p.fill('.modal #pvCap', 'Yeni kurum logosu, panoya asılacak');
 await E.p.screenshot({ path: path.join(OUT, 'c-onizleme-mobile.png') });
@@ -106,6 +114,9 @@ await E.p.locator('.ch-msg.mine', { has: E.p.locator('.ch-img img') }).filter({ 
 const img = await E.p.evaluate(() => CH.msgs.filter((m) => m.kind === 'image').pop());
 const imgUrl = BASE + img.file.url;
 if ((await status(B.p, imgUrl)) !== 200) fail('aynı birim fotoğrafı açamadı');
+// 4.66.3: fotoğraf asıl kalitesiyle gider (küçültülmez / yeniden sıkıştırılmaz)
+{ const got = await B.p.evaluate(async (u) => (await (await fetch(u)).arrayBuffer()).byteLength, imgUrl); const want = fs.statSync(BIG).size;
+  if (got !== want) fail(`mesaj fotoğrafı değişti: ${got} bayt (asıl ${want})`); }
 if ((await status(N.p, imgUrl)) !== 404) fail('başka birim (aynı hastane) birim grubunun fotoğrafını açtı');
 if ((await status(K.p, imgUrl)) !== 404) fail('başka hastane fotoğrafı açtı');
 if ((await fetch(imgUrl)).status !== 404) fail('oturumsuz fotoğraf açıldı');
@@ -120,7 +131,7 @@ if ((await status(B.p, imgUrl)) !== 404) fail('silinen fotoğraf sunucuda açıl
 const bPoll = await apiCall(B.p, 'chat.poll', { id: unitId, after: img.id });
 if (!bPoll.deleted.includes(img.id)) fail('silme diğer üyeye yansımadı');
 if ((await apiErr(B.p, 'chat.delete', { id: target.id })) === 'kabul') fail('üye başkasının mesajını sildi');
-step('yanıt (alıntı karşıya düştü), fotoğraf (telefonda küçültülerek; yalnız birim açıyor, diğer birim/hastane/oturumsuz 404), herkesten silme (dosya da silindi), üye başkasınınkini silemiyor');
+step('yanıt (alıntı karşıya düştü), fotoğraf (asıl kalitesiyle, bayt bayt aynı; yalnız birim açıyor, diğer birim/hastane/oturumsuz 404), herkesten silme (dosya da silindi), üye başkasınınkini silemiyor');
 
 // ---- 4) Birebir ----
 const pBurak = (await apiCall(E.p, 'chat.people')).people.find((p) => p.name === 'Burak Demir');

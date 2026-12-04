@@ -81,6 +81,20 @@ try {
   await A.goto(BASE + '#/nobet/' + rid);
   await A.locator('[data-act=fl-open]').first().waitFor({ timeout: 15000 });
 
+  // ---- 0) Çözünürlük korunur (4.66.3): 12 MP (4032 px) fotoğraf küçültülmez; büyük tablo 3600 px’e kadar ayrıntısıyla düzleşir ----
+  const res = await A.evaluate(async () => {
+    const c = document.createElement('canvas'); c.width = 4032; c.height = 3024; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+    const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+    const src = await flDecode(new File([blob], 'b.png', { type: 'image/png' }));
+    const wide = flWarp(src, [[100, 100], [3900, 100], [3900, 2900], [100, 2900]]);
+    const small = flWarp(src, [[100, 100], [1100, 100], [1100, 800], [100, 800]]);
+    return { src: [src.width, src.height], wide: wide.width, small: small.width };
+  });
+  if (res.src[0] !== 4032 || res.src[1] !== 3024) fail('12 MP fotoğraf küçültüldü: ' + res.src.join('x'));
+  if (res.wide !== 3600) fail('büyük tablo ayrıntısı korunmadı (genişlik ' + res.wide + ', beklenen 3600)');
+  if (res.small !== 2200) fail('küçük tablo büyütülmedi (genişlik ' + res.small + ', beklenen 2200)');
+  step(`çözünürlük: 12 MP fotoğraf asıl boyutunda (${res.src.join('×')}), büyük tablo ${res.wide} px, küçük tablo ${res.small} px’e büyütülerek okunuyor`);
+
   // ---- 1) Fotoğraf seçilir, köşeler otomatik bulunur ----
   await A.locator('[data-act=fl-open]').first().click();
   await A.locator('.fl-pick').waitFor();
