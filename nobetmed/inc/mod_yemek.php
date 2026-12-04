@@ -122,7 +122,9 @@ function ml_can_edit(array $me): bool
 {
     if (!ml_manage($me)) return false;
     $o = ml_owner();
-    return !$o || $o['tkey'] === h_tkey();
+    // Sahipsiz hastane listesini yalnız bir birim yöneticisi üstlenir (4.65.0): herhangi bir yayıncı listeyi kapıp diğer birimleri dışarıda bırakamaz
+    if (!$o) return !ml_hosp() || ($me['role'] ?? '') === 'admin';
+    return $o['tkey'] === h_tkey();
 }
 function ml_claim(): void
 {
@@ -186,7 +188,7 @@ function ml_need_edit(): array
 {
     $me = need_user();
     if (!ml_manage($me)) fail('Yemek listesini düzenleme yetkiniz yok.', 403);
-    if (!ml_can_edit($me)) fail('Hastanenin yemek listesini “' . (ml_owner()['unit'] ?? '') . '” birimi yönetiyor; o birim listeyi devredene kadar yalnız görüntüleyebilirsiniz.', 403);
+    if (!ml_can_edit($me)) fail(ml_owner() ? 'Hastanenin yemek listesini “' . (ml_owner()['unit'] ?? '') . '” birimi yönetiyor; o birim listeyi devredene kadar yalnız görüntüleyebilirsiniz.' : 'Hastanenin ortak yemek listesini ilk kez bir birim yöneticisi yükler; sonra yetkili kişiler değiştirebilir.', 403);
     ml_ensure();
     return $me;
 }

@@ -829,6 +829,12 @@ function a_me_email(): void
     if ($email === mb_strtolower((string)$me['email'])) out(['email' => $email]);
     if (one('SELECT id FROM users WHERE LOWER(email) = ? AND id <> ?', [$email, $me['id']])) fail('Bu e-posta başka bir hesapta kullanılıyor.', 409);
     nm_email_guard($email);
+    // E-posta gönderimi varsa yeni adres doğrulanınca geçerli olur (4.65.0): sahibi olunmayan adres hesaba yazılamaz
+    if (function_exists('ev_send') && mail_ready() && empty($me['sa_virtual'])) {
+        ev_send($me, true, $email);
+        audit($me, 'user.edit', $me['name'], 'E-posta değişikliği istendi (doğrulama bekleniyor): ' . $email);
+        out(['email' => (string)$me['email'], 'verify' => true, 'pending_email' => $email]);
+    }
     q('UPDATE users SET email = ? WHERE id = ?', [$email, $me['id']]);
     q('UPDATE password_resets SET used = 1 WHERE user_id = ?', [$me['id']]); // eski adrese giden bağlantılar geçersiz
     nm_dir_del((string)$me['email']);

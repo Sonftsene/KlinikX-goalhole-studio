@@ -78,6 +78,7 @@ NM_EXT.routes.qr = async (view, r) => {
     <div class="qra-dev">${icon('grid', 'lg')}<div><b>${d.label}</b><div class="small muted">IP ${d.ip}${d.same_net ? ' · telefonunuzla aynı ağ' : ''}</div><div class="tiny faint">${fmtDateTime(d.at)}</div></div></div>
     <p><b>${S.me.name}</b> hesabıyla bu bilgisayarda oturum açılacak.</p>
     <div class="mk-box warn">${icon('alert', 'sm')}<span>QR kodu <b>siz</b> okutmadıysanız ya da bilgisayar şu an önünüzde değilse <b>onaylamayın</b>. Başkası size QR kod okutarak hesabınıza girmeye çalışıyor olabilir.</span></div>
+    ${d.same_net ? '' : html`<label class="mk-box danger" style="cursor:pointer;gap:10px"><input type="checkbox" id="qraFar"><span><b>Bu bilgisayar sizinle aynı ağda değil.</b> Biri size bağlantı ya da ekran görüntüsü gönderip “şu sayıyı seç” dediyse onaylamayın. Bilgisayar şu an önünüzdeyse işaretleyin.</span></label>`}
     <div><b>Bilgisayarda QR kodun yanında görünen sayıya dokunun:</b></div>
     <div class="qra-codes">${(d.codes || []).map((c) => html`<button class="btn qra-code" data-act="qr-ok" data-t="${token}" data-c="${c}">${c}</button>`)}</div>
     <div class="row wrap" style="gap:8px"><button class="btn ghost danger" data-act="qr-no" data-t="${token}">Reddet — QR kodu ben okutmadım</button></div>
@@ -85,7 +86,9 @@ NM_EXT.routes.qr = async (view, r) => {
 };
 ACT['qr-ok'] = (el) => busy(el, async () => {
   try {
-    const r = await api('qr.approve', { token: el.dataset.t, ok: true, code: +el.dataset.c });
+    const far = $('#qraFar');
+    if (far && !far.checked) { toast('Bilgisayar önünüzdeyse önce kutuyu işaretleyin.', 'err'); return; }
+    const r = await api('qr.approve', { token: el.dataset.t, ok: true, code: +el.dataset.c, far_ok: !!(far && far.checked) });
     setHTML($('#qrBody'), html`<div class="card empty"><div class="e-ico" style="background:var(--success-soft);color:var(--success)">${icon('checkCircle', 'lg')}</div><h3>Bilgisayarda oturum açıldı</h3><p class="small">${r.label}</p><a class="btn" href="#/profil/guvenlik">Bağlı cihazlar</a></div>`);
   } catch (e) {
     if (e.status === 409) setHTML($('#qrBody'), html`<div class="card empty"><div class="e-ico" style="background:var(--danger-soft);color:var(--danger)">${icon('alert', 'lg')}</div><h3>Giriş reddedildi</h3><p class="small">${e.message}</p><a class="btn" href="#/profil/guvenlik">Bağlı cihazlar</a></div>`);

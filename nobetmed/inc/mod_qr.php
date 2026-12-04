@@ -105,6 +105,8 @@ function a_qr_approve(): void
         qr_q("UPDATE qr_logins SET status = 'deny' WHERE token_hash = ?", [$r['token_hash']]);
         out(['state' => 'denied']);
     }
+    // Bilgisayar telefonla aynı ağda değilse (ör. biri bağlantıyı uzaktan gönderdi) kişi bilgisayarın önünde olduğunu ayrıca onaylar (4.65.0)
+    if ($r['ip'] !== client_ip() && !b('far_ok')) fail('Bu bilgisayar sizinle aynı ağda görünmüyor. Bilgisayar şu an önünüzdeyse kutuyu işaretleyin; değilse onaylamayın.', 428);
     // Bilgisayarda görünen sayı seçilmeli; yanlış seçimde karekod iptal olur (tahminle denenemez)
     if ((int)i('code') !== qr_code(s('token', 64))) {
         qr_q("UPDATE qr_logins SET status = 'deny' WHERE token_hash = ?", [$r['token_hash']]);
@@ -195,6 +197,14 @@ function a_me_sessions_revoke(): void
     audit($me, 'sessions.revoke', b('others') ? 'diğer tüm cihazlar' : 'bir cihaz', $n . ' oturum kapatıldı');
     out(['closed' => $n]);
 }
+
+// Doğrulanmayan kayıtlar 7 gün sonra silinir
+$GLOBALS['NM_JOBS']['ev_clean'] = function (bool $force) {
+    $old = all("SELECT id, email FROM users WHERE ev_hash IS NOT NULL AND ev_email IS NULL AND last_seen_at IS NULL AND created_at < ?", [date('Y-m-d H:i:s', time() - 7 * 86400)]);
+    foreach ($old as $u) { q('DELETE FROM users WHERE id = ?', [$u['id']]); if (function_exists('nm_dir_del')) nm_dir_del((string)$u['email']); }
+    q('UPDATE users SET ev_hash = NULL, ev_exp = NULL, ev_email = NULL WHERE ev_email IS NOT NULL AND ev_exp < ?', [time()]);
+    return $old ? count($old) . ' doğrulanmamış kayıt silindi' : null;
+};
 
 $GLOBALS['NM_JOBS']['sessions_clean'] = function (bool $force) {
     $n = q('DELETE FROM user_sessions WHERE revoked_at IS NOT NULL AND revoked_at < ?', [date('Y-m-d H:i:s', time() - 30 * 86400)])->rowCount();

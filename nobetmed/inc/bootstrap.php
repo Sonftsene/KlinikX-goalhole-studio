@@ -12,9 +12,9 @@ foreach (['DB_DRIVER' => 'sqlite', 'DB_HOST' => 'localhost', 'DB_NAME' => '', 'D
 date_default_timezone_set(APP_TIMEZONE);
 mb_internal_encoding('UTF-8');
 
-const NM_VERSION = '4.64.0';
+const NM_VERSION = '4.65.0';
 // Veritabanı şema sürümü: tabloya/sütuna her eklemede ARTIRIN (yoksa güncellenen sitelerde nm_migrate çalışmaz)
-const NM_SCHEMA = 25;
+const NM_SCHEMA = 26;
 const NM_ROOT = __DIR__ . '/..';
 require_once __DIR__ . '/tenant.php';
 
@@ -406,7 +406,9 @@ function nm_migrate(PDO $pdo): void
             // Sürüm 21: aydınlatma metni okundu kaydı (sürüm|tarih) ve KVKK hesap silme talebi
             'kvkk_ack VARCHAR(40) NULL', 'del_req VARCHAR(19) NULL',
             // Sürüm 25 (4.63.0): birim değiştirme — birimden çıkış zamanı ve gidilen birim (status 'waiting' = birim bekleniyor, 'left' = ayrıldı, arşiv)
-            'left_at VARCHAR(19) NULL', 'left_to VARCHAR(160) NULL'],
+            'left_at VARCHAR(19) NULL', 'left_to VARCHAR(160) NULL',
+            // Sürüm 26 (4.65.0): e-posta doğrulaması — kayıtta ve e-posta değişikliğinde bağlantı (ev_email: onay bekleyen yeni adres)
+            'ev_hash VARCHAR(64) NULL', 'ev_exp INT NULL', 'ev_email VARCHAR(190) NULL'],
         'push_subscriptions' => ['label VARCHAR(80) NULL'],
         'posts' => ['review_at VARCHAR(10) NULL', 'review_notified VARCHAR(20) NULL', 'auto_reminded INT NOT NULL DEFAULT 0'],
         'attachments' => [($my ? 'text_content MEDIUMTEXT NULL' : 'text_content TEXT NULL'), 'text_done INT NOT NULL DEFAULT 0'],

@@ -2546,3 +2546,10 @@ html { scroll-padding-top: calc(var(--topbar) + env(safe-area-inset-top) + 12px)
 .mv-code { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 0 4px; }
 .mv-inc-r .btn { white-space: nowrap; }
 @media (max-width: 560px) { .mv-inc-r { flex-wrap: wrap; } .mv-inc-r > .row { width: 100%; justify-content: flex-end; } }
+
+/* Koyu temadakilere bir kerelik tema bilgisi (4.65.0) */
+.theme-tip { position: fixed; z-index: 80; top: calc(env(safe-area-inset-top, 0px) + 64px); right: 16px; left: auto; max-width: min(360px, calc(100% - 32px));
+  display: flex; align-items: center; gap: 8px; padding: 10px 10px 10px 12px; border-radius: var(--r-md, 12px); background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); box-shadow: 0 10px 30px rgba(0, 0, 0, .35); font-size: 13px; line-height: 1.4; }
+.theme-tip svg.i { flex: none; }
+@media (max-width: 720px) { .theme-tip { left: 16px; right: 16px; max-width: none; } }

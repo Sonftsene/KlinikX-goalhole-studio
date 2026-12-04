@@ -5,10 +5,10 @@
   var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
   var t = get('nm-theme');
   function sys() { return mq && mq.matches ? 'dark' : 'light'; }
-  d.setAttribute('data-theme', t === 'dark' || t === 'light' ? t : sys());
+  // Varsayılan açık tema (4.65.0); “Otomatik” seçen cihazın ayarını izler, koyu / açık seçenin seçimi korunur
+  d.setAttribute('data-theme', t === 'dark' || t === 'light' ? t : t === 'auto' ? sys() : 'light');
   if (mq && mq.addEventListener) mq.addEventListener('change', function () {
-    var c = get('nm-theme');
-    if (c !== 'dark' && c !== 'light') d.setAttribute('data-theme', sys());
+    if (get('nm-theme') === 'auto') d.setAttribute('data-theme', sys());
   });
   var a = get('nm-accent'); if (a && a !== 'varsayilan') d.setAttribute('data-accent', a);
   if (get('nm-fs') === 'lg') d.classList.add('fs-lg');

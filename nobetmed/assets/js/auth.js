@@ -84,6 +84,14 @@ function renderAuth(mode = 'login') {
         <p class="sub">Hesabınız yönetici onayından sonra aktif olacak. Onaylandığında aynı bilgilerle giriş yapabilirsiniz.</p>
         <button class="btn block" data-act="auth-mode" data-mode="login">Giriş ekranına dön</button>
       </div>`;
+  } else if (mode === 'verify') {
+    inner = html`
+      <div class="empty" style="padding:10px 0 0;text-align:left">
+        <div class="e-ico" style="margin:0 0 16px;background:var(--brand-soft);color:var(--brand)">${icon('mail', 'lg')}</div>
+        <h1>E-postanızı doğrulayın</h1>
+        <p class="sub">${renderAuth.email || 'E-posta'} adresine bir bağlantı gönderdik. Bağlantıyı açınca hesabınız ${renderAuth.pend ? 'yönetici onayına gider' : 'açılır'}. Gelmediyse gereksiz klasörüne bakın; 48 saat içinde açmazsanız giriş yapmayı denediğinizde yenisi gönderilir.</p>
+        <button class="btn block" data-act="auth-mode" data-mode="login">Giriş ekranına dön</button>
+      </div>`;
   } else if (mode === 'forgot') {
     inner = html`
       <h1>Şifremi unuttum</h1>
@@ -202,6 +210,7 @@ FORMS.register = (f) => submitForm(f, async (d) => {
   d.title_id = d.title_id ? +d.title_id : null;
   d.unit_id = d.unit_id ? +d.unit_id : null;
   const r = await api('auth.register', d);
+  if (r.verify) { renderAuth.email = r.email; renderAuth.pend = r.pending; return renderAuth('verify'); }
   if (r.pending) return renderAuth('pending');
   await start();
   toast('Hesabınız oluşturuldu. Hoş geldiniz!');

@@ -60,6 +60,7 @@ async function chatList(view) {
   setHTML(view, html`<div class="page-head ch-head-page"><div><h1>Mesajlar</h1></div>
     <div class="row" style="gap:6px"><button class="btn icon" data-act="ch-look" aria-label="Görünüm" title="Tema ve duvar kâğıdı">${icon('palette', 'sm')}</button><a class="btn icon" href="#/mesaj/yildizli" aria-label="Yıldızlı mesajlar" title="Yıldızlı mesajlar">${icon('star', 'sm')}</a><a class="btn icon" href="#/mesaj/ayarlar" aria-label="Mesaj ayarları" title="Gizlilik ve ayarlar">${icon('sliders', 'sm')}</a>
     <button class="btn primary" data-act="ch-new">${icon('plus', 'sm')}<span>Yeni sohbet</span></button></div></div>
+    ${S.chat_hold ? html`<div class="mk-box warn small" data-chat-hold style="margin-bottom:10px">${icon('lock', 'sm')}<span>Hesabınıza yöneticinin verdiği geçici şifreyle girildiği için eski mesajlarınız güvenlik nedeniyle gizli. Çıkış yapıp girişte <b>Şifremi unuttum</b> ile e-postanızdan yeni şifre alınca geri gelir.</span></div>` : ''}
     <div class="${typeof chatHomeClass === 'function' ? chatHomeClass() : 'ch-home'}"><div id="chList"><div class="card card-pad"><div class="skel" style="height:16px;margin:8px 0"></div><div class="skel" style="height:16px;width:60%"></div></div></div></div>`);
   let r;
   try { r = await api('chat.list'); } catch (e) { setHTML($('#chList'), html`<div class="card empty"><p class="small">${e.message}</p></div>`); return; }

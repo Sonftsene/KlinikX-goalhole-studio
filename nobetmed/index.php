@@ -28,7 +28,7 @@ $org = nm_tenant_hinted() ? trim((string)setting('org_name', '')) : '';
 if ($org === 'Klinik Portalı') $org = '';
 $ogTitle = $org !== '' ? $org . ' · dupcii' : 'dupcii · Nöbet ve ekip portalı';
 $ogDesc = 'Nöbet listeleri, değişim ve devirler, eksik personel ilanları ve ekip mesajlaşması tek yerde. Giriş yaparak devam edin.';
-$boot = json_encode(['v' => $v, 'csrf' => $_SESSION['csrf'], 'share' => (string)($_GET['s'] ?? ''), 'reset' => preg_replace('/[^a-f0-9]/', '', (string)($_GET['reset'] ?? '')), 'invite' => preg_replace('/[^A-Za-z0-9_-]/', '', (string)($_GET['davet'] ?? ''))], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+$boot = json_encode(['v' => $v, 'csrf' => $_SESSION['csrf'], 'share' => (string)($_GET['s'] ?? ''), 'reset' => preg_replace('/[^a-f0-9]/', '', (string)($_GET['reset'] ?? '')), 'verify' => preg_replace('/[^a-f0-9]/', '', (string)($_GET['eposta'] ?? '')), 'invite' => preg_replace('/[^A-Za-z0-9_-]/', '', (string)($_GET['davet'] ?? ''))], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
 ?><!DOCTYPE html>
 <html lang="tr">
 <head>

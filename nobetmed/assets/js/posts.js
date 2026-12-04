@@ -23,8 +23,8 @@ function renderShell() {
         <button class="btn ghost icon mobile-only" data-act="search-open" aria-label="Ara">${icon('search')}</button>
         ${canCompose() ? html`<button class="btn primary desk-only" data-act="compose">${icon('plus')}Yeni içerik</button>` : ''}
         ${notifButtonHtml()}
+        <button class="btn ghost icon" data-act="theme" aria-label="Gece / gündüz teması" title="Gece / gündüz teması" id="themeBtn">${icon(isDark() ? 'sun' : 'moon')}</button>
         <a class="top-me" href="#/profil" id="topMe" aria-label="Hesabım" title="Hesabım">${avatar(S.me.name, 'sm')}</a>
-        <button class="btn ghost icon desk-only" data-act="theme" aria-label="Tema" id="themeBtn">${icon(isDark() ? 'sun' : 'moon')}</button>
       </header>
       <div class="content" id="view"></div>
     </div>
@@ -36,6 +36,7 @@ function renderShell() {
   if (typeof vwBar === 'function') vwBar();
   if (typeof blBanner === 'function') blBanner();
   updateNotifBadge();
+  if (typeof themeTip === 'function') setTimeout(themeTip, 1200);
 }
 
 const BANNER_ICON = { danger: 'alert', amber: 'alert', info: 'info', success: 'checkCircle', violet: 'megaphone' };

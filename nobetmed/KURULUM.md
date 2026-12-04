@@ -1473,3 +1473,18 @@ Ay gece yarısında kapanan birimlerde ayın son günü tutulan 24 saatlik nöbe
 - Google hesabıyla bağlanmış bir hesaba, aynı e-postayı taşıyan başka bir Google hesabıyla girilemez.
 - Sistem yöneticisinin sunucu dışı yedeğinde mesaj metinleri ve mesaj önizlemeleri yoktur (kişiler, gruplar ve diğer veriler vardır).
 - İçerik ekleme yetkisi “Kullanır” ya da “Kapalı” olan yayıncı, başkalarının onay bekleyen içeriklerini ve eklerini göremez.
+
+## 93. Varsayılan açık tema, gece / gündüz düğmesi ve kalan güvenlik düzeltmeleri (4.65.0)
+**Tema:**
+- Varsayılan tema artık **açık (gündüz)**. Telefonun sistemi koyu olsa da, tema seçimi yapmamış herkes açık temayla açar.
+- Daha önce tema seçmiş olanlara dokunulmaz: koyu ya da açık seçen seçimini korur; Hesabım › Görünüm’de **Otomatik** seçen cihazının temasını izlemeye devam eder.
+- Koyu temadaki kişiye her cihazda bir kez küçük bir bilgi çıkar: “Koyu temadasınız. Gündüz (açık) temaya yukarıdaki ☀ düğmesiyle geçebilirsiniz.” Bilgideki **Açık tema** ile tek dokunuşta geçilir; seçimi kendiliğinden değiştirilmez.
+- **Gece / gündüz düğmesi** artık telefonda da üst çubukta, profil resminin yanındadır. Diğer üst çubuk düğmeleri gibi **Ana sayfa düzeni**nden kaldırılıp eklenebilir. Birim yöneticisi kendi biriminde Ayarlar › Genel › Herkes için ana sayfa’dan, sistem yöneticisi tüm birimler (Tüm birimlerin ayarları) ya da hastane için “Ana sayfa düzeni” grubundan ayarlar. “Sade” hazır düzeninde gizlidir.
+
+**Güvenlik:**
+- **Kayıtta e-posta doğrulaması:** E-posta gönderimi ayarlıysa, kişiye özel davet dışındaki kayıtlar e-postaya gelen bağlantı açılınca geçerli olur. Başkasının e-postasıyla hesap açılamaz. Bağlantı 48 saat geçerlidir; süresi geçince giriş denemesinde yenisi gönderilir. Doğrulanmayan kayıtlar 7 gün sonra silinir. Yönetim › Kullanıcılar’da “E-posta doğrulanmadı” etiketiyle görünür.
+- **E-posta değişikliği:** Kişi Hesabım’dan e-postasını değiştirince yeni adrese doğrulama bağlantısı gider; değişiklik bağlantı açılınca geçerli olur, eski adrese bilgi gider.
+- **Yöneticinin verdiği şifre (KVKK):** E-posta gönderimi yokken yönetici geçici şifreyi görmek zorundadır. Bu şifreyle açılan hesapta kişinin **eski mesajları gizlenir** (yönetici kişinin hesabına girse bile sohbetlerini okuyamaz); yeni mesajlar görünür. Kişi “Şifremi unuttum” ile kendi e-postasından şifre alınca eski mesajları geri gelir. Yönetici bir kişinin e-postasını değiştirdiğinde de aynı koruma uygulanır.
+- **QR ile bilgisayarda giriş:** Bilgisayar telefonla aynı ağda görünmüyorsa (ör. biri uzaktan bağlantı gönderip “şu sayıyı seç” dediyse) kişi “bilgisayar şu an önümde” kutusunu ayrıca işaretlemeden giriş onaylanmaz.
+- **Hastane yemek listesi:** Sahipsiz ortak listeyi ilk kez yalnız bir birim yöneticisi yükleyip üstlenir; bir yayıncı listeyi kapıp diğer birimleri dışarıda bırakamaz.
+- **Mesaj dosyaları:** Silinen mesajın ya da kişinin temizlediği / çöp kutusuna taşınan sohbet geçmişinin dosyası artık bağlantıyla da açılmaz.

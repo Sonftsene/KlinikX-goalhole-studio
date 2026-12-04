@@ -29,7 +29,7 @@ function lsSet(k, v) { try { if (v === null || v === '') localStorage.removeItem
 function uiNow() {
   const t = lsGet('nm-theme');
   return {
-    theme: t === 'dark' || t === 'light' ? t : 'auto',
+    theme: t === 'dark' || t === 'light' || t === 'auto' ? t : 'light', // varsayılan açık tema (4.65.0)
     accent: lsGet('nm-accent') || 'varsayilan',
     fs: lsGet('nm-fs') === 'lg' ? 'lg' : '',
     shape: lsGet('nm-shape') === 'sharp' ? 'sharp' : 'round',
@@ -42,7 +42,7 @@ function applyUi(p) {
   const d = document.documentElement;
   if ('theme' in p) {
     if (p.theme === 'auto') {
-      lsSet('nm-theme', null);
+      lsSet('nm-theme', 'auto');
       d.setAttribute('data-theme', window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
     } else if (p.theme === 'dark' || p.theme === 'light') {
       d.setAttribute('data-theme', p.theme);
@@ -86,7 +86,7 @@ function prefsOnBoot() {
     applyUi(p);
   } else {
     const now = uiNow();
-    const def = { theme: 'auto', accent: 'varsayilan', fs: '', shape: 'round', density: 'cozy', oled: false };
+    const def = { theme: 'light', accent: 'varsayilan', fs: '', shape: 'round', density: 'cozy', oled: false };
     const diff = {}; Object.keys(now).forEach((k) => { if (now[k] !== def[k]) diff[k] = now[k]; });
     if (Object.keys(diff).length) { S.my_prefs.ui = diff; api('me.prefs.save', { kind: 'ui', value: diff }).catch(() => {}); }
   }
@@ -133,7 +133,26 @@ ACT['pf-reset'] = () => {
 // Eski görünüm kartının düğmeleri de hesaba kaydetsin
 ACT.fs = (el) => { prefsRemember({ fs: el.dataset.v === 'lg' ? 'lg' : '' }); $$('[data-act=fs]').forEach((b) => b.classList.toggle('on', b === el)); };
 ACT['theme-set'] = (el) => { prefsRemember({ theme: el.dataset.v }); $$('[data-act=theme-set]').forEach((b) => b.classList.toggle('on', b === el)); };
-ACT.theme = () => prefsRemember({ theme: isDark() ? 'light' : 'dark' });
+ACT.theme = () => { prefsRemember({ theme: isDark() ? 'light' : 'dark' }); themeTipClose(); };
+/**
+ * Koyu temadaki kişiye bir kez küçük bilgi (4.65.0): temayı nereden değiştireceği. Seçimine dokunulmaz.
+ * Tema düğmesi gizlenmişse (Ana sayfa düzeni) Hesabım › Görünüm gösterilir.
+ */
+function themeTip() {
+  if (!S.me || !isDark() || lsGet('nm-theme-tip') || $('#themeTip')) return;
+  lsSet('nm-theme-tip', '1');
+  const btn = $('#themeBtn');
+  const shown = btn && btn.offsetParent !== null;
+  const el = document.createElement('div');
+  el.id = 'themeTip'; el.className = 'theme-tip'; el.setAttribute('role', 'status');
+  el.innerHTML = fmtVal(html`${icon('moon', 'sm')}<span class="grow">Koyu temadasınız. ${shown ? html`Gündüz (açık) temaya yukarıdaki <b>${icon('sun', 'sm')}</b> düğmesiyle geçebilirsiniz.` : html`Gündüz (açık) temaya <b>Hesabım › Görünüm</b>’den geçebilirsiniz.`}</span>
+    <button class="btn sm" data-act="theme-tip-light">Açık tema</button><button class="btn sm icon ghost" data-act="theme-tip-x" aria-label="Kapat">${icon('x', 'sm')}</button>`);
+  document.body.appendChild(el);
+  setTimeout(themeTipClose, 12000);
+}
+function themeTipClose() { const t = $('#themeTip'); if (t) t.remove(); }
+ACT['theme-tip-light'] = () => { prefsRemember({ theme: 'light' }); themeTipClose(); };
+ACT['theme-tip-x'] = () => themeTipClose();
 
 /* =================================================================== */
 /* Ana sayfa düzeni                                                     */
@@ -665,7 +684,7 @@ ACT['nl-link'] = (el) => busy(el, async () => {
 /* =================================================================== */
 /* Herkes için ana ekran (yönetici; 4.50.0) — inc/mod_duzen.php          */
 /* =================================================================== */
-const UL_TOP = [['phone', 'phone', 'Telefon rehberi'], ['search', 'search', 'Arama'], ['chat', 'chat', 'Mesajlar'], ['compose', 'plus', 'Yeni içerik (bilgisayarda)'], ['theme', 'moon', 'Tema düğmesi (bilgisayarda)']];
+const UL_TOP = [['phone', 'phone', 'Telefon rehberi'], ['search', 'search', 'Arama'], ['chat', 'chat', 'Mesajlar'], ['compose', 'plus', 'Yeni içerik (bilgisayarda)'], ['theme', 'moon', 'Gece / gündüz (tema) düğmesi']];
 const UL_BOTTOM = [['nobet', 'calendar', 'Nöbet'], ['compose', 'plus', '“+” yeni içerik'], ['todo', 'checkCircle', 'Okunacaklar']];
 const UL = { d: null, scope: 'base', reset: false };
 /** Üst çubuk ve alt menü: yöneticinin gizlediği simgeler */

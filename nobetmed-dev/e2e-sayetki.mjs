@@ -29,7 +29,7 @@ async function ctx(tag, mobile) {
 }
 const call = (p, a, d = {}) => p.evaluate(([x, y]) => api(x, y), [a, d]);
 const err = (p, a, d = {}) => p.evaluate(([x, y]) => api(x, y).then(() => 'kabul', (e) => `${e.status}:${e.message}`), [a, d]);
-const php = (code) => execFileSync('php', ['-r', `require '${path.join(SITE, 'inc/bootstrap.php')}'; ${code}`], { encoding: 'utf8' });
+const php = (code, tk) => execFileSync('php', ['-r', `require '${path.join(SITE, 'inc/bootstrap.php')}'; ${code}`], { encoding: 'utf8', env: { ...process.env, ...(tk ? { NM_TENANT: tk } : {}) } });
 const expectText = async (p, t, timeout = 10000) => { try { await p.getByText(t, { exact: false }).first().waitFor({ timeout }); } catch (e) { await p.screenshot({ path: path.join(OUT, 'FAIL-sayetki.png') }); console.log('BODY:', (await p.locator('body').innerText()).slice(0, 900)); throw e; } };
 function totpAt(secret, st) {
   const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -178,6 +178,9 @@ try {
   if (!/^403/.test(r1)) fail('yönetici başka yöneticinin şifresini sıfırladı: ' + r1);
   const r2 = await err(Y.p, 'admin.user.save', { id: idAdm2, name: 'İkinci Yönetici', email: 'el-koyma@test.com', role: 'admin', status: 'active' });
   if (!/^403/.test(r2)) fail('yönetici başka yöneticinin e-postasını değiştirdi: ' + r2);
+  // Üye birim grubuna yazar; yönetici (e-posta yokken) şifresini sıfırlar → o şifreyle açılan hesapta eski mesajlar gizli
+  const unitChat = (await call(UU.p, 'chat.list')).items.find((x) => x.kind === 'unit');
+  await call(UU.p, 'chat.send', { id: unitChat.id, body: 'Gizli kalması gereken eski mesaj' });
   const r3 = await call(Y.p, 'admin.user.resetpw', { id: idUye, send_email: true });
   if (r3.mailed && r3.password) fail('e-postayla giden geçici şifre yöneticiye de gösterildi');
   if (!r3.mailed && !r3.password) fail('e-posta yokken geçici şifre verilmedi');
@@ -196,6 +199,63 @@ try {
   const regErr = await G.p.evaluate(async (t) => { try { await api('auth.register', { invite: t, name: 'Davetli Dilek', email: 'baskasi@test.com', password: 'BaskaSifre123' }); return 'kabul'; } catch (e) { return e.status + ':' + e.message; } }, tok);
   if (!/^403/.test(regErr)) fail('kişisel davet başka adresle kullanıldı: ' + regErr);
   step('hesap güvenliği: başka yöneticinin şifresi / e-postası değiştirilemiyor, birime giren sistem yöneticisi şifre sıfırlamıyor, e-postayla giden şifre yöneticiye gösterilmiyor, kişisel davet adrese bağlı');
+  if (!r3.chat_hidden) fail('e-posta yokken şifre sıfırlanınca eski sohbetler gizlenmedi');
+  const U2 = await ctx('umay-gecici');
+  await loginTo(U2.p, T.link, 'umay@test.com', r3.password, 'UmayYeni12345');
+  const seen = (await call(U2.p, 'chat.open', { id: unitChat.id })).msgs.map((x) => x.body).join(' | ');
+  if (/Gizli kalması/.test(seen)) fail('yöneticinin verdiği şifreyle eski mesaj okundu');
+  if (!(await boot(U2.p)).chat_hold) fail('mesajlar sayfası için “eski mesajlar gizli” bilgisi yok');
+  // Kişi e-postasından şifre alınca (sıfırlama bağlantısı) eski mesajları geri gelir
+  const rtok = php(`$u = one("SELECT id FROM users WHERE email = 'umay@test.com'"); $t = bin2hex(random_bytes(24)); q('INSERT INTO password_resets (user_id, token_hash, expires) VALUES (?, ?, ?)', [$u['id'], hash('sha256', $t), time() + 600]); echo $t;`, tN.key).trim();
+  const U3 = await ctx('umay-eposta');
+  await U3.p.goto(T.link); await U3.p.waitForFunction(() => typeof S !== 'undefined' && S.csrf);
+  await call(U3.p, 'auth.reset', { token: rtok, password: 'UmayEposta123' });
+  await U3.p.reload(); await U3.p.waitForFunction(() => typeof S !== 'undefined' && S.me);
+  const back = (await call(U3.p, 'chat.open', { id: unitChat.id })).msgs.map((x) => x.body).join(' | ');
+  if (!/Gizli kalması/.test(back)) fail('e-postayla kimliğini kanıtlayan kişiye eski mesajlar geri gelmedi: ' + back);
+  step('KVKK: e-posta yokken yöneticinin verdiği şifreyle açılan hesapta eski mesajlar gizli; kişi e-postasından şifre alınca geri geldi');
+
+  // ---- 7) E-posta doğrulaması (kayıt ve e-posta değişikliği) ----
+  php(`set_setting('mail_on', '1'); set_setting('mail_from', 'bildirim@ornek.com'); set_setting('registration', 'open');`, tN.key);
+  const mailLink = (to) => { const h = php(`echo (string)val("SELECT html FROM mail_queue WHERE to_email = ? ORDER BY id DESC LIMIT 1", ['${to}']);`, tN.key); const m = /eposta=([a-f0-9]{20,})/.exec(h); return m ? m[1] : ''; };
+  const R = await ctx('kayit');
+  await R.p.goto(T.link); await R.p.waitForFunction(() => typeof S !== 'undefined' && S.csrf);
+  const reg = await call(R.p, 'auth.register', { name: 'Doğan Doğrula', email: 'dogan@test.com', password: 'DoganSifre123' });
+  if (!reg.verify) fail('kayıtta e-posta doğrulaması istenmedi');
+  const lg = await err(R.p, 'auth.login', { email: 'dogan@test.com', password: 'DoganSifre123' });
+  if (!/^403:.*doğrulamadınız/.test(lg)) fail('doğrulanmamış hesapla giriş yapıldı: ' + lg);
+  const vt = mailLink('dogan@test.com');
+  if (!vt) fail('doğrulama e-postası kuyrukta yok');
+  await R.p.goto(T.link + '&eposta=' + vt);
+  await R.p.waitForFunction(() => typeof S !== 'undefined' && S.me, null, { timeout: 10000 }).catch(() => fail('doğrulama bağlantısıyla hesap açılmadı'));
+  if (!/^400/.test(await err(R.p, 'auth.verify', { token: vt }))) fail('doğrulama bağlantısı ikinci kez kullanıldı');
+  // E-posta değişikliği yeni adres doğrulanınca geçerli
+  const ch = await call(R.p, 'me.email', { email: 'dogan.yeni@test.com', current: 'DoganSifre123' });
+  if (!ch.verify || (await boot(R.p)).me.email !== 'dogan@test.com') fail('e-posta doğrulanmadan değişti');
+  const vt2 = mailLink('dogan.yeni@test.com');
+  const vr = await call(R.p, 'auth.verify', { token: vt2 });
+  if (!vr.changed || (await boot(R.p)).me.email !== 'dogan.yeni@test.com') fail('doğrulanan yeni e-posta uygulanmadı');
+  step('e-posta doğrulaması: kayıtta bağlantı açılmadan giriş yok, bağlantı tek kullanımlık; e-posta değişikliği yeni adres doğrulanınca geçerli');
+
+  // ---- 8) QR giriş: aynı ağda olmayan bilgisayar için ek onay ----
+  const Q = await ctx('qr-pc');
+  await Q.p.goto(T.link); await Q.p.waitForFunction(() => typeof S !== 'undefined' && S.csrf);
+  const qn = await call(Q.p, 'qr.new');
+  const qtok = qn.url.split('#/qr/')[1];
+  php(`m_q("UPDATE qr_logins SET ip = '10.9.9.9' WHERE token_hash = ?", [hash('sha256', '${qtok}')]);`);
+  const qa = await err(YY.p, 'qr.approve', { token: qtok, ok: true, code: qn.code });
+  if (!/^428/.test(qa)) fail('başka ağdaki bilgisayar ek onaysız onaylandı: ' + qa);
+  const qb = await err(YY.p, 'qr.approve', { token: qtok, ok: true, code: qn.code, far_ok: true });
+  if (qb !== 'kabul') fail('ek onayla QR girişi olmadı: ' + qb);
+  step('QR giriş: aynı ağda olmayan bilgisayar “önümde” onayı olmadan açılmıyor');
+
+  // ---- 9) Hastane yemek listesini yayıncı sahiplenemez ----
+  const today = new Date().toISOString().slice(0, 10);
+  const ym = await err(YY.p, 'meal.save', { days: { [today]: { kahvalti: ['Çay'] } } });
+  if (!/^403/.test(ym)) fail('yayıncı sahipsiz hastane yemek listesini üstlendi: ' + ym);
+  if ((await err(Y.p, 'meal.save', { days: { [today]: { kahvalti: ['Çay'] } } })) !== 'kabul') fail('birim yöneticisi yemek listesini yükleyemedi');
+  step('yemek listesi: sahipsiz hastane listesini yalnız birim yöneticisi üstleniyor');
+  for (const x of [U2, U3, R, Q]) await x.c.close();
   for (const x of [Y, YY, UU, I2, G, SAm]) await x.c.close();
   await SA.c.close();
 } catch (e) {

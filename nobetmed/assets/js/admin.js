@@ -90,7 +90,7 @@ async function drawUsers(body) {
         <td><div class="row"><span class="us-av">${avatar(u.name)}<i class="us-dot ${usState(u)}"></i></span><div><div><b>${u.name}</b>${u.id === S.me.id ? html` <span class="tiny faint">(siz)</span>` : ''}${u.no_duty ? html` <span class="badge" title="Blok yerleşimi, kura, eksik çağrısı ve değişimlere dahil edilmez">Nöbet hesabı dışı</span>` : ''}</div><div class="tiny faint">${u.status === 'left' ? '' : u.email}</div></div></div></td>
         <td><div class="small">${titleName(u.title_id) || html`<span class="faint">—</span>`}</div><div class="tiny faint">${unitName(u.unit_id)}</div></td>
         <td><span class="badge ${u.role === 'admin' ? 'brand' : u.role === 'editor' ? 'info' : ''}">${ROLE_LABEL[u.role]}</span>${u.role_id && u.role !== 'admin' && (S.roles || []).some((ro) => ro.id === u.role_id) ? html` <span class="badge tone-violet">${S.roles.find((ro) => ro.id === u.role_id).name}</span>` : ''}${(u.hidden || []).length ? html` <span class="badge warn" title="${'Göremediği bölümler: ' + u.hidden.map((h) => h.name + ' (' + h.why + ')').join(', ')}">${icon('eyeOff', 'sm')}${u.hidden.length === 1 ? u.hidden[0].name + ' görünmüyor' : u.hidden.length + ' bölüm görünmüyor'}</span>` : ''}</td>
-        <td>${u.status === 'pending' ? html`<span class="badge warn">Onay bekliyor</span>` : u.status === 'active' ? html`<span class="badge success">Aktif</span>`
+        <td>${u.unverified ? html`<span class="badge" title="Kayıt olan kişi e-postasına giden bağlantıyı henüz açmadı; açana dek giriş yapamaz">E-posta doğrulanmadı</span> ` : ''}${u.status === 'pending' ? html`<span class="badge warn">Onay bekliyor</span>` : u.status === 'active' ? html`<span class="badge success">Aktif</span>`
           : u.status === 'waiting' ? html`<span class="badge warn" title="Birimden çıkarıldı; hesabı korunuyor, yeni birim bekliyor">Birim bekliyor · ${fmtDate(u.left_at)}</span>`
           : u.status === 'left' ? html`<span class="badge" title="Başka birime geçti; geçmiş kayıtları için yalnız adı tutulur">Ayrıldı → ${u.left_to || 'başka birim'} · ${fmtDate(u.left_at)}</span>` : html`<span class="badge">Pasif</span>`}${u.del_req ? html` <span class="badge danger" title="KVKK: en geç 30 gün içinde silinmeli">Silme talebi · ${fmtDate(u.del_req)}</span>` : ''}</td>
         <td class="small us-pres">${usPresCell(u)}</td>
@@ -239,11 +239,12 @@ async function deleteUser(u) {
   if (!ok) return;
   try { await api('admin.user.delete', { id: u.id }); toast('Kullanıcı silindi'); afterUserChange(); } catch (e) { toast(e.message, 'err'); }
 }
-function showPassword(name, pw) {
+function showPassword(name, pw, note) {
   openModal({
     title: 'Geçici şifre', size: 'narrow',
     body: html`<div class="stack"><p class="muted small"><b>${name}</b> için oluşturulan geçici şifre aşağıda. Kişiye iletin; giriş yaptıktan sonra Hesabım sayfasından değiştirebilir.</p>
       <div class="row"><input class="input" readonly value="${pw}" style="font-family:ui-monospace,monospace;font-size:16px;letter-spacing:.04em"><button class="btn icon" data-act="copy-pw" data-v="${pw}" aria-label="Kopyala">${icon('copy')}</button></div>
+      ${note ? html`<div class="mk-box warn small">${icon('lock', 'sm')}<span>${note}</span></div>` : ''}
       <p class="tiny faint">Bu şifre bir daha gösterilmeyecek.</p></div>`,
     foot: html`<button class="btn primary" data-act="close-modal">Tamam</button>`,
   });
@@ -254,7 +255,7 @@ async function resetPw(u) {
   if (!ok) return;
   try {
     const r = await api('admin.user.resetpw', { id: u.id, send_email: !!S.settings.mail_ready });
-    if (r.password) showPassword(u.name, r.password);
+    if (r.password) showPassword(u.name, r.password, r.chat_hidden ? 'KVKK: Bu şifreyle açılan hesapta kişinin eski mesajları gizli kalır. Kişi “Şifremi unuttum” ile kendi e-postasından şifre alınca geri gelir; yeni mesajlar her zaman görünür.' : '');
     else toast(`Geçici şifre ${u.email} adresine gönderiliyor. Güvenlik için size gösterilmez.`);
   } catch (e) { toast(e.message, 'err'); }
 }

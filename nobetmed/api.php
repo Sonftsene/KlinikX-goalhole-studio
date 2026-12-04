@@ -143,6 +143,7 @@ $routes = [
     'auth.setup' => 'a_setup',
     'auth.login' => 'a_login',
     'auth.register' => 'a_register',
+    'auth.verify' => 'a_verify_email',
     'auth.google' => 'a_google',
     'auth.logout' => 'a_logout',
     'auth.forgot' => 'a_forgot',
@@ -746,6 +747,11 @@ function a_login(): void
         q('INSERT INTO login_attempts (ip, email, at) VALUES (?, ?, ?)', [$ip, $email, time()]);
         fail('E-posta veya şifre hatalı.', 401);
     }
+    // E-postası doğrulanmamış kayıt (4.65.0): bağlantı süresi geçtiyse yenisi gönderilir
+    if (!empty($u['ev_hash']) && empty($u['ev_email'])) {
+        if ((int)($u['ev_exp'] ?? 0) < time()) ev_send($u, false);
+        fail('E-posta adresinizi doğrulamadınız. ' . $u['email'] . ' adresine gönderdiğimiz bağlantıyı açın (gelen kutusu ve gereksiz klasörüne bakın).', 403);
+    }
     if ($u['status'] === 'pending') fail('Hesabınız yönetici onayı bekliyor. Onaylandığında giriş yapabilirsiniz.', 403);
     if ($u['status'] === 'waiting' && !nm_multi()) fail('Hesabınız devre dışı bırakılmış. Yöneticinizle iletişime geçin.', 403);
     if ($u['status'] !== 'active' && $u['status'] !== 'waiting') fail('Hesabınız devre dışı bırakılmış. Yöneticinizle iletişime geçin.', 403);
@@ -800,6 +806,8 @@ function a_reset(): void
     // Bağlantı tek kullanımlık: aynı anda iki istek gelirse yalnız biri geçer
     if (q('UPDATE password_resets SET used = 1 WHERE token_hash = ? AND used = 0', [$r['token_hash']])->rowCount() !== 1) fail('Bağlantı geçersiz veya süresi dolmuş. Yeniden “Şifremi unuttum” deyin.', 400);
     q('UPDATE users SET password_hash = ?, must_change = 0 WHERE id = ?', [password_hash($pw, PASSWORD_DEFAULT), $u['id']]);
+    q('UPDATE users SET ev_hash = NULL, ev_exp = NULL WHERE id = ? AND ev_email IS NULL', [$u['id']]); // bağlantı e-postaya geldi: adres doğrulandı
+    if (function_exists('c_hold_release')) { try { c_hold_release((int)$u['id'], (string)$u['email']); } catch (Throwable $e) { /* sohbet veritabanı yok */ } }
     q('UPDATE password_resets SET used = 1 WHERE user_id = ?', [$u['id']]);
     if (function_exists('us_revoke_user')) us_revoke_user((int)$u['id'], 'password'); // şifre sıfırlanınca tüm cihazlardan çıkış
     // Hesabı geri alan kişi: başkasının eklediği parmak izi / Face ID ile girişler de kapanır (4.64.0)
@@ -862,11 +870,54 @@ function a_register(): void
         if ($inv['kind'] === 'personal') q('UPDATE invites SET used_by = ? WHERE id = ?', [$newId, $inv['id']]);
         audit(['id' => $newId, 'name' => $name], 'invite.use', $name, $inv['kind'] === 'personal' ? 'Kişisel davet' : 'QR davet');
     }
+    // E-posta sahipliği (4.65.0): kişiye özel davet dışında kayıt, adrese giden bağlantı açılınca geçerli olur.
+    // Başkasının e-postasıyla hesap açılıp onun adına giriş yapılamaz.
+    if (mail_ready() && !($inv && $inv['kind'] === 'personal')) {
+        ev_send(one('SELECT * FROM users WHERE id = ?', [$newId]), false);
+        out(['pending' => $status !== 'active', 'verify' => true, 'email' => $email]);
+    }
     if ($status === 'active') {
         login_user(one('SELECT * FROM users WHERE id = ?', [$newId]));
         out(['pending' => false]);
     }
     notify_pending_user(['name' => $name, 'email' => $email]);
+    out(['pending' => true]);
+}
+
+/* ---------------- E-posta doğrulaması (4.65.0) ---------------- */
+
+/** Doğrulama bağlantısı gönder: yeni kayıt ($u['email']) ya da e-posta değişikliği ($newEmail) */
+function ev_send(array $u, bool $change, string $newEmail = ''): void
+{
+    $tok = bin2hex(random_bytes(24));
+    q('UPDATE users SET ev_hash = ?, ev_exp = ?, ev_email = ? WHERE id = ?', [hash('sha256', $tok), time() + 48 * 3600, $change ? $newEmail : null, (int)$u['id']]);
+    $to = ['id' => (int)$u['id'], 'name' => (string)$u['name'], 'email' => $change ? $newEmail : (string)$u['email']];
+    mail_queue_to([$to], $change ? 'Yeni e-posta adresinizi doğrulayın' : 'E-posta adresinizi doğrulayın', $change ? 'E-posta değişikliği' : 'Hoş geldiniz, ' . $u['name'],
+        [$change ? 'Portal hesabınızın e-posta adresini bu adresle değiştirmek istediniz. Değişiklik, aşağıdaki bağlantıyı açınca geçerli olur.' : 'Hesabınızı etkinleştirmek için aşağıdaki bağlantıyı açın. Bağlantı 48 saat geçerlidir.',
+         'Bu isteği siz yapmadıysanız bu e-postayı dikkate almayın; hesap bu adresle açılmaz.'],
+        'E-postamı doğrula', base_url() . '?eposta=' . $tok . nm_link_param(), 'credentials', false);
+}
+
+function a_verify_email(): void
+{
+    $tok = preg_replace('/[^a-f0-9]/', '', s('token', 100));
+    $u = $tok !== '' ? one('SELECT * FROM users WHERE ev_hash = ? AND ev_exp > ?', [hash('sha256', $tok), time()]) : null;
+    if (!$u) fail('Doğrulama bağlantısı geçersiz ya da süresi dolmuş. Giriş yapmayı deneyin; gerekirse yeni bağlantı gönderilir.', 400);
+    if (!empty($u['ev_email'])) {
+        // E-posta değişikliği: yeni adres hâlâ boşta mı
+        $new = (string)$u['ev_email'];
+        if (one('SELECT id FROM users WHERE email = ? AND id <> ?', [$new, $u['id']]) || (function_exists('nm_email_in_other_tenant') && nm_email_in_other_tenant($new))) fail('Bu e-posta artık başka bir hesapta kullanılıyor.', 409);
+        q('UPDATE users SET email = ?, ev_hash = NULL, ev_exp = NULL, ev_email = NULL WHERE id = ?', [$new, $u['id']]);
+        q('UPDATE password_resets SET used = 1 WHERE user_id = ?', [$u['id']]);
+        nm_dir_del((string)$u['email']); nm_dir_put($new);
+        if (mail_ready()) mail_queue_to([['id' => (int)$u['id'], 'name' => (string)$u['name'], 'email' => (string)$u['email']]], 'E-posta adresiniz değiştirildi', 'E-posta adresiniz değiştirildi',
+            ['Hesabınızın e-posta adresi ' . $new . ' olarak değiştirildi.', 'Bu değişikliği siz yapmadıysanız hemen yöneticinize haber verin.'], null, null, 'credentials', false);
+        audit(['id' => (int)$u['id'], 'name' => $u['name']], 'user.email', $u['name'], 'Yeni adres doğrulandı');
+        out(['changed' => true, 'email' => $new]);
+    }
+    q('UPDATE users SET ev_hash = NULL, ev_exp = NULL WHERE id = ?', [$u['id']]);
+    if ($u['status'] === 'active') { login_user(one('SELECT * FROM users WHERE id = ?', [$u['id']])); out(['pending' => false]); }
+    if ($u['status'] === 'pending') notify_pending_user(['name' => $u['name'], 'email' => $u['email']]);
     out(['pending' => true]);
 }
 
@@ -1769,7 +1820,8 @@ function a_admin_users(): void
         foreach (NM_MODULES as $m => $def) if ($m !== 'icerik' && nm_mod_on($m) && user_perm($r, $m) === 'off') $o[] = ['key' => $m, 'name' => $def[0], 'why' => $rn !== '' ? '“' . $rn . '” rolünde “Göremez”' : 'yetkisi kapalı'];
         return $o;
     };
-    out(['users' => array_map(fn($r) => user_out($r) + ['post_count' => (int)$r['post_count'], 'del_req' => $r['del_req'] ?? null, 'hidden' => $hidden($r)], $rows)]);
+    out(['users' => array_map(fn($r) => user_out($r) + ['post_count' => (int)$r['post_count'], 'del_req' => $r['del_req'] ?? null, 'hidden' => $hidden($r),
+        'unverified' => !empty($r['ev_hash']) && empty($r['ev_email'])], $rows)]);
 }
 
 function admin_count(): int
@@ -1826,6 +1878,8 @@ function a_admin_user_save(): void
             nm_dir_del((string)$u['email']); nm_dir_put($email);
             // Eski adrese giden sıfırlama bağlantıları geçersiz; eski adrese haber verilir
             q('UPDATE password_resets SET used = 1 WHERE user_id = ?', [$id]);
+            // Yeni adresle “Şifremi unuttum” denip hesaba girilirse eski sohbetler görünmesin (KVKK); eski adresle kanıtlanınca geri gelir
+            if ((int)$id !== (int)$me['id'] && function_exists('c_hold_history')) c_hold_history((int)$id, (string)$u['email']);
             if (mail_ready()) mail_queue_to([['id' => (int)$u['id'], 'name' => (string)$u['name'], 'email' => (string)$u['email']]], 'E-posta adresiniz değiştirildi', 'E-posta adresiniz değiştirildi',
                 ['Yöneticiniz portal hesabınızın e-posta adresini ' . $email . ' olarak değiştirdi. Bundan sonra girişte bu adres kullanılır.', 'Bu değişikliği siz istemediyseniz hemen biriminizin yöneticisine ya da sistem yöneticisine haber verin.'],
                 null, null, 'credentials', false);
@@ -1893,7 +1947,9 @@ function a_admin_user_resetpw(): void
     audit($me, 'user.resetpw', $u['name']);
     $mailed = b('send_email') ? send_credentials($u, $pw, false) : 0;
     // E-postayla gittiyse geçici şifre yöneticiye gösterilmez: yönetici kişinin hesabına (sohbetlerine) giremez (KVKK)
-    out(['password' => $mailed ? null : $pw, 'mailed' => $mailed]);
+    // E-posta yoksa şifre gösterilir; bu şifreyle açılan hesapta eski sohbetler gizlenir (kişi e-postasından şifre alınca geri gelir)
+    $held = !$mailed && function_exists('c_hold_history') ? c_hold_history($id, (string)$u['email']) : 0;
+    out(['password' => $mailed ? null : $pw, 'mailed' => $mailed, 'chat_hidden' => $held > 0]);
 }
 
 function a_admin_user_delete(): void

@@ -939,6 +939,12 @@ function a_cfile_get(): void
     if ($f) {
         $c = h_one('SELECT * FROM c_chats WHERE id = ?', [(int)$f['chat_id']]);
         $ok = $c && ($c['kind'] === 'unit' ? $c['tkey'] === c_tk() : (bool)h_one('SELECT 1 FROM c_members WHERE chat_id = ? AND tkey = ? AND user_id = ?', [$c['id'], c_tk(), (int)$me['id']]));
+        // Silinen mesajın ya da kişinin temizlediği / çöp kutusuna taşınan sohbet geçmişinin dosyası açılmaz (4.65.0)
+        if ($ok) {
+            $any = h_one('SELECT id, deleted_at FROM c_msgs WHERE file_id = ? ORDER BY id LIMIT 1', [(int)$f['id']]);
+            $mm = h_one('SELECT cleared_id FROM c_members WHERE chat_id = ? AND tkey = ? AND user_id = ?', [$c['id'], c_tk(), (int)$me['id']]);
+            if ($any && ($any['deleted_at'] !== null || ($mm && (int)$any['id'] <= (int)$mm['cleared_id']))) $ok = false;
+        }
         // Tek seferlik: gönderen açamaz; alıcı ilk açışından sonra 10 dakika (videonun parça parça yüklenmesi için), sonra hiç
         $msg = $ok ? h_one('SELECT id, tkey, user_id, meta FROM c_msgs WHERE file_id = ? AND deleted_at IS NULL', [(int)$f['id']]) : null;
         if ($msg && !empty((json_decode((string)($msg['meta'] ?? ''), true) ?: [])['once'])) {
@@ -982,6 +988,55 @@ function a_cfile_get(): void
     fclose($fh);
 }
 $GLOBALS['NM_GET']['cfile'] = 'a_cfile_get';
+
+/* ---------------- Yöneticinin verdiği şifreyle açılan hesapta eski sohbetler gizli (4.65.0, KVKK) ----------------
+ * E-posta gönderimi yokken yönetici geçici şifreyi görür; bu şifreyle hesaba giren (yönetici dahil) kişinin eski sohbetleri görünmez.
+ * Kişi “Şifremi unuttum” ile e-postasından şifre alınca (adres değişmemişse) eski sohbetleri geri gelir. Yeni mesajlar her zaman görünür. */
+function c_hold_ensure(): void
+{
+    static $ok = false;
+    if ($ok || !cdb()) return;
+    cdb()->exec('CREATE TABLE IF NOT EXISTS c_hold (tkey TEXT NOT NULL, user_id INTEGER NOT NULL, chat_id INTEGER NOT NULL, prev INTEGER NOT NULL, upto INTEGER NOT NULL,
+        email TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (tkey, user_id, chat_id))');
+    $ok = true;
+}
+function c_hold_history(int $uid, string $email): int
+{
+    if (!function_exists('cdb') || !cdb() || !nm_mod_on('mesaj')) return 0;
+    c_hold_ensure();
+    $u = one('SELECT id, name FROM users WHERE id = ?', [$uid]);
+    if (!$u) return 0;
+    $uc = c_unit_chat();
+    h_q('INSERT OR IGNORE INTO c_members (chat_id, tkey, user_id, name, unit_name, joined_at, last_read, notified) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [(int)$uc['id'], c_tk(), $uid, (string)$u['name'], c_unit(), now(), (int)$uc['last_id'], (int)$uc['last_id']]);
+    $n = 0;
+    foreach (h_all('SELECT m.chat_id, m.cleared_id, c.last_id FROM c_members m JOIN c_chats c ON c.id = m.chat_id WHERE m.tkey = ? AND m.user_id = ?', [c_tk(), $uid]) as $r) {
+        if ((int)$r['last_id'] <= (int)$r['cleared_id']) continue;
+        h_q('INSERT OR IGNORE INTO c_hold (tkey, user_id, chat_id, prev, upto, email, at) VALUES (?, ?, ?, ?, ?, ?, ?)', [c_tk(), $uid, (int)$r['chat_id'], (int)$r['cleared_id'], (int)$r['last_id'], mb_strtolower($email), now()]);
+        h_q('UPDATE c_members SET cleared_id = ? WHERE chat_id = ? AND tkey = ? AND user_id = ?', [(int)$r['last_id'], (int)$r['chat_id'], c_tk(), $uid]);
+        $n++;
+    }
+    return $n;
+}
+/** E-postasıyla kimliğini kanıtlayan kişiye eski sohbetleri geri ver (adres gizlendiği andaki adresse) */
+function c_hold_release(int $uid, string $email): int
+{
+    if (!function_exists('cdb') || !cdb()) return 0;
+    c_hold_ensure();
+    $n = 0;
+    foreach (h_all('SELECT * FROM c_hold WHERE tkey = ? AND user_id = ?', [c_tk(), $uid]) as $h) {
+        if ($h['email'] !== mb_strtolower($email)) continue;
+        // Kişi bu arada sohbeti kendisi temizlediyse dokunma
+        h_q('UPDATE c_members SET cleared_id = ? WHERE chat_id = ? AND tkey = ? AND user_id = ? AND cleared_id = ?', [(int)$h['prev'], (int)$h['chat_id'], c_tk(), $uid, (int)$h['upto']]);
+        h_q('DELETE FROM c_hold WHERE tkey = ? AND user_id = ? AND chat_id = ?', [c_tk(), $uid, (int)$h['chat_id']]);
+        $n++;
+    }
+    return $n;
+}
+$GLOBALS['NM_BOOT'][] = function (array $me): array {
+    if (!function_exists('cdb') || !cdb() || !empty($me['sa_virtual'])) return [];
+    try { c_hold_ensure(); $n = (int)h_val('SELECT COUNT(*) FROM c_hold WHERE tkey = ? AND user_id = ?', [c_tk(), (int)$me['id']]); } catch (Throwable $e) { $n = 0; }
+    return $n ? ['chat_hold' => $n] : [];
+};
 
 return [
     'chat.list' => 'a_chat_list',

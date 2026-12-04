@@ -41,6 +41,17 @@ async function start() {
     history.replaceState(null, '', location.pathname);
     return renderReset(BOOT.reset);
   }
+  // E-posta doğrulama bağlantısı (4.65.0)
+  if (BOOT.verify && !start.verifyShown) {
+    start.verifyShown = true;
+    history.replaceState(null, '', location.pathname + location.search.replace(/[?&]eposta=[a-f0-9]+/, '').replace(/^&/, '?'));
+    try {
+      const v = await api('auth.verify', { token: BOOT.verify });
+      if (v.changed) { toast('Yeni e-posta adresiniz doğrulandı. Bundan sonra bu adresle giriş yapın.'); return start(); }
+      if (!v.pending) { toast('E-postanız doğrulandı. Hoş geldiniz!'); return start(); }
+      return renderAuth('pending');
+    } catch (e) { toast(e.message, 'err'); }
+  }
   if (BOOT.invite && !start.inviteShown) {
     start.inviteShown = true;
     if (!S.me) return renderInvite(BOOT.invite);

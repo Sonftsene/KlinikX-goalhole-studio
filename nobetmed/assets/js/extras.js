@@ -894,6 +894,7 @@ FORMS['me-profile'] = (f) => submitForm(f, async (d) => {
 });
 FORMS['me-email'] = (f) => submitForm(f, async (d) => {
   const r = await api('me.email', { email: d.email, current: d.current });
+  if (r.verify) { toast(`${r.pending_email} adresine doğrulama bağlantısı gönderdik. Bağlantıyı açınca yeni adresiniz geçerli olur.`); return; }
   S.me.email = r.email;
   refreshMeEverywhere();
   toast('E-posta adresiniz değiştirildi. Bundan sonra bu adresle giriş yapın.');
@@ -1317,6 +1318,7 @@ async function renderInvite(token) {
 FORMS['invite-reg'] = (f) => submitForm(f, async (d) => {
   const r = await api('auth.register', { ...d, title_id: d.title_id ? +d.title_id : null, unit_id: d.unit_id ? +d.unit_id : null, invite: f._token });
   history.replaceState(null, '', location.pathname);
+  if (r.verify) { renderAuth.email = r.email; renderAuth.pend = r.pending; return renderAuth('verify'); }
   if (r.pending) return renderAuth('pending');
   await start();
   toast('Hesabınız oluşturuldu. Hoş geldiniz!');
