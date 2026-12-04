@@ -84,6 +84,32 @@ const expR = { t0030: '2026-11-09 aksam → 2026-11-10 kahvalti', t0100: '2026-1
 for (const k of Object.keys(expR)) if (rules[k] !== expR[k]) fail(`saat kuralı ${k}: ${rules[k]} (beklenen ${expR[k]})`);
 step('öğün saatleri: 01:00 kahvaltı, 12:00 öğle, 18:00 akşam; 24 saatlik nöbette öğle + akşam + ertesi kahvaltı, gece nöbetinde akşam + kahvaltı');
 
+// ---- 1b) Haftalık tek öğün düzeni (4.66.2): gün numarası, gün adı, ay ayrı satırlarda; başlık yok; yıl dönümü ----
+{
+  const W = [['28', 'Pazartesi', 'Aralık', ['Etli Nohut', 'Pirinç Pilavı', 'Cacık']], ['29', 'Salı', 'Aralık', ['Mercimek Çorbası', 'Izgara Köfte+', 'Yoğurt']],
+    ['30', 'Çarşamba', 'Aralık', ['Tavuk Sote', 'Bulgur Pilavı', 'Ayran']], ['31', 'Perşembe', 'Aralık', ['Kuru Fasulye', 'Pilav', 'Turşu']],
+    ['1', 'Cuma', 'Ocak', ['Ezogelin Çorbası', 'Fırın Makarna', 'Meyve']], ['2', 'Cumartesi', 'Ocak', ['Sebze Yemeği', 'Börek', 'Ayran']], ['3', 'Pazar', 'Ocak', ['Mantı', 'Salata', 'Sütlaç']]];
+  const box = (t, i, row) => `<div class="bx">${row === 1 && i === 1 ? 'Izgara Köfte+<br>Patates Püresi' : t}</div>`;
+  const wp = await (await browser.newContext()).newPage();
+  await wp.setContent(`<html><head><style>body{font:13px Arial;margin:0} .top{display:flex;justify-content:space-between} h1{font-size:26px;margin:0}
+    .r{display:flex;align-items:center;gap:12px;border:1px solid #bbb;border-radius:30px;padding:8px 14px;margin:8px 0} .n{font:700 28px Arial;width:40px;text-align:right;color:#c00}
+    .w{width:90px} .w b{display:block} .w small{font-size:10px;color:#666} .bx{flex:1;border:1px solid #999;border-radius:20px;padding:8px;text-align:center;min-height:16px}</style></head>
+    <body><div class="top"><div><b>ÖRNEK DEVLET HASTANESİ</b><br>Yemekhane</div><div><h1>Haftalık Menü</h1><div>28 Aralık 2026 – 3 Ocak 2027</div></div></div>
+    ${W.map(([n, g, a, ds], ri) => `<div class="r"><div class="n">${n}</div><div class="w"><b>${g}</b><small>${a}</small></div>${ds.map((t, i) => box(t, i, ri)).join('')}<div class="bx"></div></div>`).join('')}
+    <p><b>NOTLAR</b> Menü kısmi değişiklik gösterebilir.</p></body></html>`);
+  const wBuf = await wp.pdf({ format: 'A4', landscape: true, margin: { top: '10mm', bottom: '10mm', left: '10mm', right: '10mm' } });
+  await wp.context().close();
+  fs.writeFileSync(path.join(OUT, 'yemek-haftalik.pdf'), wBuf);
+  const wr = await A.p.evaluate(async (b64) => { const bin = atob(b64); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    return mlParseFile(new File([u], 'haftalik.pdf', { type: 'application/pdf' })); }, wBuf.toString('base64'));
+  const want = { '2026-12-28': 'Etli Nohut | Pirinç Pilavı | Cacık', '2026-12-29': 'Mercimek Çorbası | Izgara Köfte + Patates Püresi | Yoğurt', '2026-12-30': 'Tavuk Sote | Bulgur Pilavı | Ayran',
+    '2026-12-31': 'Kuru Fasulye | Pilav | Turşu', '2027-01-01': 'Ezogelin Çorbası | Fırın Makarna | Meyve', '2027-01-02': 'Sebze Yemeği | Börek | Ayran', '2027-01-03': 'Mantı | Salata | Sütlaç' };
+  for (const [d, w] of Object.entries(want)) { const got = (((wr.days || {})[d] || {}).ogle || []).join(' | '); if (got !== w) fail(`haftalık PDF ${d}: “${got}” (beklenen “${w}”)`); }
+  if (Object.keys(wr.days || {}).length !== 7) fail('haftalık PDF gün sayısı: ' + Object.keys(wr.days || {}).join(','));
+  if (!(wr.warn || []).some((x) => /Haftalık liste/.test(x))) fail('haftalık PDF uyarısı yok');
+  step('haftalık tek öğün PDF: 7 gün (yıl dönümü dahil), gün / ay ayrı satırda, iki satırlık “Köfte + Patates Püresi” tek yemek, öğle yemeği olarak okundu');
+}
+
 // ---- 2) Boş sayfa → PDF yükle → önizleme → kaydet ----
 await A.p.goto(BASE + '#/yemek');
 await expectText(A.p, 'yemek listesi yok');

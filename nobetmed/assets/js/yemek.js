@@ -493,6 +493,76 @@ function mlFromPdfItems(pages) {
   Object.entries(all).forEach(([k, lines]) => { const [d, m] = k.split('|'); days[d][m] = mlJoinLines(lines, caseRule); });
   return { days, warn };
 }
+/**
+ * Haftalık / günlük satır düzeni (4.66.2): her gün bir satır — solda gün (“30” · “Pazartesi” · “Kasım”, parçalar ayrı satırlarda olabilir),
+ * sağda yemekler yan yana kutularda; KAHVALTI / ÖĞLE / AKŞAM başlığı yok, tek öğün. Yıl başlıktan (“30 Kasım – 6 Aralık 2026”).
+ * Öğün başlıkta yazıyorsa (kahvaltı / öğle / akşam) o, yoksa öğle yemeği. Dönen: { days, warn } ya da gün bulunamazsa null.
+ */
+const ML_WD = ['pazartesi', 'sali', 'carsamba', 'persembe', 'cuma', 'cumartesi', 'pazar'];
+function mlFromWeekly(pages) {
+  const all = [];
+  pages.forEach((pg, pi) => pg.items.forEach((it) => { if (it.s && it.s.trim()) all.push(Object.assign({ p: pi, f: mlFold(it.s).replace(/\s+/g, ' ').trim() }, it)); }));
+  const text = all.map((x) => x.s).join(' ');
+  const ym = mlFold(text).match(/\b(20\d\d)\b/);
+  const year0 = ym ? +ym[1] : new Date().getFullYear();
+  const monOf = (f) => { const w = f.split(' ')[0]; if (w.length < 3) return -1; return ML_TRM.findIndex((x) => w.startsWith(x.slice(0, 3)) && x.startsWith(w.slice(0, Math.min(w.length, x.length)))); };
+  // Başlıktaki ilk ay (gün satırında ay yazmıyorsa)
+  let titleMon = -1;
+  { const m = mlFold(text).match(/\b\d{1,2}\s+([a-z]+)/); if (m) titleMon = monOf(m[1]); }
+  let meal = 'ogle';
+  { const head = mlFold(all.filter((x) => x.p === 0).sort((a, b) => b.y - a.y).slice(0, 12).map((x) => x.s).join(' ')); if (/kahvalti/.test(head)) meal = 'kahvalti'; else if (/aksam/.test(head)) meal = 'aksam'; }
+  const rows = [];
+  all.filter((x) => ML_WD.includes(x.f)).forEach((w) => {
+    // Gün numarası: aynı satırda, solda (büyük yazı: taban çizgisi biraz aşağıda olabilir)
+    const nums = all.filter((x) => x.p === w.p && /^\d{1,2}$/.test(x.f) && x.x < w.x && w.x - (x.x + x.w) < 60 && Math.abs(x.y - w.y) < 18);
+    const n = nums.sort((a, b) => (w.x - a.x) - (w.x - b.x))[0];
+    if (!n) return;
+    // Ay adı: gün adının altında ya da aynı satırda, yakın
+    const mon = all.filter((x) => x.p === w.p && x !== w && monOf(x.f) >= 0 && Math.abs(x.x - w.x) < 50 && w.y - x.y >= -2 && w.y - x.y < 26)
+      .sort((a, b) => (w.y - a.y) - (w.y - b.y))[0];
+    const labR = Math.max(w.x + w.w, mon ? mon.x + Math.min(mon.w, 60) : 0, n.x + n.w);
+    rows.push({ p: w.p, y: w.y, day: +n.s.trim(), mon: mon ? monOf(mon.f) : -1, labR, lab: new Set([w, n, mon].filter(Boolean)) });
+  });
+  if (rows.length < 2) return null;
+  rows.sort((a, b) => a.p - b.p || b.y - a.y);
+  // Tarihler: ay yoksa önceki satırınkini (ilk satırda başlıktakini) sürdür; ay geri giderse yıl artar
+  let curM = titleMon >= 0 ? titleMon : new Date().getMonth(), y = year0, prevM = -1, prevD = 0;
+  rows.forEach((r) => {
+    let m = r.mon >= 0 ? r.mon : curM;
+    if (r.mon < 0 && prevD && r.day < prevD) m = (m + 1) % 12; // ay adı yazılmamış, gün başa döndü
+    if (prevM >= 0 && m < prevM) y++;
+    curM = m; prevM = m; prevD = r.day;
+    const dt = new Date(y, m, r.day);
+    r.date = dt.getMonth() === m ? ymd(dt) : null;
+  });
+  // Her satırın yüksekliği: komşu satırların ortası
+  const labR = Math.max(...rows.map((r) => r.labR)) + 4;
+  const used = new Set(); rows.forEach((r) => r.lab.forEach((x) => used.add(x)));
+  const days = {};
+  const warn = [];
+  rows.forEach((r, i) => {
+    if (!r.date) return;
+    const up = i > 0 && rows[i - 1].p === r.p ? (rows[i - 1].y + r.y) / 2 : r.y + 26;
+    const dn = i < rows.length - 1 && rows[i + 1].p === r.p ? (rows[i + 1].y + r.y) / 2 : r.y - 26;
+    const its = all.filter((x) => x.p === r.p && !used.has(x) && x.x >= labR && x.y < up && x.y > dn);
+    // Kutular: yatayda yakın öğeler aynı yemek (kutuda iki satıra bölünmüş ad dahil)
+    const boxes = [];
+    its.sort((a, b) => a.x - b.x).forEach((x) => {
+      const c = x.x + x.w / 2;
+      const b = boxes.find((bb) => Math.abs(bb.c - c) < 40 || (x.x <= bb.r + 4 && x.x + x.w >= bb.l - 4));
+      if (b) { b.its.push(x); b.l = Math.min(b.l, x.x); b.r = Math.max(b.r, x.x + x.w); } else boxes.push({ c, l: x.x, r: x.x + x.w, its: [x] });
+    });
+    const dishes = boxes.sort((a, b) => a.l - b.l).map((b) => {
+      const ls = []; b.its.sort((a, c) => c.y - a.y || a.x - c.x).forEach((x) => { const L = ls[ls.length - 1]; if (L && Math.abs(L.y - x.y) <= 2) L.t += ' ' + x.s; else ls.push({ y: x.y, t: x.s }); });
+      return mlJoinLines(ls.map((l) => l.t), false).join(' ');
+    }).map((t) => t.replace(/\s*\+\s*/g, ' + ').replace(/\s+/g, ' ').trim()).filter(Boolean);
+    days[r.date] = { kahvalti: [], ogle: [], aksam: [] };
+    days[r.date][meal] = dishes;
+  });
+  if (!Object.keys(days).length) return null;
+  warn.push(`Haftalık liste: her gün tek öğün, yemekler “${ML_LABEL[meal]}” olarak okundu. Gerekirse kaydetmeden önce düzeltin.`);
+  return { days, warn };
+}
 /** Sayfadaki yatay çizgiler (tablo satır sınırları): ince dikdörtgenler ve yatay doğrular, sayfa koordinatında */
 function mlPdfRules(fns, args, OPS) {
   const out = [];
@@ -583,7 +653,14 @@ function mlFromRows(rows) {
 async function mlParseFile(file) {
   const ext = extOf(file.name);
   const buf = await file.arrayBuffer();
-  if (ext === 'pdf') return mlFromPdfItems(await mlPdfPages(buf));
+  if (ext === 'pdf') {
+    const pages = await mlPdfPages(buf);
+    const a = mlFromPdfItems(pages);
+    // Öğün başlıklı tablo okunduysa o; okunamadıysa (başlık yok / tarih yok) haftalık satır düzeni denenir
+    if (Object.keys(a.days).length && !a.warn.some((w) => /sütun/i.test(w))) return a;
+    const b = mlFromWeekly(pages);
+    return b && Object.keys(b.days).length >= Object.keys(a.days).length ? b : a;
+  }
   if (['xlsx', 'xls', 'xlsm', 'ods', 'csv', 'txt'].includes(ext)) {
     await loadVendor('xlsx');
     const wb = ext === 'csv' || ext === 'txt' ? XLSX.read(decodeText(buf), { type: 'string', raw: true }) : XLSX.read(new Uint8Array(buf), { type: 'array' });
