@@ -280,7 +280,7 @@ if (function_exists('vw_gate')) vw_gate($action);
 // Modül kapalıysa / kişinin bu modülde yetkisi yoksa dur; is_publisher() bu modülün yetkisine göre karar verir
 if (function_exists('nm_perm_gate')) nm_perm_gate($action);
 // Şablon birim (Tüm birimler / hastane ayarları): yalnız ayarlar değişir; kişi, belge, liste vb. yazılamaz (4.62.0)
-if (nm_multi() && !empty(nm_tenant()['tpl']) && !nm_read_action($action) && !preg_match('/^(settings\.|sa\.|ui\.|home\.default|shiftcodes|rules\.|swap\.rules|plan\.rules|mail\.test|notif\.policy\.|plan\.tpl\.save|auth\.logout)/', $action))
+if (nm_multi() && !empty(nm_tenant()['tpl']) && !nm_read_action($action) && !preg_match('/^(settings\.|sa\.|ui\.|home\.default|shiftcodes|rules\.|swap\.rules|plan\.rules|mail\.test|mail\.design\.|notif\.policy\.|plan\.tpl\.save|plan\.rqopts|brand\.save|call\.cfg|presence\.cfg|auth\.logout)/', $action))
     fail('Bu bir ayar şablonu: burada yalnız ayarlar değiştirilir. Kişi, liste ya da içerik için bir birime geçin.', 403);
 // İçerik (duyuru) işlemlerinde yayıncılık rolün “İçerik ekleme” yetkisine göre: Yönetir = onaylar, düzenler, yayımlar (4.62.0)
 if (strncmp($action, 'posts.', 6) === 0 && !isset($GLOBALS['NM_MOD']) && function_exists('user_perm')) $GLOBALS['NM_MOD'] = 'icerik';
@@ -596,7 +596,7 @@ function a_boot(): void
     }
     $setup = nm_setup_allowed();
     // Merkezdeki site adresini (tüm birimlerin QR / yeni birim bağlantıları) yalnız ana birimin yöneticisi günceller; APP_URL tanımlıysa hiç
-    if ($me && PHP_SAPI !== 'cli' && $me['role'] === 'admin' && nm_multi() && (string)APP_URL === '' && (int)(nm_tenant()['is_default'] ?? 0) === 1 && m_setting('site_url') !== request_base_url()) m_q("INSERT OR REPLACE INTO m_settings (k, v) VALUES ('site_url', ?)", [request_base_url()]);
+    if ($me && PHP_SAPI !== 'cli' && $me['role'] === 'admin' && nm_multi() && (string)APP_URL === '' && (int)(nm_tenant()['is_default'] ?? 0) === 1 && m_setting('site_url_fixed') !== '1' && m_setting('site_url') !== request_base_url()) m_q("INSERT OR REPLACE INTO m_settings (k, v) VALUES ('site_url', ?)", [request_base_url()]);
     $listName = null;
     if ($me && empty($me['sa_virtual']) && function_exists('nl_links_of')) {
         try {

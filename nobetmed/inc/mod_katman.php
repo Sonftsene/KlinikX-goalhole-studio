@@ -52,6 +52,7 @@ function a_sa_cfg_apply(): void
         // Bu kapsamın (şablonun ya da birimin) şu anki değerleri; ayarlanmamış anahtar null (kod varsayılanı)
         $data = [];
         foreach (nm_cfg_keys($g) as $k) { $v = one('SELECT v FROM settings WHERE k = ?', [$k]); $data[$k] = $v ? (string)$v['v'] : null; }
+        if (($files = nm_cfg_files_collect($g))) $data['@files'] = $files;
         $locked = !empty($lock[$g]) ? 1 : 0;
         m_q('INSERT INTO cfg_layer (scope, sid, grp, data, locked, updated_at, by_name) VALUES (?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT(scope, sid, grp) DO UPDATE SET data = excluded.data, locked = excluded.locked, updated_at = excluded.updated_at, by_name = excluded.by_name',
@@ -62,6 +63,7 @@ function a_sa_cfg_apply(): void
             if (!$pdo) { $skipped++; continue; } // henüz açılmamış birim: ilk açılışta alır
             try {
                 nm_cfg_write($pdo, $data);
+                nm_cfg_files_write($x, $data);
                 $pdo->prepare("INSERT INTO settings (k, v) VALUES ('cfg_seeded', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v")->execute([now()]);
                 if ((int)$x['id'] > 0) $units++;
             } catch (Throwable $e) { error_log('[dupcii] katman yazılamadı ' . $x['tkey'] . ': ' . $e->getMessage()); }
@@ -80,7 +82,7 @@ function a_sa_cfg_apply(): void
             if ($sc === 'h' && (int)$x['id'] <= 0) continue; // hastane şablonunun kendi değerleri kalır
             $pdo = (string)$x['tkey'] === (string)$t['tkey'] ? db() : nm_tenant_peek($x);
             if (!$pdo) continue;
-            try { nm_cfg_write($pdo, $data); if ((int)$x['id'] > 0) $units++; } catch (Throwable $e) { error_log('[dupcii] katman geri alınamadı ' . $x['tkey'] . ': ' . $e->getMessage()); }
+            try { nm_cfg_write($pdo, $data); nm_cfg_files_write($x, $data); if ((int)$x['id'] > 0) $units++; } catch (Throwable $e) { error_log('[dupcii] katman geri alınamadı ' . $x['tkey'] . ': ' . $e->getMessage()); }
         }
     }
     if ($clear) setting('', '', true);

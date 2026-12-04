@@ -126,11 +126,24 @@ ACT['lg-save'] = (el) => busy(el, async () => {
 /* ---------------- Sistem yöneticisi: Site ve yedek ---------------- */
 async function lgSaRender(box) {
   box = box || $('#sysBody'); if (!box) return;
-  setHTML(box, html`<div class="stack"><div id="upBox"></div><div id="obkBox"><div class="card card-pad"><div class="skel" style="height:14px;width:40%"></div></div></div><div id="lgBox"></div></div>`);
+  setHTML(box, html`<div class="stack"><div id="siteUrlBox"></div><div id="upBox"></div><div id="obkBox"><div class="card card-pad"><div class="skel" style="height:14px;width:40%"></div></div></div><div id="lgBox"></div></div>`);
   if (typeof upDraw === 'function') { UPC.info = null; upDraw($('#upBox'), 'sa.update'); }
   obkDraw();
   lgEditor($('#lgBox'), 'sa.legal');
+  siteUrlDraw();
 }
+/** Sitenin adresi (4.66.0): e-postadaki, QR koddaki ve davetlerdeki bağlantılar bu adresle başlar */
+async function siteUrlDraw() {
+  const box = $('#siteUrlBox'); if (!box) return;
+  let d; try { d = await api('sa.site.url'); } catch (e) { return; }
+  setHTML(box, html`<div class="card card-pad stack"><h3 style="font-size:15px;margin:0">${icon('link', 'sm')} Sitenin adresi</h3>
+    <p class="small muted" style="margin:0">E-postalardaki, QR kodlardaki ve davetlerdeki bağlantılar bu adresle başlar. Boş bırakılırsa ilk birimin yöneticisinin girdiği adres kullanılır.</p>
+    <div class="row wrap" style="gap:8px"><input class="input grow" id="siteUrlIn" placeholder="${d.guess}" value="${d.url || ''}" style="min-width:220px">
+      <button class="btn primary" data-act="site-url-save">Kaydet</button></div></div>`);
+}
+ACT['site-url-save'] = (el) => busy(el, async () => {
+  try { await api('sa.site.url', { url: $('#siteUrlIn').value }); toast('Sitenin adresi kaydedildi'); siteUrlDraw(); } catch (e) { toast(e.message, 'err'); }
+});
 const OBK_DAYS = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
 async function obkDraw(d) {
   const box = $('#obkBox'); if (!box) return;

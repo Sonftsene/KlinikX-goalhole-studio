@@ -156,7 +156,7 @@ function heroHtml() {
   const now = new Date();
   const pend = (c.pending_posts || 0) + (isAdmin() ? c.pending_users || 0 : 0);
   return html`<section class="hero" data-home="hero">
-    <div class="hero-head"><div><h1>${greeting()}, ${first}</h1><p>${now.getDate()} ${TR_MONTHS[now.getMonth()]} ${now.getFullYear()}, ${TR_DAYS[now.getDay()]}</p></div></div>
+    <div class="hero-head"><div><h1>${greeting()}, ${first}${typeof proGreetHtml === 'function' ? proGreetHtml() : ''}</h1><p>${now.getDate()} ${TR_MONTHS[now.getMonth()]} ${now.getFullYear()}, ${TR_DAYS[now.getDay()]}</p></div></div>
     <a class="hero-shift" id="heroShift" href="#/nobetim"><span class="hs-ico tone-slate">${icon('calendar')}</span><span class="grow"><span class="skel" style="display:block;height:18px;width:62%"></span><span class="skel" style="display:block;height:13px;width:40%;margin-top:8px"></span></span></a>
     ${heroChipsBig() ? html`<div class="hc-card"><div class="hc-head"><h2>Kısayollar</h2>${chipCanEdit() ? html`<button type="button" class="hc-edit" data-act="chips-edit">Düzenle</button>` : ''}</div>
       <div class="${heroChipsCls()}" style="${heroChipsStyle()}" data-home="chips">${heroChipsHtml()}</div></div>`
@@ -759,6 +759,7 @@ function renderProfileHub(view) {
       <span class="badge ${me.role === 'admin' ? 'brand' : me.role === 'editor' ? 'info' : ''}">${ROLE_LABEL[me.role]}</span>
     </div>
     <div id="phTodo"></div>
+    ${typeof proProfileHtml === 'function' ? proProfileHtml() : ''}
     <div class="card ph-list">${profRows().map(([k, l, ic, d]) => html`<a class="ph-row" href="#/profil/${k}"><span class="ph-ic">${icon(ic, 'sm')}</span><span class="grow" style="min-width:0"><b>${l}</b>${d ? html`<span class="tiny muted ellipsis" style="display:block">${d}</span>` : ''}</span>${k === 'bildirim' ? html`<span class="badge hidden" id="phPushB"></span>` : ''}${icon('chevR', 'sm')}</a>`)}</div>
     ${accessInfoHtml()}
     <button class="btn block ph-out" data-act="logout">${icon('logout', 'sm')}<span>Çıkış yap</span></button>

@@ -29,7 +29,11 @@ function nm_cfg_groups(): array
         'adlar' => ['Sayfa ve menü adları', 'Yöneticinin verdiği sayfa, menü ve sekme adları', ['ui_labels']],
         'bant' => ['Duyuru bandı', 'Sayfanın üstündeki duyuru bandı',
             ['banner_on', 'banner_text', 'banner_tone', 'banner_from', 'banner_until', 'banner_aud', 'banner_close', 'banner_btn_text', 'banner_btn_url']],
-        'resmi' => ['Resmî liste şablonu', 'Resmî liste türleri, doküman kutusu, sütunlar', ['plan_tpl']],
+        'resmi' => ['Resmî liste şablonu', 'Resmî liste türleri, doküman kutusu, sütunlar, liste logosu', ['plan_tpl', 'plan_tpl_logo']],
+        // 4.66.0: ilk kurulumdaki yöneticinin genel ayarları da merkezden
+        'marka' => ['Logo ve marka', 'Logo (açık / koyu tema), uygulama simgesi, e-posta logosu ve logo boyutu', ['brand_logo', 'brand_logo_dark', 'brand_icon', 'brand_icon192', 'brand_icon512', 'brand_mail_logo', 'brand_logo_h', '@brandfiles']],
+        'arama' => ['Sesli / görüntülü arama', 'Aramalar açık mı, TURN sunucusu (adres, kullanıcı, şifre)', ['calls_on', 'turn_url', 'turn_user', 'turn_pass']],
+        'gorunurluk' => ['Çevrimiçi görünürlük', 'Yönetimde kişilerin açık sayfasının görünmesi', ['presence_pages']],
     ];
 }
 
@@ -40,6 +44,7 @@ function nm_cfg_keys(string $grp): array
     $o = [];
     foreach ($g[2] as $k) {
         if ($k === '@events') { if (defined('MAIL_EVENTS')) foreach (array_keys(MAIL_EVENTS) as $e) $o[] = $e; }
+        elseif ($k[0] === '@') continue; // dosya gibi özel içerik: nm_cfg_files
         else $o[] = $k;
     }
     return $o;
@@ -117,8 +122,35 @@ function nm_cfg_write(PDO $pdo, array $data): void
     $up = $pdo->prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v');
     $del = $pdo->prepare('DELETE FROM settings WHERE k = ?');
     foreach ($data as $k => $v) {
-        if (!is_string($k) || $k === '' || strlen($k) > 50) continue;
+        if (!is_string($k) || $k === '' || strlen($k) > 50 || $k[0] === '@' || is_array($v)) continue;
         if ($v === null) $del->execute([$k]); else $up->execute([$k, (string)$v]);
+    }
+}
+
+/** Logo dosyaları (4.66.0): katmandaki '@files' {dosya adı: base64} birimin marka klasörüne yazılır */
+function nm_cfg_files_collect(string $grp): array
+{
+    if ($grp !== 'marka' || !function_exists('brand_dir')) return [];
+    $o = []; $total = 0;
+    foreach (['logo', 'logo_dark', 'icon', 'icon192', 'icon512', 'mail_logo'] as $kind) {
+        $f = basename((string)setting('brand_' . $kind, ''));
+        if ($f === '' || !is_file(brand_dir() . '/' . $f)) continue;
+        $bin = (string)file_get_contents(brand_dir() . '/' . $f);
+        $total += strlen($bin);
+        if ($total > 4 * 1048576) fail('Logo dosyaları toplam 4 MB’ı geçiyor; daha küçük görseller yükleyin.');
+        $o[$f] = base64_encode($bin);
+    }
+    return $o;
+}
+function nm_cfg_files_write(array $t, array $data): void
+{
+    if (empty($data['@files']) || !is_array($data['@files'])) return;
+    $d = nm_upload_dir($t) . '/brand';
+    if (!is_dir($d)) @mkdir($d, 0775, true);
+    foreach ($data['@files'] as $name => $b64) {
+        $name = basename((string)$name);
+        if (!preg_match('/^[a-z_0-9]+-[a-f0-9]{12}\.(png|jpg|webp|svg|ico)$/', $name) || is_file($d . '/' . $name)) continue;
+        @file_put_contents($d . '/' . $name, base64_decode((string)$b64));
     }
 }
 
@@ -129,7 +161,7 @@ function nm_cfg_seed(PDO $pdo): void
     try {
         if ($pdo->query("SELECT 1 FROM settings WHERE k = 'cfg_seeded'")->fetchColumn()) return;
         $t = nm_tenant();
-        foreach (nm_cfg_effective($t) as $x) nm_cfg_write($pdo, $x['data']);
+        foreach (nm_cfg_effective($t) as $x) { nm_cfg_write($pdo, $x['data']); nm_cfg_files_write($t, $x['data']); }
         $pdo->prepare("INSERT INTO settings (k, v) VALUES ('cfg_seeded', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v")->execute([date('Y-m-d H:i:s')]);
         if (function_exists('setting')) setting('', '', true);
     } catch (Throwable $e) { error_log('[dupcii] ayar katmanı uygulanamadı: ' . $e->getMessage()); }

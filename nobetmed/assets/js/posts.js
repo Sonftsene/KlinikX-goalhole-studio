@@ -24,7 +24,7 @@ function renderShell() {
         ${canCompose() ? html`<button class="btn primary desk-only" data-act="compose">${icon('plus')}Yeni içerik</button>` : ''}
         ${notifButtonHtml()}
         <button class="btn ghost icon" data-act="theme" aria-label="Gece / gündüz teması" title="Gece / gündüz teması" id="themeBtn">${icon(isDark() ? 'sun' : 'moon')}</button>
-        <a class="top-me" href="#/profil" id="topMe" aria-label="Hesabım" title="Hesabım">${avatar(S.me.name, 'sm')}</a>
+        <a class="top-me" href="#/profil" id="topMe" aria-label="Hesabım" title="Hesabım">${avatar(S.me.name, 'sm')}${typeof proCornerHtml === 'function' ? proCornerHtml() : ''}</a>
       </header>
       <div class="content" id="view"></div>
     </div>
@@ -108,7 +108,7 @@ function renderNav() {
         ${navItem('#/yonetim/ayarlar', icon('sliders'), 'Ayarlar', 0, r[0] === 'yonetim' && r[1] === 'ayarlar')}` : html`
         ${navItem('#/yonetim/raporlar', icon('chart'), 'Okuma raporu', 0, r[0] === 'yonetim' && r[1] === 'raporlar')}`}` : ''}
     <div class="sidebar-foot">
-      <button class="me-card" data-act="me-menu">${avatar(me.name)}<div class="grow"><div class="n ellipsis">${me.name}</div><div class="t ellipsis">${titleName(me.title_id) || ROLE_LABEL[me.role]}${unitName(me.unit_id) ? ' · ' + unitName(me.unit_id) : ''}</div></div>${icon('more', 'sm')}</button>
+      <button class="me-card" data-act="me-menu">${avatar(me.name)}<div class="grow"><div class="n ellipsis">${me.name}${typeof proMenuHtml === 'function' ? proMenuHtml() : ''}</div><div class="t ellipsis">${titleName(me.title_id) || ROLE_LABEL[me.role]}${unitName(me.unit_id) ? ' · ' + unitName(me.unit_id) : ''}</div></div>${icon('more', 'sm')}</button>
     </div>`);
   // Ana sayfa sekmesinde sayı yerine nokta (üst çubuktaki mesaj / bildirim sayılarıyla karışmasın — 4.56.0)
   const tab = (href, ic, label, on, count, cls = '', bn = '') => html`<button class="${on ? 'on' : ''} ${cls}" data-act="go" data-href="${href}" data-bn="${bn}">${ic}<span>${label}</span>${count ? (bn === 'home' ? html`<span class="count dot" aria-label="${count} okunmamış içerik"></span>` : html`<span class="count">${count > 99 ? '99+' : count}</span>`) : ''}</button>`;

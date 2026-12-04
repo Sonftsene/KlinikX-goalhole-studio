@@ -243,7 +243,9 @@ function blSaDraw(box) {
       <div class="list">${D.payments.length ? D.payments.map((p) => html`<div class="list-row"><div class="grow" style="min-width:0"><div class="lr-t">${p.person && p.payer ? p.payer + ' · ' : ''}${p.unit} · ${p.plan} · ${p.period_txt} · <b>${blMoney(p.total)}</b> <span class="badge ${(BL_ST[p.status] || [])[1] || ''}">${(BL_ST[p.status] || [p.status])[0]}</span></div>
           <div class="lr-s">${fmtDateTime(p.created_at)} · ${BL_PROV[p.provider] || p.provider} · kod ${p.oid}${p.payer ? ' · ' + p.payer : ''}${p.invoice_no ? ' · fatura ' + p.invoice_no : ''}${p.note ? ' · ' + p.note : ''}</div></div>
         <button class="btn sm" data-act="bls-pay" data-id="${p.id}">${icon('more', 'sm')}</button></div>`) : html`<div class="list-row small muted">Henüz ödeme yok.</div>`}</div></div>
+    <div id="proSaBox"></div>
   </div>`);
+  if (typeof proSaMount === 'function') proSaMount($('#proSaBox', box));
   const q = $('#blsQ', box), f = $('#blsF', box);
   const re = () => { BLS.q = q.value; BLS.f = f.value; setHTML($('#blsPList', box), blsPeopleRows()); };
   q.addEventListener('input', re); f.addEventListener('change', re);

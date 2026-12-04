@@ -385,6 +385,21 @@ function sa_virtual_user(): ?array
         'push_on' => 0, 'phone' => null, 'extension' => null, 'avatar' => null, 'must_change' => 0, 'sa_virtual' => true];
 }
 
+/** Sitenin adresi (e-posta bağlantıları, QR, davetler): ilk birimin yöneticisinin isteğinden öğrenilir; sistem yöneticisi düzeltebilir (4.66.0) */
+function a_sa_site_url(): void
+{
+    $sa = need_sa();
+    if (array_key_exists('url', $GLOBALS['IN'] ?? [])) {
+        $u = rtrim(trim(s('url', 300)), '/');
+        if ($u !== '' && !preg_match('#^https?://[A-Za-z0-9.\-]+(:\d+)?(/[A-Za-z0-9._~\-/]*)?$#', $u)) fail('Adres “https://alanadiniz.com” biçiminde olmalı.');
+        $u = $u === '' ? '' : $u . '/';
+        m_q('INSERT OR REPLACE INTO m_settings (k, v) VALUES (?, ?)', ['site_url', $u]);
+        m_q('INSERT OR REPLACE INTO m_settings (k, v) VALUES (?, ?)', ['site_url_fixed', $u === '' ? '0' : '1']); // elle girilen adres kendiliğinden değişmez
+        sa_audit($sa, 'site.url', 'Site adresi', $u ?: 'otomatik');
+    }
+    out(['url' => m_setting('site_url'), 'guess' => request_base_url()]);
+}
+
 function a_sa_audit(): void
 {
     need_sa();
@@ -405,6 +420,7 @@ return [
     'sa.status' => 'a_sa_status',
     'sa.tenant.admin' => 'a_sa_tenant_admin',
     'sa.audit' => 'a_sa_audit',
+    'sa.site.url' => 'a_sa_site_url',
     'sa.enter' => 'a_sa_enter',
     'sa.exit' => 'a_sa_exit',
 ];

@@ -1488,3 +1488,19 @@ Ay gece yarısında kapanan birimlerde ayın son günü tutulan 24 saatlik nöbe
 - **QR ile bilgisayarda giriş:** Bilgisayar telefonla aynı ağda görünmüyorsa (ör. biri uzaktan bağlantı gönderip “şu sayıyı seç” dediyse) kişi “bilgisayar şu an önümde” kutusunu ayrıca işaretlemeden giriş onaylanmaz.
 - **Hastane yemek listesi:** Sahipsiz ortak listeyi ilk kez yalnız bir birim yöneticisi yükleyip üstlenir; bir yayıncı listeyi kapıp diğer birimleri dışarıda bırakamaz.
 - **Mesaj dosyaları:** Silinen mesajın ya da kişinin temizlediği / çöp kutusuna taşınan sohbet geçmişinin dosyası artık bağlantıyla da açılmaz.
+
+## 94. PRO rozeti ve sistem yöneticisinin genel ayarları (4.66.0)
+**PRO rozeti:** Kendi ücretli aboneliği etkin olan kişi (ek süre dahil), kendi ekranında profil resminin köşesinde küçük bir **PRO** rozeti görür: grafit ve gümüş metalik bir kapsül, içinde EKG ritmi. Hesabım sayfasında “Pro üyesiniz · paket · bitiş tarihi” satırı çıkar.
+- Rozet **yalnız kişinin kendisine** görünür; kişi kartı, mesajlar, listeler ve yönetici ekranlarında hiç yoktur.
+- Deneme sürümündeki, ücretsiz tanımlanan, birimi kurumca ödenen ya da yönetici / sorumlu olduğu için ücretsiz kullanan kişiler PRO sayılmaz.
+- **Sistem paneli › Abonelik ve ödeme › PRO rozeti:** rozeti aç / kapat, boyut (%30–120; varsayılan %50), nerede görüneceği (profil köşesi, ana sayfa selamlaması, bilgisayarda menüdeki ad, Hesabım), kendi görselinizi yükleme (PNG, WebP, JPG ya da SVG; en fazla 300 KB; SVG’de betik kabul edilmez). Canlı önizleme açık ve koyu zeminde görünür. **Tümünü varsayılana döndür** her zaman ilk tasarıma döner.
+
+**Genel ayarlar artık sistem yöneticisinde:** “Tüm birimlerin ayarları” (ya da hastane ayarları) şablonunda şu gruplar eklendi; uygulanınca tüm birimlere yazılır, istenirse kilitlenir:
+- **Logo ve marka:** açık / koyu logo, uygulama simgesi, e-posta logosu, logo boyutu. Görsel dosyaları da birimlere kopyalanır.
+- **Sesli / görüntülü arama:** aramalar açık mı, TURN sunucusu.
+- **Çevrimiçi görünürlük:** yönetimde açık sayfanın görünmesi.
+- **Resmî liste şablonu:** liste logosu da artık dahildir.
+- Şablonda e-posta tasarımı ve istek seçenekleri de düzenlenebilir hale geldi (önceden yalnız birimde değişiyordu).
+- **Sitenin adresi:** Sistem paneli › Site ve yedek › Sitenin adresi. E-posta, QR kod ve davet bağlantıları bu adresle başlar. Elle girilen adresi ilk birimin yöneticisi kendiliğinden değiştirmez.
+
+**Birim yöneticisi ne yapabilir:** Her birim yöneticisi kendi biriminin logosunu, adını ve birim ayarlarını değiştirebilir; bunlar yalnız o birimi etkiler. Sistem yöneticisi bir grubu kilitlerse birim yöneticisi o ayarı değiştiremez. İlk birimin yöneticisinin diğerlerinden farkı yalnız kurulumla ilgilidir (sistem yöneticisi hesabını ilk kez açmak ve sitenin adresini kendiliğinden kaydetmek); güncelleme, sistem sağlığı, yasal metinler, modüller, yetkiler, abonelik, sunucu dışı yedek ve zamanlanmış görevler çok birimli kurulumda yalnız sistem yöneticisindedir.
