@@ -102,6 +102,7 @@ try {
   await A.locator('.fl-big input:not([capture])').setInputFiles({ name: 'liste.jpg', mimeType: 'image/jpeg', buffer: photo });
   await A.locator('#flStage .fl-h').first().waitFor({ timeout: 20000 });
   const auto = await A.evaluate(() => ({ found: FL.autoFound, quad: FL.quad.map((p) => p.map(Math.round)), w: FL.src.width, h: FL.src.height }));
+  if (await A.locator('[data-fl-screen]').count()) fail('kâğıt liste fotoğrafı ekran fotoğrafı sanıldı: ' + JSON.stringify(await A.evaluate(() => FL.scr)));
   if (!auto.found) fail('tablo köşeleri otomatik bulunamadı: ' + JSON.stringify(auto));
   await A.screenshot({ path: path.join(OUT, 'foto-kirp.png') });
   step(`fotoğraf açıldı (${auto.w}×${auto.h}); tablo köşeleri ${auto.found ? 'otomatik bulundu' : 'bulunamadı'}`);
@@ -236,6 +237,40 @@ try {
     if (H1.acc < 0.93) fail(`zor çekim doğruluğu düşük: %${(H1.acc * 100).toFixed(1)}`);
     if (H1.silent > Math.max(3, DIM * exp.length * 0.01)) fail(`zor çekimde ${H1.silent} hata işaretlenmeden geçti`);
     if (!errors.length) step(`zor çekim (perspektif 15°, eğik, bulanık, düşük kalite): %${(H1.acc * 100).toFixed(1)} doğru, ${H1.flagged} hata işaretli, ${H1.silent} sessiz; ${H1.names}/${exp.length} ad`);
+  }
+  // ---- 6b) Ekran fotoğrafı (4.66.4): ekrandaki Excel'in telefonla çekilmiş hali (alt piksel deseni, moiré) → uyarı ve Excel'e yönlendirme ----
+  {
+    const flat = await makePhoto({ tf: 'none', dpr: 1, q: 95 });
+    const scr = Buffer.from(await A.evaluate(async (s) => {
+      const im = new Image(); im.src = 'data:image/jpeg;base64,' + s; await im.decode();
+      const sw = 1400, sh = 980, sc = 3;
+      const src = document.createElement('canvas'); src.width = sw; src.height = sh; src.getContext('2d').drawImage(im, 0, 0, sw, sh, 0, 0, sw, sh);
+      const sd = src.getContext('2d').getImageData(0, 0, sw, sh).data;
+      const big = document.createElement('canvas'); big.width = sw * sc; big.height = sh * sc; const bx = big.getContext('2d'); const bd = bx.createImageData(big.width, big.height);
+      for (let y = 0; y < big.height; y++) for (let x = 0; x < big.width; x++) {
+        const si = ((y / sc | 0) * sw + (x / sc | 0)) * 4, ch = x % 3, bi = (y * big.width + x) * 4, gap = (y % sc) === sc - 1 ? 0.35 : 1;
+        bd.data[bi] = ch === 0 ? sd[si] * gap : 18; bd.data[bi + 1] = ch === 1 ? sd[si + 1] * gap : 18; bd.data[bi + 2] = ch === 2 ? sd[si + 2] * gap : 18; bd.data[bi + 3] = 255;
+      }
+      bx.putImageData(bd, 0, 0);
+      const cam = document.createElement('canvas'); cam.width = 3000; cam.height = 2100; const cx = cam.getContext('2d');
+      cx.fillStyle = '#222'; cx.fillRect(0, 0, cam.width, cam.height); cx.translate(1500, 1050); cx.rotate(1.3 * Math.PI / 180); cx.scale(0.47, 0.47); cx.translate(-big.width / 2, -big.height / 2);
+      cx.drawImage(big, 0, 0); cx.setTransform(1, 0, 0, 1, 0, 0); cx.globalCompositeOperation = 'screen'; cx.fillStyle = 'rgb(60,60,60)'; cx.fillRect(0, 0, cam.width, cam.height);
+      return cam.toDataURL('image/jpeg', 0.88).split(',')[1];
+    }, flat.toString('base64')), 'base64');
+    fs.writeFileSync(path.join(OUT, 'foto-ekran.jpg'), scr);
+    await A.goto(BASE + '#/nobet/' + rid); await A.locator('[data-act=fl-open]').first().waitFor({ timeout: 15000 });
+    await A.locator('[data-act=fl-open]').first().click(); await A.locator('.fl-pick').waitFor();
+    await A.locator('.fl-big input:not([capture])').setInputFiles({ name: 'ekran.jpg', mimeType: 'image/jpeg', buffer: scr });
+    await A.locator('[data-fl-screen]').waitFor({ timeout: 20000 }).catch(() => fail('ekran fotoğrafı uyarısı çıkmadı: ' + 'ölçüm'));
+    const sm = await A.evaluate(() => FL.scr);
+    await A.screenshot({ path: path.join(OUT, 'foto-ekran-uyari.png') });
+    if (!(await A.locator('[data-fl-screen] [data-act=fl-excel]').count())) fail('ekran fotoğrafı uyarısında “Excel dosyasını yükle” yok');
+    // “Excel dosyasını yükle”: pencere kapanır, nöbet listesi sayfasının dosya seçicisi açılır
+    const fc = A.waitForEvent('filechooser', { timeout: 5000 }).catch(() => null);
+    await A.click('[data-fl-screen] [data-act=fl-excel]');
+    if (!(await fc)) fail('“Excel dosyasını yükle” dosya seçiciyi açmadı');
+    if (await A.evaluate(() => !!FL.m)) fail('Excel’e geçince fotoğraf penceresi kapanmadı');
+    step(`ekran fotoğrafı: uyarı çıktı (renk oynaması ${sm.chroma}, kâğıtta çıkmadı), “Excel dosyasını yükle” dosya seçiciyi açtı`);
   }
   // ---- 7) Kötü çekim: bulanık ve karanlık → uyarı verir ----
   const bad = await makePhoto({ filter: 'blur(2.2px) brightness(.42)', q: 55, dpr: 0.75 });

@@ -82,6 +82,68 @@ function flBin(g, w, h, win, C) {
 }
 
 /** Fotoğraf kalitesi: çözünürlük, netlik (Laplace varyansı), aydınlık, karşıtlık, parlama */
+/**
+ * Ekran fotoğrafı mı (4.66.4): bilgisayar / telefon ekranındaki tablo telefonla çekilince ekranın piksel ızgarası kamerayla
+ * çakışır (moiré): beyaz zeminde ince, renkli, düzenli çizgiler. Asıl çözünürlükte, tablonun ortasından alınan parçalarda ölçülür:
+ *  cs  aydınlık zeminde komşu pikseller arası renk (krom) farkı — kâğıtta renk düzgündür, ekranda alt piksel deseni renk oynatır
+ *  ps  aydınlık satırlarda parlaklığın kısa aralıklı (2–8 px) düzenli tekrarı
+ */
+function flScreenPhoto(c) {
+  // Renk: asıl çözünürlükte; düzenli tekrar: asıl çözünürlükte ve 1/3 ölçekte (geniş aralıklı moiré)
+  const one = (cv, colour) => {
+    const W = cv.width, H = cv.height, P = Math.max(96, Math.min(200, Math.round(Math.min(W, H) / 10)));
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    let cs = 0, cn = 0, ps = 0, pn = 0;
+    for (let iy = 1; iy <= 3; iy++) for (let ix = 1; ix <= 4; ix++) {
+      const x0 = Math.round((ix / 5) * W - P / 2), y0 = Math.round((iy / 4) * H - P / 2);
+      if (x0 < 0 || y0 < 0 || x0 + P > W || y0 + P > H) continue;
+      const d = ctx.getImageData(x0, y0, P, P).data;
+      const L = new Float32Array(P * P), A = new Float32Array(P * P), B = new Float32Array(P * P);
+      for (let k = 0, q = 0; k < L.length; k++, q += 4) { L[k] = (d[q] * 77 + d[q + 1] * 150 + d[q + 2] * 29) >> 8; A[k] = d[q] - d[q + 1]; B[k] = d[q + 2] - d[q + 1]; }
+      if (colour) for (let y = 0; y < P - 1; y++) for (let x = 0; x < P - 1; x++) {
+        const k = y * P + x;
+        if (L[k] < 120 || L[k + 1] < 120 || L[k + P] < 120) continue; // yalnız zemin (yazı / çizgi değil)
+        cs += Math.abs(A[k] - A[k + 1]) + Math.abs(B[k] - B[k + 1]) + Math.abs(A[k] - A[k + P]) + Math.abs(B[k] - B[k + P]); cn++;
+      }
+      // Aydınlık satır parçalarında parlaklık türevinin kısa aralıklı (2–12 px) özilişkisi
+      for (let y = 0; y < P; y += 3) {
+        const row = L.subarray(y * P, y * P + P);
+        let bright = 0; for (let x = 0; x < P; x++) if (row[x] >= 110) bright++;
+        if (bright < P * 0.9) continue;
+        const df = new Float32Array(P - 1); let m = 0;
+        for (let x = 0; x < P - 1; x++) { df[x] = row[x + 1] - row[x]; m += df[x]; }
+        m /= df.length; let v0 = 0; for (let x = 0; x < df.length; x++) { df[x] -= m; v0 += df[x] * df[x]; }
+        if (v0 / df.length < 3) continue; // düz zemin: desen yok
+        let best = 0;
+        for (let lag = 2; lag <= 12; lag++) { let r = 0; for (let x = 0; x + lag < df.length; x++) r += df[x] * df[x + lag]; best = Math.max(best, r / v0); }
+        ps += best; pn++;
+      }
+    }
+    return { chroma: cn ? cs / cn : 0, cn, period: pn ? ps / pn : 0, rows: pn };
+  };
+  const a = one(c, true);
+  const b = Math.max(c.width, c.height) > 1500 ? one(flScaled(c, Math.max(c.width, c.height) / 3).c, false) : { period: 0, rows: 0 };
+  const per = Math.max(a.rows >= 15 ? a.period : 0, b.rows >= 15 ? b.period : 0);
+  return { chroma: Math.round(a.chroma * 10) / 10, period: Math.round(per * 100) / 100, screen: (a.cn > 500 && a.chroma >= 15) || per >= 0.3 };
+}
+
+/** Ekran fotoğrafı uyarısı: Excel dosyası ya da ekran görüntüsü önerilir */
+function flScreenBox() {
+  return html`<div class="mk-box err fl-qual" data-fl-screen>${icon('alert', 'sm')}<div><b>Bu bir ekran fotoğrafına benziyor</b>
+    <p class="small" style="margin:4px 0 8px">Bilgisayar ya da telefon ekranındaki tablo fotoğraflanınca ekranın piksel deseni (dalgalı çizgiler) rakamları bozar; liste doğru okunamaz.</p>
+    <ul><li><b>En iyisi:</b> Excel dosyasının kendisini yükleyin; liste hatasız okunur.</li>
+      <li>Dosya yoksa bilgisayarda <b>ekran görüntüsü</b> alıp (Windows: Win + Shift + S) onu yükleyin.</li></ul>
+    <div class="row wrap" style="gap:8px;margin-top:8px"><button type="button" class="btn sm primary" data-act="fl-excel">${icon('upload', 'sm')}<span>Excel dosyasını yükle</span></button>
+      <button type="button" class="btn sm" data-act="fl-retake">Başka fotoğraf</button></div>
+    <span class="tiny muted">Kâğıt listeyse bu uyarıyı geçip “Tabloyu oku” diyebilirsiniz.</span></div></div>`;
+}
+ACT['fl-excel'] = (el, ev) => {
+  if (ev) ev.preventDefault();
+  if (FL.m) FL.m.close();
+  // Nöbet listesi sayfasındaki Excel yükleme alanı
+  setTimeout(() => { const inp = document.querySelector('input[data-change="rs-file"]'); if (inp) inp.click(); else { location.hash = '#/nobet'; toast('Nöbet listesi sayfasında “Excel yükle” ile dosyayı seçin.'); } }, 150);
+};
+
 function flQuality(c) {
   const { c: s } = flScaled(c, 900);
   const g = flGray(s), w = s.width, h = s.height;
@@ -724,6 +786,7 @@ async function flTake(file) {
   try {
     FL.src = await flDecode(file);
     FL.qual = flQuality(FL.src);
+    try { FL.scr = flScreenPhoto(FL.src); } catch (e) { FL.scr = null; }
     FL.quad = flAutoQuad(FL.src);
     FL.autoFound = !!FL.quad;
     if (!FL.quad) FL.quad = flFullQuad(FL.src);
@@ -747,6 +810,7 @@ function flDrawCrop(w) {
         <button class="btn sm" data-act="fl-auto">${icon('scan', 'sm')}<span>Otomatik bul</span></button>
         <button class="btn sm ghost" data-act="fl-all">Tamamı</button>
       </div>
+      ${FL.scr && FL.scr.screen ? flScreenBox() : ''}
       ${q.warn.length ? html`<div class="mk-box warn fl-qual">${icon('alert', 'sm')}<div><b>Fotoğraf daha net olabilir</b><ul>${q.warn.map((t) => html`<li>${t}</li>`)}</ul><span class="tiny">Okumaya devam edebilir ya da <a href="#" data-act="fl-retake">yeniden çekebilirsiniz</a>.</span></div></div>` : ''}
       <div class="fl-stage" id="flStage"><canvas id="flCv"></canvas><svg class="fl-poly" id="flPoly"></svg>${[0, 1, 2, 3].map((i) => html`<div class="fl-h" data-i="${i}" role="slider" aria-label="Köşe ${i + 1}" tabindex="0"></div>`)}<canvas class="fl-loupe hidden" id="flLoupe" width="132" height="132"></canvas></div>
     </div>
@@ -845,7 +909,8 @@ async function flRun() {
     if (w) w.insertAdjacentHTML('afterbegin', fmtVal(html`<div class="mk-box err fl-qual">${icon('alert', 'sm')}<div><b>${e.message}</b><ul>
       <li>Köşelerin tablonun <b>dış çizgisinde</b> olduğundan emin olun.</li>
       <li>Fotoğrafı tablo kadrajı dolduracak kadar yakından, dik açıyla ve aydınlık bir yerde yeniden çekin.</li>
-      <li>Liste çizgisiz (kenarlıksız) yazılmışsa bu sürüm okuyamaz; Excel dosyasını isteyin.</li></ul></div></div>`));
+      <li>Liste çizgisiz (kenarlıksız) yazılmışsa bu sürüm okuyamaz; Excel dosyasını isteyin.</li>
+      <li><b>Bilgisayar ekranındaki Excel’i fotoğrafladıysanız:</b> ekranın piksel deseni rakamları bozar. Excel dosyasını doğrudan yükleyin ya da bilgisayarda ekran görüntüsü alın. <a href="#" data-act="fl-excel">Excel dosyasını yükle</a></li></ul></div></div>`));
     return;
   } finally {
     if (FL.eng) { FL.eng.end(); FL.eng = null; }
