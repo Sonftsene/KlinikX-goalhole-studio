@@ -55,12 +55,23 @@ function sp_default_codes(): array
         ['code' => 'Rp', 'label' => 'Raporlu', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['RP', 'R', 'Rapor', 'Raporlu']],
         ['code' => 'Nİ', 'label' => 'Nöbet izni', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['Nöbet izni']],
         ['code' => 'İ', 'label' => 'İdari izin', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['İzin', 'İdari izin', 'İ.İ']],
-        ['code' => 'EV.İ', 'label' => 'Evlilik izni', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['Evlilik izni']],
-        ['code' => 'RF', 'label' => 'Refakat izni', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['Refakat']],
+        ['code' => 'EV.İ', 'label' => 'Evlilik izni', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['EV', 'Evlilik izni']],
+        ['code' => 'RF', 'label' => 'Refakat izni', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['Rİ', 'Refakat']],
         ['code' => 'Gbl.İ', 'label' => 'Gebelik izni', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['Gebelik izni']],
         ['code' => 'Dgml', 'label' => 'Doğum izni', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['Doğum izni', 'Dğml']],
         ['code' => 'S', 'label' => 'Sevkli', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'off', 'aliases' => ['Sevk', 'Sevkli']],
         ['code' => 'GGr', 'label' => 'Geçici görev', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'off', 'aliases' => ['GG', 'Geçici görev']],
+        // Sağlık Bakanlığı KY.LS.20 çalışma listesi açıklamasındaki kodlar (4.66.8)
+        ['code' => 'Ö', 'label' => 'Ölüm izni', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['Öİ', 'Ölüm izni']],
+        ['code' => 'SÜ', 'label' => 'Süt izni', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['SÜ1', 'SÜ2', 'Süt izni']],
+        ['code' => 'DÖ', 'label' => 'Doğum öncesi izni', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['Doğum öncesi']],
+        ['code' => 'DS', 'label' => 'Doğum sonrası izni', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['Doğum sonrası']],
+        ['code' => 'Sİ', 'label' => 'Sendika izni', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['Sendika izni']],
+        ['code' => 'ÜS', 'label' => 'Ücretsiz izin', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['Ücretsiz izin']],
+        ['code' => 'HY', 'label' => 'Hastaneye yatış', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['Hastaneye yatış']],
+        ['code' => 'İG', 'label' => 'İdari görev', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'off', 'aliases' => ['İdari görev']],
+        ['code' => 'E', 'label' => 'Eğitim', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'off', 'aliases' => ['Eğitim']],
+        ['code' => 'RT', 'label' => 'Resmî tatil', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'off', 'aliases' => ['Resmi tatil', 'Resmî tatil']],
         ['code' => 'AYR', 'label' => 'Ayrılış', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'off', 'aliases' => ['Ayrıldı', 'Ayrılış']],
     ];
 }
@@ -164,6 +175,8 @@ function sp_classify_idx($text, array $idx): ?array
     $raw = sp_clean($text);
     if ($raw === '') return null;
     $e = $idx[sp_code_key($raw)] ?? null;
+    // Birimin kendi sözlüğünde yoksa standart izin / görev kodları (Yİ, R, EV, Ö, SÜ …); vardiyalar birimin tanımıyla kalır (4.66.8)
+    if (!$e) { $d = sp_dict_index()[sp_code_key($raw)] ?? null; if ($d && ($d['kind'] ?? 'shift') !== 'shift') $e = $d; }
     if ($e) {
         $out = ['code' => $e['code'] ?? null, 'label' => $e['label'] ?? null, 'start' => !empty($e['start']) ? $e['start'] : null, 'end' => !empty($e['end']) ? $e['end'] : null,
             'hours' => array_key_exists('hours', $e) ? $e['hours'] : null, 'kind' => !empty($e['kind']) ? $e['kind'] : 'shift', 'raw' => $raw];

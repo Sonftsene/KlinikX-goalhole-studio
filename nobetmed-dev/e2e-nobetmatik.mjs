@@ -1,0 +1,148 @@
+// NöbetMatik PRO “dupcii'ye aktar” dosyası (4.66.8) — uydurma verilerle.
+// NöbetMatik listeyi Sağlık Bakanlığı KY.LS.20 “Sağlık Personeli Çalışma Listesi” şablonunda .xlsx olarak indirir; sorumlu dupcii'de
+// listeye yükler. Bu test o dosyanın düzenini birebir kurar (B sıra, C:F ad soyad, G:H unvan, I..AM günler, AN/AO/AP toplamlar,
+// kişi başı iki birleşik satır; hücrelerde “08:00-16:30”, “16:00-08:00”, “24:00-08:00”, Y.İ / R / EV / Ö / SÜ), listeye yükler ve
+// okunan kod, tür ve saatleri karşılaştırır.
+// e2e.mjs SONRASI aynı sitede çalışır:  node e2e-nobetmatik.mjs http://localhost:8240/ <çıktı klasörü> <site klasörü>
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const BASE = process.argv[2] || 'http://localhost:8240/';
+const OUT = process.argv[3] || '.';
+const errors = [];
+const step = (s) => console.log('✓', s);
+const fail = (s) => { errors.push(s); console.log('✗', s); };
+const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP localhost 127.0.0.1'] });
+
+// Ay: iki ay sonrası (geçmiş ay kuralları karışmasın)
+const now = new Date();
+const T = new Date(now.getFullYear(), now.getMonth() + 2, 1);
+const Y = T.getFullYear(), M = T.getMonth() + 1, DIM = new Date(Y, M, 0).getDate();
+const ym = `${Y}-${String(M).padStart(2, '0')}`;
+const AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+// NöbetMatik vardiyaları ve “dupcii'ye aktar” hücre yazımı (dupciiCellText) → dupcii'de beklenen kod, tür, saat
+const NM = [
+  ['08-16', '08:00-16:30', '8 16:30', 'shift', 8], ['08-08', '08:00-08:00', '8 8', 'shift', 24], ['16-08', '16:00-08:00', '16 8', 'shift', 16],
+  ['16-24', '16:00-24:00', '16 24', 'shift', 8], ['08-24', '08:00-24:00', '8 24', 'shift', 16], ['24-08', '24:00-08:00', '24 8', 'shift', 8],
+  ['20-08', '20:00-08:00', '20 8', 'shift', 12], ['08-20', '08:00-20:00', '8 20', 'shift', 12], ['08-12', '08:00-12:00', '8 12', 'shift', 4],
+  ['08-13', '08:00-13:00', '8 13', 'shift', 5], ['08-15', '08:00-15:00', '8 15', 'shift', 7],
+  ['IZIN', 'Y.İ', 'Yİ', 'leave', 0], ['RAPOR', 'R', 'Rp', 'leave', 0], ['EVLILIK', 'EV', 'EV.İ', 'leave', 0], ['OLUM', 'Ö', 'Ö', 'leave', 0], ['SUT', 'SÜ', 'SÜ', 'leave', 0],
+];
+const STAFF = [['Deneme Hemşire Bir', 'HEMŞİRE'], ['Deneme Hemşire İki', 'HEMŞİRE'], ['Deneme Hekim Üç', 'HEKİM'], ['Deneme Personel Dört', 'PERSONEL']];
+const exp = STAFF.map(([n], i) => {
+  const cells = {};
+  for (let d = 1; d <= DIM; d++) { const k = (d + i * 5) % (NM.length + 3); if (k < NM.length) cells[d] = NM[k]; }
+  return { name: n.toLocaleUpperCase('tr-TR'), cells };
+});
+
+let A = null;
+try {
+  const c = await browser.newContext({ viewport: { width: 1360, height: 900 } });
+  await c.addInitScript(() => { try { localStorage.setItem('nm-tour', 'done'); } catch (e) { /* */ } });
+  A = await c.newPage();
+  A.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+  await A.goto(BASE);
+  await A.fill('[data-form=login] [name=email]', 'ayse@test.com');
+  await A.fill('[data-form=login] [name=password]', 'Sifre1234');
+  await A.click('[data-form=login] button[type=submit]');
+  await A.waitForFunction(() => typeof S !== 'undefined' && S.me);
+
+  // ---- 1) NöbetMatik'in KY.LS.20 dosyası (aynı düzen, uydurma kişiler) ----
+  const b64 = await A.evaluate(async ({ exp, Y, M, DIM, AY, STAFF }) => {
+    await loadVendor('exceljs');
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Çizelge');
+    const box = (c1, r1, c2, r2) => { if (c1 !== c2 || r1 !== r2) ws.mergeCells(r1, c1, r2, c2); };
+    const put = (c, r, v) => { ws.getCell(r, c).value = v; };
+    const mm = String(M).padStart(2, '0');
+    put(2, 2, `T.C. Sağlık Bakanlığı\nÖrnek Şehir Hastanesi\nA SERVİSİ BİRİMİ ${AY.toLocaleUpperCase('tr-TR')} AYI ÇALIŞMA LİSTESİ 01.${mm}.${Y}`); box(2, 2, 37, 5);
+    [['Doküman Kodu', 'KY.LS.20'], ['Yayın Tarihi', '01.12.2021'], ['Revizyon Tarihi', '03.10.2022'], ['Revizyon No', '1']].forEach(([k, v], i) => { put(38, 2 + i, k); box(38, 2 + i, 40, 2 + i); put(41, 2 + i, v); box(41, 2 + i, 42, 2 + i); });
+    put(2, 7, 'Sıra No'); box(2, 7, 2, 8); put(3, 7, 'ADI SOYADI'); box(3, 7, 6, 8); put(7, 7, 'Unvan'); box(7, 7, 8, 8);
+    const DS = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
+    for (let d = 1; d <= 31; d++) { put(8 + d, 7, d <= DIM ? DS[new Date(Y, M - 1, d).getDay()] : ''); if (d <= DIM) put(8 + d, 8, d); }
+    put(40, 7, 'Toplam Çalışılan Saat'); box(40, 7, 40, 8); put(41, 7, 'Aylık Çalışılması Gereken'); box(41, 7, 41, 8); put(42, 7, 'Fazla Çalışılan Süre'); box(42, 7, 42, 8);
+    let r = 9;
+    exp.forEach((e, i) => {
+      put(2, r, i + 1); box(2, r, 2, r + 1);
+      put(3, r, e.name); box(3, r, 6, r + 1);
+      put(7, r, STAFF[i][1]); box(7, r, 8, r + 1);
+      let worked = 0;
+      for (let d = 1; d <= 31; d++) { const x = e.cells[d]; put(8 + d, r, d <= DIM && x ? x[1] : ''); box(8 + d, r, 8 + d, r + 1); if (x && d <= DIM) worked += x[0] === '08-16' ? 8 : x[4]; }
+      put(40, r, worked); box(40, r, 40, r + 1); put(41, r, 160); box(41, r, 41, r + 1); put(42, r, Math.max(0, worked - 160)); box(42, r, 42, r + 1);
+      r += 2;
+    });
+    put(2, r, '* Listede belirtilen kare kutucuklara 08-16:30, 16-08 veya 24-08 vb. şeklinde vardiyalar yazılacaktır. Hafta içi gündüz mesaisinde çalışanlar için 30 dk. ihtiyaç ve dinlenme molası vardır.\nYİ:Yıllık İzin  R:Rapor  EV:Evlilik İzni  Ö:Ölüm İzni  SÜ:Süt İzni  RT:Resmi Tatil'); box(2, r, 42, r);
+    r++;
+    put(4, r, 'BİRİM SORUMLUSU'); put(32, r, 'SAĞLIK BAKIM HİZMETLERİ MÜDÜRÜ'); box(32, r, 39, r);
+    const buf = new Uint8Array(await wb.xlsx.writeBuffer());
+    let bin = ''; buf.forEach((x) => { bin += String.fromCharCode(x); });
+    return btoa(bin);
+  }, { exp, Y, M, DIM, AY: AYLAR[M - 1], STAFF });
+  const file = path.join(OUT, `nobetmatik-${ym}.xlsx`);
+  fs.writeFileSync(file, Buffer.from(b64, 'base64'));
+  step(`NöbetMatik “dupcii'ye aktar” düzeninde (KY.LS.20) ${exp.length} kişilik ${AYLAR[M - 1]} ${Y} listesi hazırlandı`);
+
+  // ---- 2) Yeni listeye yükle ----
+  const rid = (await A.evaluate(() => api('rosters.save', { name: 'NöbetMatik deneme' }))).id;
+  await A.goto(BASE + '#/nobet/' + rid);
+  await A.locator('#rsInfo').waitFor();
+  await A.setInputFiles('.rs-actions input[data-change=rs-file]', file);
+  let mo = null;
+  for (let i = 0; i < 40 && !mo; i++) {
+    const r = (await A.evaluate(() => api('rosters.list'))).rosters.find((x) => x.id === rid);
+    const m = r && (r.months || []).find((x) => x.ym === ym);
+    if (m && m.parsed && m.count > 0) mo = m; else await A.waitForTimeout(500);
+  }
+  if (!mo) { await A.screenshot({ path: path.join(OUT, 'FAIL-nobetmatik.png') }); throw new Error(`${ym} ayı dosyadan okunmadı (ay / yıl başlıktaki “01.${String(M).padStart(2, '0')}.${Y}” tarihinden bulunmalı)`); }
+  const nExp = exp.reduce((a, e) => a + Object.keys(e.cells).length, 0);
+  if (mo.count !== nExp) fail(`okunan kayıt ${mo.count} (beklenen ${nExp})`);
+  await A.screenshot({ path: path.join(OUT, 'nobetmatik-liste.png') });
+  step(`listeye yüklendi: ay başlıktaki tarihten bulundu (${AYLAR[M - 1]} ${Y}), ${mo.count}/${nExp} kayıt okundu`);
+
+  // ---- 3) Her gün: kod, tür ve saat ----
+  const got = await A.evaluate(async ({ ym, DIM }) => {
+    const out = {};
+    for (let d = 1; d <= DIM; d++) {
+      const r = await api('shifts.day', { date: `${ym}-${String(d).padStart(2, '0')}` });
+      (r.groups || []).forEach((g) => g.people.filter((p) => p.roster === 'NöbetMatik deneme').forEach((p) => {
+        const k = classifyCode(g.code, shiftDict());
+        (out[p.name] = out[p.name] || {})[d] = { code: g.code, kind: g.kind, start: g.start, end: g.end, hours: k ? k.hours : null };
+      }));
+    }
+    return out;
+  }, { ym, DIM });
+  let ok = 0, tot = 0;
+  const bad = [];
+  exp.forEach((e) => {
+    const g = got[e.name] || {};
+    for (let d = 1; d <= DIM; d++) {
+      const w = e.cells[d], x = g[d];
+      if (!w) { if (x) bad.push(`${e.name} ${d}: boş olmalı, “${x.code}” okundu`); continue; }
+      tot++;
+      if (!x) { bad.push(`${e.name} ${d}: “${w[1]}” okunmadı`); continue; }
+      if (x.code !== w[2] || x.kind !== w[3] || +x.hours !== w[4]) { bad.push(`${e.name} ${d}: “${w[1]}” → ${x.code} / ${x.kind} / ${x.hours} sa (beklenen ${w[2]} / ${w[3]} / ${w[4]} sa)`); continue; }
+      ok++;
+    }
+  });
+  if (bad.length) fail(`${bad.length} hücre yanlış: ` + bad.slice(0, 8).join(' · '));
+  const t1630 = Object.values(got).flatMap((g) => Object.values(g)).find((x) => x.code === '8 16:30');
+  if (!t1630 || t1630.start !== '08:00' || t1630.end !== '16:30') fail('08:00-16:30 saatleri yanlış kaydedildi: ' + JSON.stringify(t1630));
+  step(`${ok}/${tot} hücre doğru: 08:00-16:30 = 8 sa (bitiş 16:30), 16:00-08:00, 24:00-08:00, 08:00-12/13/15 (süt izni vardiyaları) ve Y.İ, R, EV, Ö, SÜ izin olarak`);
+
+  // ---- 4) Birim kendi kod sözlüğünü tanımlamışsa da izin kodları tanınır ----
+  const cust = await A.evaluate(() => {
+    const d = [{ code: 'G', label: 'Gündüz', start: '08:00', end: '16:00', hours: 8, kind: 'shift' }];
+    return ['EV', 'Ö', 'SÜ', 'Y.İ', 'R', 'XYZ'].map((t) => { const k = classifyCode(t, d); return `${t}:${k.code}/${k.kind}`; }).join(' ');
+  });
+  if (cust !== 'EV:EV.İ/leave Ö:Ö/leave SÜ:SÜ/leave Y.İ:Yİ/leave R:Rp/leave XYZ:XYZ/shift') fail('özel sözlükte izin kodları: ' + cust);
+  step('birimin kendi kod sözlüğü olsa da standart izin kodları (KY.LS.20) tanınıyor; bilinmeyen kod yine “bilinmeyen” kalıyor');
+  await A.evaluate((id) => api('rosters.delete', { id }), rid).catch(() => {});
+} catch (e) {
+  fail('beklenmeyen hata: ' + (e && e.message || e));
+  if (A) await A.screenshot({ path: path.join(OUT, 'FAIL-nobetmatik.png') }).catch(() => {});
+}
+await browser.close();
+if (errors.length) { console.log('\nHATALAR:\n' + errors.join('\n')); process.exit(1); }
+console.log('TAMAM: NöbetMatik aktarım testleri geçti');

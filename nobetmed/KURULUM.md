@@ -1539,3 +1539,11 @@ Bilgisayar ekranındaki Excel listesinin telefonla çekilmiş fotoğrafı da art
   - 2029: Ramazan 14–16 Şubat (arife 13), Kurban 24–27 Nisan (arife 23)
   - 2030: Ramazan 4–6 Şubat (arife 3), Kurban 13–16 Nisan (arife 12)
 - **Fotoğraftan liste kontrol ekranı:** resmî tatil ve bayram günleri hafta sonundan ayrı (kırmızımsı) renkte; gün başlığında “Tatil” ya da “Arife” yazar, üstteki açıklamada adları (ör. “9–11 Ramazan Bayramı”) görünür. İndirilen Excel’de de tatil sütunları ayrı renktedir.
+
+## 101. NöbetMatik PRO'dan aktarım ve KY.LS.20 izin kodları (4.66.8)
+NöbetMatik PRO (uzmanhemsire.com.tr) listeyi **“⇪ dupcii'ye aktar”** düğmesiyle Sağlık Bakanlığı KY.LS.20 “Sağlık Personeli Çalışma Listesi” şablonunda Excel olarak indirir ve dupcii'yi açar. Sorumlu dupcii'de **Nöbet → liste → “… için yeni sürüm” (ya da “Ay ekle”)** ile bu dosyayı seçer. Bu sürümde dosyanın tamamı doğru okunur:
+- Hücrelerdeki saat aralıkları: “08:00-16:30” (8 saat, bitiş 16:30), “16:00-08:00”, “08:00-08:00”, “24:00-08:00”, “16:00-24:00”, “08:00-20:00”, “20:00-08:00” ve süt izni vardiyaları “08:00-12:00 / 13:00 / 15:00”.
+- İzin kodları: **Y.İ** (yıllık), **R** (rapor), **EV** (evlilik), **Ö** (ölüm), **SÜ** (süt izni). EV, Ö ve SÜ önceden tanınmıyor, bilinmeyen vardiya sayılıyordu.
+- KY.LS.20 açıklamasındaki diğer kodlar da sözlüğe eklendi: DÖ (doğum öncesi), DS (doğum sonrası), Rİ (refakat), Sİ (sendika izni), ÜS (ücretsiz izin), HY (hastaneye yatış), İG (idari görev), E (eğitim), RT (resmî tatil), SÜ1 / SÜ2.
+- Birim **kendi kod sözlüğünü** tanımladıysa da bu standart izin / görev kodları tanınır (vardiyalar birimin kendi tanımıyla kalır).
+- Ay ve yıl, başlıktaki “… AYI ÇALIŞMA LİSTESİ 01.MM.YYYY” tarihinden bulunur.
