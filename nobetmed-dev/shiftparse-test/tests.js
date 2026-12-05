@@ -56,7 +56,7 @@
       // Kasım 2026: 21 iş günü -> 168 saat
       const E = (day, code) => { const k = classifyCode(code); return { day, date: `2026-11-${String(day).padStart(2, '0')}`, code: k.code, kind: k.kind, hours: k.hours }; };
       const s = summarizeMonth([E(1, '8 8'), E(2, '8 16'), E(3, '16 8'), E(4, 'Yİ'), E(7, 'Yİ'), E(5, 'Rp'), E(6, 'S'), E(9, 'Kurs')], 2026, 11);
-      eq(s, { shifts: 4, hours: 48, leaveDays: 2, requiredHours: 168 - 16, overtime: 48 - 152 }, 'summarizeMonth sentetik');
+      eq({ shifts: s.shifts, hours: s.hours, leaveDays: s.leaveDays, requiredHours: s.requiredHours, overtime: s.overtime }, { shifts: 4, hours: 48, leaveDays: 2, requiredHours: 168 - 16, overtime: 48 - 152 }, 'summarizeMonth sentetik');
       eq(summarizeMonth([], 2026, 2).requiredHours, 20 * 8, 'Şubat 2026 iş günü');
     }
 

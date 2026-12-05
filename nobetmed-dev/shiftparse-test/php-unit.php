@@ -46,7 +46,8 @@ $unk = sp_classify_code('Kurs');
 eq([$unk['code'], $unk['label'], $unk['kind'], $unk['hours'], $unk['raw']], ['Kurs', 'Kurs', 'shift', null, 'Kurs'], 'bilinmeyen kod');
 $custom = [['code' => 'K', 'label' => 'Kurs', 'start' => '09:00', 'end' => '17:00', 'hours' => 8, 'kind' => 'shift']];
 eq(sp_classify_code('k', $custom)['label'], 'Kurs', 'özel sözlük');
-eq(sp_classify_code('8 8', $custom)['hours'], null, 'özel sözlükte olmayan kod');
+// Sözlükte olmayan saat aralığı başlangıç / bitişten hesaplanır (4.57.1)
+eq(sp_classify_code('8 8', $custom)['hours'], 24, 'özel sözlükte olmayan kod');
 
 /* ---------------- codeKey ---------------- */
 foreach ([['08:00-16:00', '8 16'], ['8.00 - 16.00', '8 16'], ['08–16', '8 16'], ['8/8', '8 8'], ['0808', '8 8'], ['008', '8'], ['24', '24'], ['12', '12'],
