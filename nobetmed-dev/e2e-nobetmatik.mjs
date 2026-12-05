@@ -289,6 +289,25 @@ try {
     const rqc = got6.find((x) => x && x.action === 'request_cancelled');
     if (!rqc || rqc.externalId !== (rq || {}).externalId) fail('onayı geri alınan istek NöbetMatik’e bildirilmedi: ' + JSON.stringify(rqc));
     if (!errors.length) step(`onaylanan nöbet isteği gitti (${rq.type}, ${rq.date}, ${rq.person.name}; gerekçe gönderilmedi), onay geri alınınca “request_cancelled” gitti`);
+    // 4.66.13 gerilemesi: daha önce gönderilmiş çok sayıda (>200) kabul edilmiş değişim varken yenisi de gitmeli
+    // (eski sorgu en eski 200 kaydı getirip yenileri hiç görmüyordu)
+    const nid = String(execFileSync('php', ['-r', `chdir($argv[1]); require 'inc/bootstrap.php';
+      $rid = (int)val("SELECT id FROM rosters WHERE name = 'NöbetMatik bağlı' ORDER BY id DESC LIMIT 1");
+      $sent = json_decode((string)setting('nmx_sent', ''), true) ?: [];
+      for ($i = 0; $i < 260; $i++) {
+        q("INSERT INTO swap_requests (roster_id, kind, from_user, from_name, from_date, from_code, to_user, to_name, to_date, to_code, status, note, created_at, decided_at) VALUES (?, 'give', 0, ?, ?, '8 16:30', NULL, ?, NULL, NULL, 'accepted', NULL, ?, ?)",
+          [$rid, $argv[3], $argv[2], $argv[4], now(), now()]);
+        $sent[(string)insert_id()] = ['a' => 'accepted', 't' => time()];
+      }
+      set_setting('nmx_sent', json_encode((object)$sent));
+      q("INSERT INTO swap_requests (roster_id, kind, from_user, from_name, from_date, from_code, to_user, to_name, to_date, to_code, status, note, created_at, decided_at) VALUES (?, 'give', 0, ?, ?, '8 16:30', NULL, ?, NULL, NULL, 'accepted', NULL, ?, ?)",
+        [$rid, $argv[3], $argv[2], $argv[4], now(), now()]);
+      echo insert_id();`, SITE, `${ym}-06`, exp[0].name, exp[1].name])).trim();
+    await A.evaluate(() => api('swap.list'));
+    const want = new RegExp('-' + nid + '$');
+    for (let i = 0; i < 20 && !got6.some((x) => x && x.action === 'accepted' && want.test(x.externalId)); i++) await A.waitForTimeout(300);
+    if (!got6.some((x) => x && x.action === 'accepted' && want.test(x.externalId))) fail('260 gönderilmiş değişimden sonra yenisi NöbetMatik’e gitmedi');
+    else step('260 gönderilmiş değişim varken yeni kabul edilen değişim de gitti (giden kutusu eski kayıtlarda takılmıyor)');
     await A.screenshot({ path: path.join(OUT, 'nobetmatik-geri.png') });
     if (!errors.length) step(`geri yön: kabul edilen devir NöbetMatik’e gitti (${acc.kind}, ${acc.period} gün ${acc.fromDay}, ${acc.from.name} → ${acc.to.name}, e-posta ile), bir kez; iptali de gitti; iç ağ / http adresi reddedildi; “Deneme gönder” çalıştı`);
   }
