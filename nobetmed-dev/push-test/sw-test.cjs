@@ -96,7 +96,7 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 
   });
   check(reg.scope === BASE, 'SW kapsamı uygulama kökü: ' + reg.scope);
   check(reg.controlled, 'sayfa SW tarafından kontrol ediliyor (clients.claim)');
-  const expected = ['/', '/assets/app.css', '/assets/theme.js', '/assets/icon.svg', '/assets/icon-192.png', '/assets/badge-96.png', '/manifest.webmanifest',
+  const expected = ['/', '/assets/app.css', '/assets/theme.js', '/assets/icon-mark.png', '/assets/icon-192.png', '/assets/badge-96.png', '/manifest.webmanifest',
     ...['core', 'auth', 'posts', 'viewer', 'rosters', 'admin', 'main', 'pwa'].map((n) => `/assets/js/${n}.js`)];
   const missing = expected.filter((k) => !reg.keys.includes(k));
   check(missing.length === 0, `ön önbellek ${reg.keys.length} öğe (eksik: ${missing.join(', ') || 'yok'}; henüz olmayan shiftparse/extras atlandı)`);
@@ -246,12 +246,14 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 
   check((await page.evaluate(() => location.hash)) === '#/nobet/3', 'NAVIGATE mesajı hash yönlendirmesi yaptı');
 
   // ---------- (e) güncelleme: yeni sürüm → SKIP_WAITING → tek yenileme, eski önbellek silinir ----------
-  // Yeni sürüm: index.php yeni NM_VERSION ile sw.js?v=<yeni> kaydeder
+  // Yeni sürüm (4.66.12+): sürüm sw.js içinde (SW_BUILD); adres hep aynı. Dosyadaki sürüm değişir, tarayıcı yeni SW'yi kurar
   const oldV = await page.evaluate(() => BOOT.v);
   const newV = oldV + '-yeni';
+  const swFile = path.join(APP, 'sw.js');
+  fs.writeFileSync(swFile, fs.readFileSync(swFile, 'utf8').replace(/const SW_BUILD = '[^']*';/, `const SW_BUILD = '${newV}';`));
   let loads = 0;
   page.on('load', () => { loads++; });
-  await page.evaluate((v) => navigator.serviceWorker.register('sw.js?v=' + encodeURIComponent(v), { scope: './', updateViaCache: 'none' }), newV);
+  await page.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); await r.update(); });
   for (let i = 0; i < 100 && loads === 0; i++) await sleep(100);
   await sleep(1500);
   await page.waitForFunction(() => typeof api === 'function');

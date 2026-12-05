@@ -343,11 +343,20 @@ $GLOBALS['NM_BOOT'][] = function (array $me): array {
 /** Birim görevi: başka birimin yayımladığı yeni hastane belgesini bu birimin kişilerine bildir (her birim kendi sürecinde) */
 $GLOBALS['NM_JOBS']['hdoc_notify'] = function (bool $force) {
     if (!nm_multi() || !hdb()) return null;
-    $last = setting('hdoc_seen', '');
-    if ($last === '') { set_setting('hdoc_seen', now()); return null; } // ilk çalışmada geçmiş belgeler bildirilmez
-    $rows = h_all('SELECT * FROM h_docs WHERE created_at > ? AND tkey <> ? ORDER BY id', [$last, h_tkey()]);
-    set_setting('hdoc_seen', now());
+    // Son bildirilen belge numarası (4.66.13): zaman damgası aynı saniyede eklenen belgeyi kaçırıyordu; numara sahiplenilerek
+    // aynı anda çalışan iki görev aynı belgeyi iki kez bildirmez
+    $lastId = setting('hdoc_seen_id', '');
+    if ($lastId === '') {
+        $ts = setting('hdoc_seen', '');
+        $lastId = (string)(int)($ts === '' ? h_val('SELECT MAX(id) FROM h_docs') : h_val('SELECT MAX(id) FROM h_docs WHERE created_at <= ?', [$ts]));
+        set_setting('hdoc_seen_id', $lastId);
+        if ($ts === '') return null; // ilk çalışmada geçmiş belgeler bildirilmez
+    }
+    $rows = h_all('SELECT * FROM h_docs WHERE id > ? AND tkey <> ? ORDER BY id', [(int)$lastId, h_tkey()]);
     if (!$rows) return null;
+    $top = (string)(int)max(array_column($rows, 'id'));
+    if (q('UPDATE settings SET v = ? WHERE k = ? AND v = ?', [$top, 'hdoc_seen_id', $lastId])->rowCount() !== 1) return null;
+    setting('', '', true);
     $users = active_users_sql();
     foreach ($rows as $d) notify_users($users, 'hdoc', 'Hastane belgesi: ' . $d['title'], (H_KINDS[$d['kind']] ?? 'Belge') . ' · ' . $d['unit_name'], '#/hastane/' . (int)$d['id'], null);
     return count($rows);

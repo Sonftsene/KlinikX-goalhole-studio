@@ -257,7 +257,18 @@ async function pushSync() {
   if ((await pushState()) !== 'on') return false;
   try {
     const reg = await navigator.serviceWorker.getRegistration();
-    await _nmPushSend(await reg.pushManager.getSubscription());
+    let sub = await reg.pushManager.getSubscription();
+    // Abonelik başka bir birimin anahtarıyla açılmışsa (birim değişti / başka birimde oturum) bu birimin anahtarıyla yenilenir;
+    // yoksa sunucu her gönderimde 401/403 alır, bildirim hiç gelmez (4.66.13)
+    try {
+      const { key } = await api('push.key');
+      if (key && sub && !_nmSameKey(sub, urlBase64ToUint8Array(key))) {
+        try { await sub.unsubscribe(); } catch (e) { /* */ }
+        sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(key) });
+      }
+    } catch (e) { /* anahtar alınamadı: eski davranış */ }
+    if (!sub) return false;
+    await _nmPushSend(sub);
     return true;
   } catch (e) { return false; }
 }

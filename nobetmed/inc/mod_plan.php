@@ -462,6 +462,16 @@ function plan_check(array $data, string $ym, ?int $rid = null): array
             $gap = (int)round((strtotime($occ[$k]) - strtotime($occ[$k - 1])) / 86400) - 1;
             if ($gap > $cfg['max_gap'] && $occ[$k] >= $first) $issues[] = ['name' => $name, 'date' => max($first, date('Y-m-d', strtotime($occ[$k - 1] . ' +1 day'))), 'type' => 'bosluk', 'msg' => "$name için $gap günlük boşluk (en fazla {$cfg['max_gap']} gün)"];
         }
+        // Son dolu günden ay sonuna kalan boşluk da sınırı aşıyorsa (sonraki ay nasıl başlarsa başlasın ihlal) — 4.66.13
+        if ($occ) {
+            $mdays = plan_days($ym);
+            $endD = end($mdays);
+            $lastO = end($occ);
+            if ($lastO < $endD) {
+                $gap = (int)round((strtotime($endD) - strtotime($lastO)) / 86400);
+                if ($gap > $cfg['max_gap']) $issues[] = ['name' => $name, 'date' => max($first, date('Y-m-d', strtotime($lastO . ' +1 day'))), 'type' => 'bosluk', 'msg' => "$name için ay sonunda $gap günlük boşluk (en fazla {$cfg['max_gap']} gün)"];
+            }
+        }
     }
     $short = [];
     foreach ($cov as $d => $c) {

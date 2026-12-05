@@ -41,7 +41,8 @@ function a_push_subscribe(): void
     $endpoint = s('endpoint', 2000);
     // Yalnızca bilinen push servisleri (FCM, Mozilla, Apple, Windows): sunucu başka adreslere istek atmasın.
     // Yerel geliştirme sunucusunda sahte push servisine izin verilir.
-    $localDev = in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true) && preg_match('#^http://127\.0\.0\.1:\d+/#', $endpoint);
+    // Yalnız PHP'nin yerleşik geliştirme sunucusunda (php -S): ters vekil arkasında herkes 127.0.0.1 görünür, yerel portlara istek atılmasın (4.66.13)
+    $localDev = PHP_SAPI === 'cli-server' && in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true) && preg_match('#^http://127\.0\.0\.1:\d+/#', $endpoint);
     $allowed = function_exists('push_endpoint_allowed') ? push_endpoint_allowed($endpoint) : (bool)preg_match('#^https://#', $endpoint);
     if (!$allowed && !$localDev) fail('Geçersiz bildirim adresi.');
     $hash = hash('sha256', $endpoint);

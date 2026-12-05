@@ -179,6 +179,9 @@ function c_call_finish(array $k, string $reason): void
     h_q('UPDATE c_members SET last_read = ?, notified = ? WHERE chat_id = ? AND tkey = ? AND user_id = ?', [$mid, $mid, (int)$k['chat_id'], $k['a_tk'], (int)$k['a_uid']]);
     // Gelen arama bildirimi kalkar; cevapsızsa yerine "Cevapsız arama"
     if ($k['b_tk'] === c_tk()) {
+        // Telefonda duran “gelen arama” bildirimi de kapansın: kimlikleri geri alınanlar listesine (sonraki bildirim / yoklama kapatır) — 4.66.13
+        $gone = array_map('intval', array_column(all("SELECT id FROM notifications WHERE user_id = ? AND kind = 'call' AND url = ?", [(int)$k['b_uid'], '#/mesaj/' . (int)$k['chat_id']]), 'id'));
+        if ($gone) { try { foreach ($gone as $gid) q('INSERT INTO notif_gone (user_id, nid, at) VALUES (?, ?, ?)', [(int)$k['b_uid'], $gid, now()]); } catch (Throwable $e) { /* tablo yok */ } }
         q("DELETE FROM notifications WHERE user_id = ? AND kind = 'call' AND url = ?", [(int)$k['b_uid'], '#/mesaj/' . (int)$k['chat_id']]);
         if (!$done && $reason !== 'declined') {
             c_push([(int)$k['b_uid']], (int)$k['chat_id'], 'Cevapsız ' . ((int)$k['video'] === 1 ? 'görüntülü' : 'sesli') . ' arama', $k['a_name']);

@@ -36,7 +36,12 @@ function exHead(cur, tab, ym) {
 async function exMePage(view, ym0) {
   const ym = exMonths().includes(ym0) ? ym0 : exMonths()[0];
   setHTML(view, html`${exHead(ym, 'me', ym)}<div id="exBody" style="margin-top:12px">${mkSpin()}</div>`);
-  try { EX.d = await api('extra.me', { ym }); } catch (e) { setHTML($('#exBody'), mkErr(e.message)); return; }
+  // Hızlı ay değişiminde geç gelen eski ayın yanıtı yeni ayın üstüne yazılmasın (yanlış aya kayıt) — 4.66.13
+  const gone = routeGone();
+  let d;
+  try { d = await api('extra.me', { ym }); } catch (e) { if (!gone()) setHTML($('#exBody'), mkErr(e.message)); return; }
+  if (gone()) return;
+  EX.d = d;
   const r = EX.d;
   EX.sel = new Set(r.reg && r.reg.days ? r.reg.days : []);
   EX.mode = r.reg && r.reg.days ? 'pick' : 'all';
@@ -78,9 +83,9 @@ ACT['ex-save'] = (el) => busy(el, async () => {
     toast('Gönüllülüğünüz kaydedildi'); exMeDraw();
   } catch (e) { toast(e.message, 'err'); }
 });
-ACT['ex-cancel'] = async () => {
+ACT['ex-cancel'] = async (el) => {
   if (!(await confirmDialog({ title: 'Gönüllülük geri çekilsin mi?', ok: 'Geri çek', danger: true }))) return;
-  try { await api('extra.cancel', { ym: EX.d.ym }); toast('Gönüllülüğünüz geri çekildi'); route(); } catch (e) { toast(e.message, 'err'); }
+  await busy(el, async () => { try { await api('extra.cancel', { ym: EX.d.ym }); toast('Gönüllülüğünüz geri çekildi'); route(); } catch (e) { toast(e.message, 'err'); } });
 };
 
 /* ---------------- Sorumlu: gün gün uygun gönüllüler ---------------- */
@@ -89,8 +94,9 @@ async function exBoardPage(view, ym0) {
   if (!isPublisherBase()) { location.hash = '#/ekstra/' + ym; return; }
   setHTML(view, html`${exHead(ym, 'board', ym)}<div id="exBody" style="margin-top:12px">${mkSpin()}</div>`);
   let r;
-  try { r = await api('extra.board', { ym }); } catch (e) { setHTML($('#exBody'), mkErr(e.message)); return; }
-  const box = $('#exBody'); if (!box) return;
+  const gone = routeGone();
+  try { r = await api('extra.board', { ym }); } catch (e) { if (!gone()) setHTML($('#exBody'), mkErr(e.message)); return; }
+  const box = $('#exBody'); if (!box || gone()) return;
   if (!r.people.length) { setHTML(box, html`<div class="card empty"><div class="e-ico">${icon('users', 'lg')}</div><h3>${exMonthName(ym)} için gönüllü yok</h3><p class="small">Kişiler Nöbet › Ekstra nöbet sayfasında gönüllü olunca burada, uygun oldukları günlerle görünür.</p></div>`); return; }
   setHTML(box, html`
     <div class="sec-title mk-sec">Gönüllüler <span class="faint">(${r.people.length})</span></div>
@@ -119,11 +125,15 @@ async function tkPage(view, ym0, date) {
   const ym = exMonths().includes(ym0) ? ym0 : exMonths()[0];
   if (date && (!/^\d{4}-\d\d-\d\d$/.test(date) || date.slice(0, 7) !== ym)) date = '';
   setHTML(view, html`${exHead(ym, 'take', ym)}<div id="tkBody" style="margin-top:12px">${mkSpin()}</div>`);
+  const gone = routeGone();
+  let d;
   try {
     const gen = await api('extra.take', { ym });
     TK.gen[ym] = gen;
-    TK.d = date ? await api('extra.take', { ym, date }) : gen;
-  } catch (e) { setHTML($('#tkBody'), mkErr(e.message)); return; }
+    d = date ? await api('extra.take', { ym, date }) : gen;
+  } catch (e) { if (!gone()) setHTML($('#tkBody'), mkErr(e.message)); return; }
+  if (gone()) return;
+  TK.d = d;
   TK.ym = ym; TK.date = date || '';
   tkDraw();
 }
@@ -192,7 +202,8 @@ ACT['tk-ask'] = (el) => {
 ACT['tk-resp'] = async (el) => {
   const yes = el.dataset.a === '1';
   if (yes && !(await confirmDialog({ title: 'Nöbeti devrediyor musunuz?', text: 'Kabul edince nöbet devri sorumluya “Listeye işlenmeyi bekliyor” olarak iletilir.', ok: 'Devret' }))) return;
-  try { await api('extra.take.respond', { id: +el.dataset.id, accept: yes }); toast(yes ? 'Nöbet devri kabul edildi' : 'Devir teklifi reddedildi'); route(); } catch (e) { toast(e.message, 'err'); }
+  // Çift dokunuş ikinci istek göndermesin (4.66.13)
+  await busy(el, async () => { try { await api('extra.take.respond', { id: +el.dataset.id, accept: yes }); toast(yes ? 'Nöbet devri kabul edildi' : 'Devir teklifi reddedildi'); route(); } catch (e) { toast(e.message, 'err'); } });
 };
-ACT['tk-cancel'] = async (el) => { try { await api('extra.take.cancel', { id: +el.dataset.id }); toast('Devir teklifi geri çekildi'); route(); } catch (e) { toast(e.message, 'err'); } };
+ACT['tk-cancel'] = (el) => busy(el, async () => { try { await api('extra.take.cancel', { id: +el.dataset.id }); toast('Devir teklifi geri çekildi'); route(); } catch (e) { toast(e.message, 'err'); } });
 Object.assign(NM_EXT.audit, { 'take.ask': 'Devir teklifi gönderdi', 'take.accept': 'Nöbetini devretmeyi kabul etti', 'take.decline': 'Devir teklifini reddetti' });

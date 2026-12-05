@@ -146,13 +146,13 @@ function rq_month_has_roster(array $rids, string $ym): bool
 }
 
 /** Ayın nöbetleri: [adAnahtarı => [tarih => kod]] (yalnız 'shift') */
-function rq_month_shifts(array $rids, string $ym): array
+function rq_month_shifts(array $rids, string $ym, ?array $range = null): array
 {
     $rids = array_values(array_filter(array_map('intval', $rids)));
     if (!$rids) return [];
     $out = [];
     foreach (all("SELECT s.name, s.date, s.code FROM roster_shifts s JOIN rosters r ON r.id = s.roster_id AND r.parsed_file_id = s.file_id
-        WHERE s.roster_id IN (" . implode(',', $rids) . ") AND s.kind = 'shift' AND s.date >= ? AND s.date <= ?", [$ym . '-01', rq_month_end($ym)]) as $r) {
+        WHERE s.roster_id IN (" . implode(',', $rids) . ") AND s.kind = 'shift' AND s.date >= ? AND s.date <= ?", $range ?: [$ym . '-01', rq_month_end($ym)]) as $r) {
         if (function_exists('rules_is_excluded') && rules_is_excluded((string)$r['name'])) continue;
         $out[swap_key((string)$r['name'])][$r['date']] = (string)$r['code'];
     }
@@ -867,7 +867,8 @@ function rq_job(bool $force): ?array
         $meta = rq_meta($p['meta']);
         $mn = rq_month_name($p['ym']);
         // 1) Son günden 2 gün önce: isteği olmayanlara bir kez hatırlatma
-        if ($today <= $p['deadline'] && $today >= date('Y-m-d', strtotime($p['deadline'] . ' -2 days')) && empty($meta['reminded'])) {
+        if ($today <= $p['deadline'] && $today >= date('Y-m-d', strtotime($p['deadline'] . ' -2 days')) && empty($meta['reminded'])
+            && ($force || ((int)date('G') >= max(8, (int)setting('digest_hour', '7')) && (int)date('G') < 22))) { // gece gönderilmez (4.66.13; elle / --force çalıştırmada saat beklenmez)
             $has = [];
             foreach (all('SELECT DISTINCT user_id, name FROM shift_requests WHERE period_id = ?', [(int)$p['id']]) as $r) { if ((int)$r['user_id'] > 0) $has[(int)$r['user_id']] = true; }
             $people = rq_roster_people(rq_scope_rosters($p), $p['ym']);
@@ -907,7 +908,8 @@ function rq_job(bool $force): ?array
         if (!$rows) continue;
         $scope = rq_scope_rosters($p);
         if (!rq_month_has_roster($scope, $p['ym'])) continue;
-        $shifts = rq_month_shifts($scope, $p['ym']);
+        // Dönem penceresindeki (±RQ_SPAN gün) komşu ay günleri de denetlenir — 4.66.13
+        $shifts = rq_month_shifts($scope, $p['ym'], rq_window($p));
         $names = [];
         foreach ($shifts as $k => $d) $names[$k] = $k;
         foreach ($rows as $r) {

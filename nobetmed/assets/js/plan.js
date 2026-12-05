@@ -8,6 +8,8 @@ NM_EXT.hubTabs.push({ key: 'cizelge', mod: 'cizelge', pub: true, href: '#/cizelg
 Object.assign(NM_EXT.audit, { 'plan.publish': 'Nöbet çizelgesini yayımladı' });
 
 const PL2 = { rid: 0, ym: '', d: null, codes: [], req: {}, hol: {}, half: [], brush: null, dirty: false, chk: null, timer: null, roster: null, tab: 'grid', marks: {}, signed: null, published: false, synced: 0, rules: null, setOpen: null };
+// Çizelgeden başka bir bölüme geçilirken kaydedilmemiş taslak hemen kaydedilir (4.66.13)
+window.addEventListener('hashchange', () => { if (PL2.dirty && PL2.d && !/^#\/cizelge(\/|$)/.test(location.hash)) planSave(true); });
 const PL2_TABS = [['grid', 'Çizelge', 'table'], ['chg', 'Değişiklikler', 'history'], ['resmi', 'Resmî liste', 'file']];
 const PL2_TAB_URL = { grid: '', chg: 'degisiklik', resmi: 'resmi' };
 
@@ -47,7 +49,8 @@ function planNextYm(ym, k) { const [y, m] = ym.split('-').map(Number); const d =
 
 async function planPage(view, r) {
   if (!canManage('cizelge')) { location.hash = '#/'; return; }
-  if (PL2.dirty && PL2.d) planSave(true); // geri tuşuyla başka aya / listeye geçilirken taslak kaybolmasın
+  // Geri tuşuyla başka aya / listeye geçilirken taslak kaybolmasın: kayıt bitmeden yükleme yapılmaz (yoksa eski taslak gelir) — 4.66.13
+  if (PL2.dirty && PL2.d) await planSave(true);
   if (typeof pjSaveDirty === 'function') pjSaveDirty();
   if (r[1] === 'taraflar') return pjPage(view, r[2]);
   const list = planRosters();
@@ -112,7 +115,8 @@ async function planLoad() {
   planDraw();
   if (PL2.rqInfo) toast(PL2.rqInfo);
   clearInterval(PL2.timer);
-  PL2.timer = setInterval(() => { if (!$('#plGrid')) { clearInterval(PL2.timer); return; } if (PL2.dirty) planSave(true); }, 20000);
+  // “Değişiklikler” / “Resmî liste” sekmesinde de kaydetmeye devam eder; yalnız çizelge sayfasından çıkınca durur (4.66.13)
+  PL2.timer = setInterval(() => { if (!$('#plBody')) { clearInterval(PL2.timer); return; } if (PL2.dirty) planSave(true); }, 20000);
 }
 /* ---------------- Onaylı istekleri çizelgeye işleme ---------------- */
 /** Kişinin istekleri: onaylı (İstekler) + çizelgede elle girilen */

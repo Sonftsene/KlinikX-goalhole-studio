@@ -518,7 +518,8 @@ $GLOBALS['NM_JOBS']['chat_notify'] = function (bool $force) {
     foreach ($rows as $r) {
         $mention = (int)$r['mentioned'] > (int)$r['notified'] && (int)$r['mentioned'] > (int)$r['last_read'];
         $last = h_one('SELECT * FROM c_msgs WHERE id = ?', [$mention ? (int)$r['mentioned'] : (int)$r['last_id']]);
-        h_q('UPDATE c_members SET notified = ? WHERE chat_id = ? AND tkey = ? AND user_id = ?', [(int)$r['last_id'], (int)$r['chat_id'], c_tk(), (int)$r['user_id']]);
+        // Satır sahiplenilir: aynı anda çalışan ikinci görev (nm.kick + 5 dakikalık iş) aynı mesajı yeniden bildirmesin (4.66.13)
+        if (h_q('UPDATE c_members SET notified = ? WHERE chat_id = ? AND tkey = ? AND user_id = ? AND notified = ?', [(int)$r['last_id'], (int)$r['chat_id'], c_tk(), (int)$r['user_id'], (int)$r['notified']])->rowCount() !== 1) continue;
         if (!$last || ($last['tkey'] === c_tk() && (int)$last['user_id'] === (int)$r['user_id'])) continue;
         $title = $mention ? $last['name'] . ' sizden bahsetti' : ($r['kind'] === 'direct' ? $last['name'] : $r['cname']);
         c_push([(int)$r['user_id']], (int)$r['chat_id'], $title, c_preview($last));

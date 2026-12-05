@@ -1274,13 +1274,14 @@ function a_posts_delete(): void
 
 function a_posts_approve(): void
 {
-    need_publisher();
+    $me = need_publisher();
     $id = (int)i('id');
     $post = one("SELECT * FROM posts WHERE id = ? AND status = 'pending'", [$id]);
     if (!$post) fail('Onay bekleyen içerik bulunamadı.', 404);
-    q("UPDATE posts SET status = 'published', reject_reason = NULL, published_at = ?, updated_at = ? WHERE id = ?", [now(), now(), $id]);
-    audit(current_user(), 'post.approve', $post['title']);
-    $mailed = notify_post_published($id, 0);
+    // Aynı anda iki onay (çift dokunuş / iki sorumlu) iki bildirim dalgası göndermesin; onaylayana “yeni duyuru” gitmez (4.66.13)
+    if (q("UPDATE posts SET status = 'published', reject_reason = NULL, published_at = ?, updated_at = ? WHERE id = ? AND status = 'pending'", [now(), now(), $id])->rowCount() !== 1) fail('Bu içerik az önce onaylandı ya da değişti.', 409);
+    audit($me, 'post.approve', $post['title']);
+    $mailed = notify_post_published($id, (int)$me['id']);
     out(['mailed' => $mailed]);
 }
 
@@ -1346,7 +1347,7 @@ function a_posts_remind(): void
     $params = [':pid' => $id];
     $unitCond = '';
     if ($p['unit_id'] !== null) { $unitCond = ' AND u.unit_id = :unit'; $params[':unit'] = (int)$p['unit_id']; }
-    $missing = all("SELECT u.id, u.name, u.email, u.email_notify, u.notify_mode, u.push_on FROM users u WHERE u.status = 'active'$unitCond AND NOT EXISTS (SELECT 1 FROM acks k WHERE k.post_id = :pid AND k.user_id = u.id)", $params);
+    $missing = all("SELECT u.id, u.name, u.email, u.email_notify, u.notify_mode, u.push_on FROM users u WHERE u.status = 'active'$unitCond AND u.id <> :author AND NOT EXISTS (SELECT 1 FROM acks k WHERE k.post_id = :pid AND k.user_id = u.id)", $params + [':author' => (int)$p['author_id']]); // paylaşana hatırlatma gitmez (4.66.13)
     if (!$missing) fail('Herkes okumuş, hatırlatılacak kimse yok.');
     // Uygulama içi + telefon bildirimi herkese; e-posta yalnız bildirimleri kapatmamış olanlara
     $n = notify_users($missing, 'remind', 'Hatırlatma: ' . $p['title'], 'Zorunlu okuma henüz onaylanmadı. Lütfen okuyup “Okudum, anladım” ile onaylayın.', '#/p/' . $id, [
@@ -1881,10 +1882,14 @@ function a_admin_user_save(): void
         $approved = $u['status'] === 'pending' && $status === 'active';
         $losingAdmin = $u['role'] === 'admin' && $u['status'] === 'active' && ($role !== 'admin' || $status !== 'active');
         if ($losingAdmin && admin_count() <= 1) fail('Sistemde en az bir aktif yönetici kalmalıdır.');
+        // Başka bir yöneticiyi önce üyeye düşürüp sonra şifresini sıfırlayarak hesabına geçilmesin: işaret 30 gün kalır (4.66.13)
+        if ($losingAdmin && (int)$u['id'] !== (int)$me['id']) set_setting('was_admin_' . (int)$u['id'], (string)time());
         q('UPDATE users SET name = ?, email = ?, role = ?, status = ?, title_id = ?, unit_id = ? WHERE id = ?',
             [$name, $email, $role, $status, $titleId, $unitId, $id]);
         if ($u['status'] === 'waiting' && $status !== 'waiting') q('UPDATE users SET left_at = NULL WHERE id = ?', [$id]);
         if (function_exists('bl_acct_mark') && $status !== $u['status']) bl_acct_mark($id, $status === 'disabled' ? 'disabled' : '');
+        // Devre dışı bırakılan hesabın cihazlarına bildirim gitmez; yeniden açılınca kişi cihazda bildirimi yeniden açar (4.66.13)
+        if ($status === 'disabled' && $u['status'] !== 'disabled') q('DELETE FROM push_subscriptions WHERE user_id = ?', [$id]);
         if ($mailChanged) {
             nm_dir_del((string)$u['email']); nm_dir_put($email);
             // Eski adrese giden sıfırlama bağlantıları geçersiz; eski adrese haber verilir
@@ -1949,6 +1954,7 @@ function a_admin_user_resetpw(): void
     // Başka bir hesaba geçilmesin (4.64.0): yönetici başka yöneticinin şifresini, birime giren sistem yöneticisi kimsenin şifresini sıfırlayamaz
     if (!empty($me['sa_virtual'])) fail('Sistem yöneticisi birim içinde şifre sıfırlamaz. Kişi “Şifremi unuttum” ile kendi şifresini alır; birime yönetici gerekiyorsa sistem panelinde “Yönetici ekle”yi kullanın.', 403);
     if ($t['role'] === 'admin' && (int)$t['id'] !== (int)$me['id']) fail('Başka bir yöneticinin şifresi sıfırlanamaz. Kişi “Şifremi unuttum” ile kendi şifresini alır.', 403);
+    if ((int)$t['id'] !== (int)$me['id'] && (int)setting('was_admin_' . (int)$t['id'], '0') > time() - 30 * 86400) fail('Bu kişi yakın zamanda yöneticiydi; şifresi sıfırlanamaz. Kişi “Şifremi unuttum” ile kendi şifresini alır.', 403);
     $pw = random_token(6);
     q('UPDATE users SET password_hash = ?, must_change = 1 WHERE id = ?', [password_hash($pw, PASSWORD_DEFAULT), $id]);
     q('UPDATE password_resets SET used = 1 WHERE user_id = ?', [$id]);

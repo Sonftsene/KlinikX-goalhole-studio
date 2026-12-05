@@ -75,6 +75,11 @@ function obk_scrub(string $file): void
         if ($has('c_trash')) $p->exec("UPDATE c_trash SET saved = ''");
         if ($has('c_sig')) $p->exec('DELETE FROM c_sig');
         if ($has('notifications')) $p->exec("UPDATE notifications SET body = '' WHERE kind IN ('chat', 'call')");
+        // Kişiye özel ücretler hiçbir yedeğe girmez (yerel yedekte de silinir) — 4.66.13
+        if ($has('users')) {
+            $cols = array_column($p->query('PRAGMA table_info(users)')->fetchAll(PDO::FETCH_ASSOC), 'name');
+            if (in_array('pay_rates', $cols, true)) $p->exec('UPDATE users SET pay_rates = NULL');
+        }
         $p->exec('VACUUM');
         $p = null;
     } catch (Throwable $e) { error_log('[dupcii] yedek temizliği: ' . $e->getMessage()); }

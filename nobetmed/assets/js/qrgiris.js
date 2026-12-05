@@ -159,11 +159,11 @@ async function qrSecMount() {
 }
 ACT['us-revoke'] = async (el) => {
   if (!(await confirmDialog({ title: 'Bu cihazda çıkış yapılsın mı?', text: 'O cihazdaki oturum hemen kapanır.', ok: 'Çıkış yap', danger: true }))) return;
-  try { await api('me.sessions.revoke', { id: +el.dataset.id }); toast('Cihazda oturum kapatıldı'); qrSecMount(); } catch (e) { toast(e.message, 'err'); }
+  try { await api('me.sessions.revoke', { id: +el.dataset.id }); toast('Cihazda oturum kapatıldı'); qrSecMount(); if (typeof pushSync === 'function') pushSync(); } catch (e) { toast(e.message, 'err'); }
 };
 ACT['us-revoke-all'] = async () => {
   if (!(await confirmDialog({ title: 'Diğer tüm cihazlardan çıkış yapılsın mı?', text: 'Bu cihaz dışındaki bütün oturumlarınız hemen kapanır.', ok: 'Hepsinden çıkış yap', danger: true }))) return;
-  try { const r = await api('me.sessions.revoke', { others: true }); toast(r.closed + ' cihazda oturum kapatıldı'); qrSecMount(); } catch (e) { toast(e.message, 'err'); }
+  try { const r = await api('me.sessions.revoke', { others: true }); toast(r.closed + ' cihazda oturum kapatıldı'); qrSecMount(); if (typeof pushSync === 'function') pushSync(); } catch (e) { toast(e.message, 'err'); }
 };
 Object.assign(NM_EXT.audit, { 'qr.approve': 'Bilgisayara QR ile girişi onayladı', 'qr.login': 'QR ile bilgisayarda oturum açtı', 'sessions.revoke': 'Başka cihazdaki oturumu kapattı' });
 

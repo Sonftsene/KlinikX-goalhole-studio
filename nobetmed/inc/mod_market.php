@@ -294,6 +294,9 @@ function mk_eligible(array $tl, array $L, string $uk, string $who = 'Sizin'): ar
         // Yalnız bu listedeki kendi nöbeti teklif edilir (başka listenin nöbeti bu listenin değişimine girmez)
         if ($r2['kind'] !== 'shift' || !empty($r2['_ext']) || $e < $today || $e === $date || isset($P[$e])) continue;
         if (abs(strtotime($e) - strtotime($date)) > 31 * 86400) continue;
+        // Başlamış nöbet teklif edilemez (doğrudan değişimdeki kuralla aynı — 4.66.13)
+        $iv2 = swap_interval($e, $r2);
+        if ($iv2 && $iv2[0] <= time()) continue;
         $nu = $U;
         unset($nu[$e]);
         $nu[$date] = $row;
@@ -465,7 +468,10 @@ function a_listing_create(): void
     // Devir ilanı: başka listelerdeki kişiler de (kendi tüm listelerindeki nöbetlerine göre kurallara uyanlar)
     if ($kind === 'give') $ids = array_values(array_unique(array_merge($ids, mk_guests_ok($x['tl'], (int)$x['rid'], $L, (int)$me['id'], $date, true))));
     $txt = $me['name'] . ' · ' . swap_fmt_date($date) . ' ' . mk_row_text($row) . ' (' . $row['code'] . ($part !== '' ? ', ' . swap_part_text($part) : '') . ') nöbetini ' . ($kind === 'give' ? 'devrediyor' : 'değişmek istiyor') . ($note ? ' · “' . $note . '”' : '');
-    $n = $ids ? notify_users(mk_full_users($ids), 'listing', 'Yeni nöbet ilanı', $txt, '#/ilanlar/' . $id, null) : 0;
+    // notify_users e-posta sayısını döndürür (burada e-posta yok → hep 0): haber verilen kişi sayısı gösterilir (4.66.13)
+    $us = $ids ? mk_full_users($ids) : [];
+    if ($us) notify_users($us, 'listing', 'Yeni nöbet ilanı', $txt, '#/ilanlar/' . $id, null);
+    $n = count($us);
     audit($me, 'listing.create', swap_fmt_date($date) . ' (' . $row['code'] . ')', $kind === 'give' ? 'Devret' . ($part !== '' ? ' · ' . swap_part_text($part) : '') : 'Değiş');
     out(['listing' => mk_listing_out($L, $me, true), 'notified' => $n]);
 }
@@ -589,6 +595,8 @@ function a_listing_choose(): void
     $part = $swap ? '' : swap_part(mk_meta($L['meta'])['part'] ?? null);
     try {
     $sid = mk_tx(function () use ($L, $a, $me, $row, $swap, $part) {
+        // Yazma kilidi altında yeniden: aynı anda kabul edilen doğrudan teklif olmasın (4.66.13)
+        if (one("SELECT id FROM swap_requests WHERE from_user = ? AND from_date = ? AND status = 'accepted'" . (DB_DRIVER === 'mysql' ? ' FOR UPDATE' : ''), [$me['id'], $L['date']])) throw new RuntimeException('Bu nöbet için zaten kabul edilmiş bir değişim var.');
         q('INSERT INTO swap_requests (roster_id, kind, from_user, from_name, from_date, from_code, to_user, to_name, to_date, to_code, status, note, created_at, decided_at, part) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [$L['roster_id'], $swap ? 'swap' : 'give', $L['user_id'], $L['name'], $L['date'], $row['code'], $a['user_id'], $a['name'], $swap ? $a['offer_date'] : null, $swap ? $a['offer_code'] : null,
                 'accepted', 'Nöbet ilanından', now(), now(), $part ?: null]);
@@ -1197,7 +1205,8 @@ function a_callout_choose(): void
     co_pick($cand, [['name' => $r['name'], 'from' => (string)($r['move_from'] ?? '')]], co_filters_of($C));
     try {
     $filled = mk_tx(function () use ($C, $r) {
-        if ((string)val('SELECT status FROM callouts WHERE id = ?', [(int)$C['id']]) !== 'open') throw new RuntimeException('Bu çağrı az önce kapandı.');
+        // MySQL: çağrı satırı kilitlenir; aynı anda iki seçim gereken sayıyı aşmasın (SQLite’ta mk_tx zaten yazma kilidi alır) — 4.66.13
+        if ((string)val('SELECT status FROM callouts WHERE id = ?' . (DB_DRIVER === 'mysql' ? ' FOR UPDATE' : ''), [(int)$C['id']]) !== 'open') throw new RuntimeException('Bu çağrı az önce kapandı.');
         if ((int)val('SELECT COUNT(*) FROM callout_resp WHERE callout_id = ? AND chosen = 1', [(int)$C['id']]) >= (int)$C['need']) throw new RuntimeException('Gereken kişi sayısı az önce doldu.');
         if (q('UPDATE callout_resp SET chosen = 1 WHERE id = ? AND chosen = 0', [$r['id']])->rowCount() !== 1) throw new RuntimeException('Bu kişi zaten seçildi.');
         $n = (int)val('SELECT COUNT(*) FROM callout_resp WHERE callout_id = ? AND chosen = 1', [(int)$C['id']]);
@@ -1232,8 +1241,9 @@ function a_callout_cancel(): void
     $me = need_publisher();
     $C = co_get((int)i('id'));
     if ($C['status'] !== 'open') fail('Bu çağrı zaten kapalı.');
-    q("UPDATE callouts SET status = 'cancelled', closed_at = ? WHERE id = ?", [now(), $C['id']]);
-    $ids = array_map(fn($x) => (int)$x['user_id'], all("SELECT user_id FROM callout_resp WHERE callout_id = ? AND chosen = 0 AND answer <> 'no' AND user_id IS NOT NULL", [(int)$C['id']]));
+    if (q("UPDATE callouts SET status = 'cancelled', closed_at = ? WHERE id = ? AND status = 'open'", [now(), $C['id']])->rowCount() < 1) fail('Bu çağrı bu arada kapandı. Sayfayı yenileyin.', 409);
+    // Seçilmiş (“nöbetine geliyorsunuz” denmiş) kişilere de haber verilir; önceden yalnız seçilmeyenlere gidiyordu (4.66.13)
+    $ids = array_map(fn($x) => (int)$x['user_id'], all("SELECT user_id FROM callout_resp WHERE callout_id = ? AND answer <> 'no' AND user_id IS NOT NULL AND user_id <> ?", [(int)$C['id'], (int)$me['id']]));
     if ($ids) notify_users(mk_full_users($ids), 'callout', 'Eksik çağrısı iptal edildi', swap_fmt_date((string)$C['date']) . ' ' . co_text((string)$C['shift']) . ' çağrısı iptal edildi; gelmenize gerek yok.', '#/eksik/' . $C['id'], null);
     audit($me, 'callout.cancel', swap_fmt_date((string)$C['date']) . ' ' . co_text((string)$C['shift']));
     out(['ok' => true]);

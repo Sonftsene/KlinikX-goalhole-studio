@@ -89,7 +89,7 @@ function push_dispatch(array $userIds): int
     $keys = push_keys();
     if (!$keys) return 0;
     $in = implode(',', array_map('intval', $userIds));
-    $subs = all("SELECT id, endpoint FROM push_subscriptions WHERE user_id IN ($in)");
+    $subs = all("SELECT p.id, p.endpoint FROM push_subscriptions p JOIN users u ON u.id = p.user_id AND u.status = 'active' WHERE p.user_id IN ($in)");
     if (!$subs) return 0;
     $from = setting('mail_from');
     $subject = filter_var($from, FILTER_VALIDATE_EMAIL) ? 'mailto:' . $from : base_url();
@@ -325,7 +325,7 @@ function job_auto_remind(): int
         $params = [':pid' => $p['id']];
         $unitCond = '';
         if ($p['unit_id'] !== null) { $unitCond = ' AND u.unit_id = :unit'; $params[':unit'] = (int)$p['unit_id']; }
-        $missing = all("SELECT u.id, u.name, u.email, u.email_notify, u.notify_mode, u.push_on, u.role, u.unit_id FROM users u WHERE u.status = 'active'$unitCond AND NOT EXISTS (SELECT 1 FROM acks k WHERE k.post_id = :pid AND k.user_id = u.id)", $params);
+        $missing = all("SELECT u.id, u.name, u.email, u.email_notify, u.notify_mode, u.push_on, u.role, u.unit_id FROM users u WHERE u.status = 'active'$unitCond AND u.id <> :author AND NOT EXISTS (SELECT 1 FROM acks k WHERE k.post_id = :pid AND k.user_id = u.id)", $params + [':author' => (int)$p['author_id']]); // paylaşana hatırlatma gitmez (4.66.13)
         if (!$missing) continue;
         notify_users($missing, 'remind', 'Hatırlatma: ' . $p['title'], 'Zorunlu okuma — henüz onaylamadınız.', '#/p/' . $p['id'], [
             'subject' => 'Hatırlatma: ' . $p['title'],

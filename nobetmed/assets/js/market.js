@@ -359,7 +359,8 @@ function coSideOfUnit(meta, unit) { const s = (meta.sides || []).find((x) => (x.
  *   openCalloutModal({ date: 'Y-m-d', shift: 'day'|'night'|'24' (ya da '8 16' / '16 8' / '8 8'), side: 's3', unit: 'B blok', need: 1 })
  */
 async function openCalloutModal(opts = {}) {
-  if (!isPublisher()) { toast('Eksik personel çağrısını sorumlular açabilir.', 'err'); return null; }
+  // Blok yerleşimi / ekstra nöbet sayfasından da açılır: o sayfanın değil, “Eksik personel” modülündeki yetkiye bakılır (4.66.13)
+  if (!(typeof canManage === 'function' ? canManage('eksik') : isPublisher())) { toast('Eksik personel çağrısını sorumlular açabilir.', 'err'); return null; }
   const m = openModal({ title: 'Eksik personel çağrısı', size: 'wide', body: mkSpin() });
   let meta;
   try { meta = await coMeta(); } catch (e) { m.setBody(html`<p class="muted">${e.message}</p>`); return m; }

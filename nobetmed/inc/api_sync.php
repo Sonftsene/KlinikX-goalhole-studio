@@ -561,7 +561,16 @@ function a_swap_respond(): void
             else foreach ($o['swap'] as $p) if ($p['name'] === $r['to_name']) foreach ($p['options'] as $x) if ($x['date'] === $r['to_date']) $ok = true;
         }
         if (!$ok) fail('Liste değiştiği için bu değişim artık kurallara uymuyor.');
-        if (q("UPDATE swap_requests SET status = 'accepted', decided_at = ? WHERE id = ? AND status = 'pending'", [now(), $r['id']])->rowCount() !== 1) fail('Bu teklif artık beklemede değil.');
+        // Aynı nöbet için aynı anda başka bir değişim (ilandan seçim, başka teklif) kabul edilmesin: denetim + yazma tek işlemde (4.66.13)
+        $acc = function () use ($r) {
+            $pp = swap_part($r['part'] ?? null);
+            foreach (all("SELECT part FROM swap_requests WHERE from_user = ? AND from_date = ? AND status = 'accepted' AND id <> ?" . (DB_DRIVER === 'mysql' ? ' FOR UPDATE' : ''), [(int)$r['from_user'], $r['from_date'], $r['id']]) as $o) {
+                $op = swap_part($o['part'] ?? null);
+                if ($pp === '' || $op === '' || $op === $pp) throw new RuntimeException('Bu nöbet için az önce başka bir değişim kabul edildi.');
+            }
+            if (q("UPDATE swap_requests SET status = 'accepted', decided_at = ? WHERE id = ? AND status = 'pending'", [now(), $r['id']])->rowCount() !== 1) throw new RuntimeException('Bu teklif artık beklemede değil.');
+        };
+        try { function_exists('mk_tx') ? mk_tx($acc) : $acc(); } catch (RuntimeException $e) { fail($e->getMessage()); }
         $r['status'] = 'accepted';
         if ($from) notify_users([$from], 'swap', 'Teklifiniz kabul edildi', swap_req_text($r) . ' · Sorumlu listeyi güncelleyince takviminize işlenir.', '#/nobetim', null);
         $pubs = array_filter(module_managers('ilan'), fn($u) => (int)$u['id'] !== (int)$me['id'] && (int)$u['id'] !== (int)$r['from_user']);
@@ -626,7 +635,7 @@ function a_swap_done(): void
     $me = need_publisher();
     $r = one('SELECT * FROM swap_requests WHERE id = ?', [(int)i('id')]) ?? fail('Bu teklif silinmiş ya da değişmiş olabilir. Sayfayı yenileyin.', 404);
     if ($r['status'] !== 'accepted') fail('Yalnızca kabul edilmiş değişimler işlendi sayılabilir.');
-    q("UPDATE swap_requests SET status = 'applied', applied_at = ? WHERE id = ?", [now(), $r['id']]);
+    if (q("UPDATE swap_requests SET status = 'applied', applied_at = ? WHERE id = ? AND status = 'accepted'", [now(), $r['id']])->rowCount() < 1) fail('Bu değişim bu arada iptal edilmiş. Sayfayı yenileyin.', 409);
     $users = array_filter([one('SELECT * FROM users WHERE id = ?', [(int)$r['from_user']]), $r['to_user'] ? one('SELECT * FROM users WHERE id = ?', [(int)$r['to_user']]) : null]);
     if ($users) notify_users(array_values($users), 'swap', 'Nöbet değişimi listeye işlendi', swap_req_text($r), '#/nobetim', null);
     audit($me, 'swap.done', swap_req_text($r));
@@ -638,7 +647,10 @@ function a_swap_delete(): void
 {
     $me = need_publisher();
     $r = one('SELECT * FROM swap_requests WHERE id = ?', [(int)i('id')]) ?? fail('Bu teklif silinmiş ya da değişmiş olabilir. Sayfayı yenileyin.', 404);
-    q('DELETE FROM swap_requests WHERE id = ?', [$r['id']]);
+    // Kabul edilmiş değişim karşı sisteme (NöbetMatik) “kabul” olarak gitmiş olabilir: silinmez, iptal sayılıp iki taraftan gizlenir;
+    // böylece giden kutusu “iptal” gönderir (4.66.13)
+    if (in_array($r['status'], ['accepted', 'applied'], true)) q("UPDATE swap_requests SET status = 'cancelled', decided_at = ?, hide_from = 1, hide_to = 1 WHERE id = ?", [now(), $r['id']]);
+    else q('DELETE FROM swap_requests WHERE id = ?', [$r['id']]);
     audit($me, 'swap.delete', swap_req_text($r));
     out(['ok' => true]);
 }

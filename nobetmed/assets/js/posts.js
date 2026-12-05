@@ -639,6 +639,8 @@ ACT.ack = (el) => busy(el, async () => {
 });
 ACT['detail-save'] = async () => {
   const p = DETAIL.post;
+  if (p._busy) return; // çift dokunuş: iki istek, iki kez çevirme → yanlış durum (4.66.13)
+  p._busy = true;
   try {
     await api('posts.bookmark', { id: p.id, saved: !p.saved });
     p.saved = !p.saved;
@@ -647,7 +649,7 @@ ACT['detail-save'] = async () => {
     const it = FEED && FEED.items.find((x) => x.id === p.id);
     if (it) { it.saved = p.saved; renderFeed(); }
     toast(p.saved ? 'Kaydedilenlere eklendi' : 'Kaydedilenlerden çıkarıldı');
-  } catch (e) { toast(e.message, 'err'); }
+  } catch (e) { toast(e.message, 'err'); } finally { p._busy = false; }
 };
 ACT.approve = (el) => busy(el, async () => {
   try {

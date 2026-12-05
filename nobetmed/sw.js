@@ -4,7 +4,7 @@
 // Sürüm bu dosyanın içinde (inc/bootstrap.php NM_VERSION ile aynı; paketleyici denetler). Servis çalışanı her sürümde AYNI adresle
 // (sw.js) kaydedilir: adres değişince iPhone'da bildirim aboneliği düşebiliyordu (4.66.12). Dosya değişince tarayıcı yeni sürümü
 // kendisi kurar; yeni sürümde eski önbellekler silinir, kabuk yeniden indirilir.
-const SW_BUILD = '4.66.12';
+const SW_BUILD = '4.66.13';
 const VERSION = 'v' + SW_BUILD;
 self.__NM_SW_VERSION = VERSION;
 
@@ -346,7 +346,13 @@ self.addEventListener('notificationclick', (event) => {
   event.waitUntil((async () => {
     markRead(d.id);
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    const win = wins.find((c) => c.url.startsWith(ROOT_URL));
+    // Uygulama penceresi (tanıtım / yasal sayfa değil); önde ya da görünür olan önce (4.66.13)
+    const isApp = (c) => c.url.startsWith(ROOT_URL) && !/^[^#?]+\.php/.test(c.url.slice(ROOT_URL.length).replace(/^index\.php/, ''));
+    const win = wins.find((c) => isApp(c) && c.focused) || wins.find((c) => isApp(c) && c.visibilityState === 'visible') || wins.find(isApp);
+    const other = !win && wins.find((c) => c.url.startsWith(ROOT_URL));
+    if (other && 'navigate' in other) {
+      try { await other.focus(); await other.navigate(target); return; } catch (e) { /* */ }
+    }
     if (win) {
       try { await win.focus(); } catch (e) { /* */ }
       try {

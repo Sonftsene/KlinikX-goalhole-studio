@@ -109,7 +109,8 @@ function nb_push_filter(array $userIds, string $kind): array
     $pol = nb_policy();
     $cat = nb_cat($kind);
     $o = [];
-    foreach (all('SELECT id, push_on, notif_prefs FROM users WHERE id IN (' . implode(',', $ids) . ')') as $u) {
+    // Devre dışı / bekleyen / arşivlenmiş hesaba telefon bildirimi gitmez (4.66.13)
+    foreach (all("SELECT id, push_on, notif_prefs FROM users WHERE status = 'active' AND id IN (" . implode(',', $ids) . ')') as $u) {
         if ((int)($u['push_on'] ?? 1) !== 1 && !in_array($cat, $pol['locked'], true)) continue;
         if (nb_push_allowed(nb_prefs($u, $pol), $cat, $pol)) $o[] = (int)$u['id'];
     }
@@ -174,7 +175,7 @@ function nb_dispatch(array $pending): int
     if (!$subs) return 0;
     $pol = nb_policy();
     $users = [];
-    foreach (all("SELECT id, notif_prefs FROM users WHERE id IN ($in)") as $u) $users[(int)$u['id']] = $u;
+    foreach (all("SELECT id, notif_prefs FROM users WHERE status = 'active' AND id IN ($in)") as $u) $users[(int)$u['id']] = $u;
     $payloads = [];
     $jobs = [];
     foreach ($subs as $s) {
@@ -187,7 +188,9 @@ function nb_dispatch(array $pending): int
         while (strlen($json) > 3000 && count($p['items']) > 1) { array_pop($p['items']); $json = (string)json_encode($p, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); }
         $first = $p['items'][0];
         $jobs[] = ['id' => (int)$s['id'], 'endpoint' => $s['endpoint'], 'p256dh' => (string)$s['p256dh'], 'auth' => (string)$s['auth'], 'payload' => $json,
-            'topic' => count($p['items']) === 1 ? $first['tag'] : null, 'ttl' => $first['cat'] === 'mesaj' ? 86400 : 172800];
+            // Çalan arama birkaç dakika sonra anlamsız: kısa ömür, sessiz saatte “normal” aciliyet (cihazı uyandırmaz) — 4.66.13
+            'topic' => count($p['items']) === 1 ? $first['tag'] : null, 'ttl' => $first['kind'] === 'call' ? 60 : ($first['cat'] === 'mesaj' ? 86400 : 172800),
+            'urgency' => !empty($p['silent']) ? 'normal' : 'high'];
     }
     if (!$jobs) return 0;
     $from = setting('mail_from');
@@ -224,6 +227,8 @@ function a_live(): void
     if (function_exists('pr_touch')) pr_touch($me); // çevrimiçi durum ve açık bölüm (inc/mod_cevrimici.php)
     $since = s('since', 19);
     $o = ['now' => now(), 'unread' => (int)val('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND read_at IS NULL', [$me['id']]), 'items' => []];
+    // Sohbet / arama bildirimleri sohbet sayacında zaten var: başlık ve rozet iki kez saymasın (4.66.13)
+    $o['unread_chat'] = (int)val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND read_at IS NULL AND kind IN ('chat', 'call')", [$me['id']]);
     nb_batch_ensure();
     $okSince = preg_match('/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/', $since);
     if ($g = nb_gone_ids((int)$me['id'], $okSince ? date('Y-m-d H:i:s', strtotime($since) - 120) : null)) $o['gone'] = $g;

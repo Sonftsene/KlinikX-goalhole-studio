@@ -221,11 +221,11 @@ function bl_sub_put(string $tkey, array $f, string $kind, string $detail, string
             mb_substr((string)($row['name'] ?? ''), 0, 120), mb_substr((string)($row['email'] ?? ''), 0, 190), (string)($row['role'] ?? ''), (string)($row['acct'] ?? '')]);
     m_q('INSERT INTO bl_events (tkey, kind, detail, who, at) VALUES (?, ?, ?, ?, ?)', [$tkey, $kind, mb_substr($detail, 0, 500), mb_substr($who, 0, 120), now()]);
 }
-function bl_add_period(string $from, string $period, int $n = 1): string
+function bl_add_period(string $from, string $period, int $n = 1, int $anchor = 0): string
 {
-    // Ay sonunda kaymasın: 31 Ocak + 1 ay = 28/29 Şubat (3 Mart değil)
+    // Ay sonunda kaymasın: 31 Ocak + 1 ay = 28/29 Şubat (3 Mart değil); $anchor: asıl gün (28 Şubat → 31 Mart, 28 Mart değil — 4.66.13)
     $d = new DateTime($from);
-    $day = (int)$d->format('j');
+    $day = max((int)$d->format('j'), min(31, $anchor));
     $d->modify('first day of +' . (bl_months($period) * $n) . ' month');
     $d->setDate((int)$d->format('Y'), (int)$d->format('n'), min($day, (int)$d->format('t')));
     return $d->format('Y-m-d H:i:s');
@@ -290,7 +290,10 @@ function bl_extend(string $tkey, int $planId, string $period, string $why, strin
     $base = $now;
     if ($sub['status'] === 'active' && $sub['current_end'] && $sub['current_end'] > $base) $base = $sub['current_end'];
     if ($sub['status'] === 'trial' && $sub['trial_ends'] && $sub['trial_ends'] > $base) $base = $sub['trial_ends'];
-    $end = bl_add_period($base, $period, $n);
+    // Bitiş ay sonuna kırpılmışsa (31 → 28 Şubat) başlangıç günü esas alınır
+    $anchor = 0;
+    if ($base !== $now && !empty($sub['started_at']) && date('j', strtotime($base)) === date('t', strtotime($base))) $anchor = (int)date('j', strtotime((string)$sub['started_at']));
+    $end = bl_add_period($base, $period, $n, $anchor);
     bl_sub_put($tkey, ['plan_id' => $planId, 'status' => 'active', 'period' => $period, 'current_end' => $end, 'started_at' => $sub['started_at'] ?? $now, 'reminded' => ''],
         'extend', $why . ' → ' . date('d.m.Y', strtotime($end)), $who);
     return $end;

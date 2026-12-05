@@ -205,17 +205,18 @@ function gs_ingest(array $src, string $file, string $title = '', bool $force = f
         gs_status($sid, 'Gelen dosya okunamadı: ' . $e->getMessage(), false);
         return ['changed' => false, 'error' => 'Dosya okunamadı'];
     }
-    // Ayar değişince yeniden işlenebilsin diye (kısaltılmış) tam kopya korumalı data/ klasöründe tutulur
     $raw = gs_raw_path($sid);
-    if ($raw !== $file) @copy($file, $raw);
     // Yalnızca görüntülenen tablo: seçilmeyen sekmelerin içeriği uygulamaya kaydedilen dosyadan çıkarılır
     $keep = gs_keep_for($src, array_map(fn($sh) => (string)$sh['name'], $model['sheets']));
-    if ($keep === ['<yok>']) { @unlink($file); gs_status($sid, 'Seçili görünen sekmeler tabloda artık yok (adı değişmiş olabilir); güvenlik için tablo kaydedilmedi. “Görünen sekmeler › Seç” ile yeniden seçin.', false); return ['changed' => false, 'error' => 'Seçili sekmeler bulunamadı']; }
+    if ($keep === ['<yok>']) { @unlink($file); if ($raw !== $file) @unlink($raw); gs_status($sid, 'Seçili görünen sekmeler tabloda artık yok (adı değişmiş olabilir); güvenlik için tablo kaydedilmedi. “Görünen sekmeler › Seç” ile yeniden seçin.', false); return ['changed' => false, 'error' => 'Seçili sekmeler bulunamadı']; }
     // Hasta adları korunamıyorsa (gösterilen sekmelerde sütun bulunamadı ya da farklı başlık var) tablo hiç kaydedilmez
     if (($src['purpose'] ?? '') === 'tablo' && ($src['mask_mode'] ?? 'none') !== 'none') {
         $why = gs_mask_guard($model, gs_mask_headers($src), $keep);
-        if ($why !== null) { @unlink($file); gs_status($sid, $why . ' Hasta adları korunamadığı için tablo kaydedilmedi; tablonun yanındaki “Değiştir” ile sütun başlığını düzeltin.', false); return ['changed' => false, 'error' => 'Ad kısaltma doğrulanamadı']; }
+        if ($why !== null) { @unlink($file); if ($raw !== $file) @unlink($raw); gs_status($sid, $why . ' Hasta adları korunamadığı için tablo kaydedilmedi; tablonun yanındaki “Değiştir” ile sütun başlığını düzeltin.', false); return ['changed' => false, 'error' => 'Ad kısaltma doğrulanamadı']; }
     }
+    // Ayar değişince yeniden işlenebilsin diye (kısaltılmış) tam kopya korumalı data/ klasöründe tutulur; ad koruması
+    // doğrulandıktan SONRA yazılır, reddedilen dosyanın kopyası kalmaz (4.66.13)
+    if ($raw !== $file) @copy($file, $raw);
     if ($keep) {
         try { gs_strip_xlsx($file, $keep); }
         catch (Throwable $e) { @unlink($file); gs_status($sid, 'Sekmeler ayıklanamadı; güvenlik için tablo kaydedilmedi: ' . $e->getMessage(), false); return ['changed' => false, 'error' => 'Sekmeler ayıklanamadı']; }

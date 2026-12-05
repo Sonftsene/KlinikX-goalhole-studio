@@ -194,6 +194,9 @@ function a_me_sessions_revoke(): void
     $cur = qr_hash((string)($_SESSION['sk'] ?? ''));
     if (b('others')) $n = q('UPDATE user_sessions SET revoked_at = ?, reason = ? WHERE user_id = ? AND revoked_at IS NULL AND sk_hash <> ?', [now(), 'remote', $me['id'], $cur])->rowCount();
     else $n = q('UPDATE user_sessions SET revoked_at = ?, reason = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL AND sk_hash <> ?', [now(), 'remote', (int)i('id'), $me['id'], $cur])->rowCount();
+    // Kapatılan cihazlara şifreli bildirim (mesaj önizlemesi) gitmeye devam etmesin: kişinin abonelikleri silinir; bu cihaz
+    // kendi aboneliğini hemen yeniden kaydeder (istemci pushSync) — 4.66.13
+    if ($n > 0) q('DELETE FROM push_subscriptions WHERE user_id = ?', [$me['id']]);
     audit($me, 'sessions.revoke', b('others') ? 'diğer tüm cihazlar' : 'bir cihaz', $n . ' oturum kapatıldı');
     out(['closed' => $n]);
 }

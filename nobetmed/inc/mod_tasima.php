@@ -366,6 +366,8 @@ function tm_close_items(PDO $p, int $uid): void
     $try("UPDATE listings SET status = 'cancelled', closed_at = ? WHERE status = 'open' AND user_id = ?", [$now, $uid]);
     $try("UPDATE listing_apps SET status = 'withdrawn' WHERE status = 'applied' AND user_id = ?", [$uid]);
     $try('DELETE FROM extra_pool WHERE user_id = ?', [$uid]);
+    // Açık eksik çağrılarındaki (seçilmemiş) yanıtı da geri çekilir; arşivlenen kişi aday görünmesin — 4.66.13
+    $try("UPDATE callout_resp SET answer = 'no' WHERE user_id = ? AND chosen = 0 AND callout_id IN (SELECT id FROM callouts WHERE status = 'open')", [$uid]);
 }
 
 /* ---------------- Yeni birimin yöneticisi: gelen istekler ---------------- */

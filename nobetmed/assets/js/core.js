@@ -208,6 +208,9 @@ function appDirty() {
   if (UPD.restoring) return true; // yenilemeden sonra yarım iş geri konurken ikinci kez yenileme olmasın
   if (typeof modalStack !== 'undefined' && modalStack.length) return true;
   if (typeof PL !== 'undefined' && PL && PL.dirty) return true;
+  // Çizelge planlayıcı ve taraf planı taslakları (4.66.13)
+  if (typeof PL2 !== 'undefined' && PL2 && PL2.dirty) return true;
+  if (typeof PJ !== 'undefined' && PJ && PJ.dirty && Object.keys(PJ.dirty).length) return true;
   return dirtyFields().length > 0;
 }
 function dirtyFields() {

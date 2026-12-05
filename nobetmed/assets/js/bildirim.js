@@ -22,7 +22,10 @@ async function nbTick() {
   if (on && !NB.busy) {
     NB.busy = true;
     try {
-      const r = await api('live', { since: NB.since, ...nbPresence() });
+      // Asılı kalan istek (ağ değişimi) yoklamayı kalıcı durdurmasın: 25 sn'de yanıt yoksa bu tur bırakılır (4.66.13)
+      let to = 0;
+      const r = await Promise.race([api('live', { since: NB.since, ...nbPresence() }), new Promise((_, rej) => { to = setTimeout(() => rej(new Error('timeout')), 25000); })])
+        .finally(() => clearTimeout(to));
       const first = !NB.since;
       NB.since = r.now;
       nbCounts(r);
@@ -73,6 +76,7 @@ setTimeout(nbTick, 1200);
 /** Sayılar: zil, mesaj simgesi, sekme başlığı, uygulama simgesi rozeti */
 function nbCounts(r) {
   if (S.counts && S.counts.notif_unread !== r.unread) { S.counts.notif_unread = r.unread; if (typeof updateNotifBadge === 'function') updateNotifBadge(); }
+  if (typeof r.unread_chat === 'number') NB.chatNotif = r.unread_chat;
   if (typeof r.chat === 'number' && S.chatUnread !== r.chat) {
     S.chatUnread = r.chat;
     if (typeof chatBadge === 'function') chatBadge();
@@ -81,7 +85,8 @@ function nbCounts(r) {
   nbTitle();
 }
 function nbTitle() {
-  const n = ((S.counts && S.counts.notif_unread) || 0) + (S.chatUnread || 0);
+  // Sohbet bildirimleri sohbet sayacında var; ikisi birden sayılmaz (4.66.13)
+  const n = Math.max(0, ((S.counts && S.counts.notif_unread) || 0) - (S.chatUnread ? (NB.chatNotif || 0) : 0)) + (S.chatUnread || 0);
   const base = document.title.replace(/^\(\d+\+?\)\s*/, '');
   document.title = n ? `(${n > 99 ? '99+' : n}) ${base}` : base;
   try {
@@ -235,7 +240,8 @@ window.addEventListener('hashchange', () => { if (/^#\/mesaj\/\d+$/.test(locatio
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', (e) => {
     const d = e.data || {};
-    if (d.type === 'PUSH' && Array.isArray(d.items)) { nbIncoming(d.items, { shown: !!d.shown }); nbSoon(); }
+    // Oturum açık değilse (giriş ekranı) önceki kişinin bildirim içeriği ekranda gösterilmez (4.66.13)
+    if (d.type === 'PUSH' && Array.isArray(d.items) && typeof S !== 'undefined' && S.me) { nbIncoming(d.items, { shown: !!d.shown }); nbSoon(); }
     if (d.type === 'PING') nbSoon();
   });
 }

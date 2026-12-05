@@ -343,9 +343,12 @@ function nmx_outbox(int $limit = 30): int
     foreach ($links as $rid => $L) {
         $rid = (string)$rid;
         $since = (string)($L['bk_at'] ?? now());
+        // Gönderilmiş kayıtlar da sorguya uyar (kabul / onay son durum); sabit LIMIT en eski kayıtlarda takılıyordu. Pencere: son 120 gün (4.66.13)
+        $win = date('Y-m-d H:i:s', strtotime('-120 days'));
+        if ($since < $win) $since = $win;
         $em = !empty($L['em']);
         // 1) Nöbet değişimleri ve devirler
-        $rows = all("SELECT * FROM swap_requests WHERE (roster_id = ? OR to_roster_id = ?) AND status IN ('accepted', 'applied', 'cancelled') AND decided_at >= ? ORDER BY id LIMIT 200", [(int)$rid, (int)$rid, $since]);
+        $rows = all("SELECT * FROM swap_requests WHERE (roster_id = ? OR to_roster_id = ?) AND status IN ('accepted', 'applied', 'cancelled') AND decided_at >= ? ORDER BY id", [(int)$rid, (int)$rid, $since]);
         foreach ($rows as $q) {
             $key = (string)(int)$q['id'];
             $prev = (string)($sent[$key]['a'] ?? '');
@@ -357,7 +360,7 @@ function nmx_outbox(int $limit = 30): int
         if (!nmx_has_requests()) continue;
         $one = count($links) === 1;
         $rq = all("SELECT s.*, p.roster_id AS p_roster, p.ym FROM shift_requests s JOIN req_periods p ON p.id = s.period_id
-            WHERE s.status = 'approved' AND s.decided_at >= ? AND (s.roster_id = ? OR (s.roster_id IS NULL AND p.roster_id = ?)" . ($one ? ' OR (s.roster_id IS NULL AND p.roster_id IS NULL)' : '') . ") ORDER BY s.id LIMIT 300", [$since, (int)$rid, (int)$rid]);
+            WHERE s.status = 'approved' AND s.decided_at >= ? AND (s.roster_id = ? OR (s.roster_id IS NULL AND p.roster_id = ?)" . ($one ? ' OR (s.roster_id IS NULL AND p.roster_id IS NULL)' : '') . ") ORDER BY s.id", [$since, (int)$rid, (int)$rid]);
         $live = [];
         foreach ($rq as $x) {
             $key = 'r' . (int)$x['id'];

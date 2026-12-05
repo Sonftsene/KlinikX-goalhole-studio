@@ -147,7 +147,10 @@ function a_sa_login(): void
     $mailFails = (int)m_val('SELECT COUNT(*) FROM sa_attempts WHERE email = ? AND at > ?', [$email, $since]);
     if ($fails >= 6 || $ipFails >= 12 || $mailFails >= 60) fail('Çok fazla hatalı deneme. 15 dakika sonra tekrar deneyin.', 429);
     $u = m_one('SELECT * FROM superadmins WHERE email = ? AND totp_on = 1', [$email]);
-    if (!$u || !password_verify((string)($IN['password'] ?? ''), (string)$u['password_hash'])) {
+    // Hesap yoksa da şifre doğrulaması yapılır: yanıt süresinden sistem yöneticisi e-postası anlaşılmasın (4.66.13)
+    static $dummy = null;
+    $hash = $u ? (string)$u['password_hash'] : ($dummy ??= password_hash('nm-dummy-' . bin2hex(random_bytes(4)), PASSWORD_DEFAULT));
+    if (!password_verify((string)($IN['password'] ?? ''), $hash) || !$u) {
         m_q('INSERT INTO sa_attempts (ip, email, at) VALUES (?, ?, ?)', [$ip, $email, time()]);
         usleep(300000);
         fail('E-posta veya şifre hatalı.', 401);
