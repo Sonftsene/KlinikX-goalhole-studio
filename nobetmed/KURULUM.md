@@ -1532,3 +1532,10 @@ Bilgisayar ekranındaki Excel listesinin telefonla çekilmiş fotoğrafı da art
 - **Okuma kendiliğinden başlar:** fotoğraf seçilince tablo kenarları otomatik bulunursa “Tabloyu oku”ya basmak gerekmez. Okuma sırasında **Vazgeç** köşe adımına döner (köşeleri düzeltip yeniden okutmak için). Kenarlar bulunamazsa köşe adımı eskisi gibi açılır.
 - **Ekran fotoğrafı uyarısı okumayı durdurmaz:** sonuç ekranında “sarı hücreleri kontrol edin” bilgisi ve “Excel dosyasını yükle” bağlantısı olarak görünür. Fotoğraf kalitesi uyarıları da (bulanık, karanlık) sonuç ekranına taşınır.
 - **Daha hızlı:** hücreler artık birkaç OCR okuyucusuyla aynı anda okunur (telefonun çekirdek sayısına göre her tür için 1–3), ay / yıl başlığı ayrı bir okuyucuyla satırlarla aynı anda aranır. OCR dosyaları (~9 MB) ilk okuyucu hazırlanırken bir kez indirilir, diğerleri önbellekten alır. Ekran fotoğrafı en çok 2400 px genişliğe düzleştirilir: hem daha hızlı okunur hem ekranın piksel deseni yumuşar (12 MP ekran fotoğrafında belirsiz hücre oranı belirgin azaldı).
+
+## 100. Resmî tatiller: 2028–2030 bayramları ve fotoğraftan listede tatil günleri (4.66.7)
+- **2028–2030 Ramazan ve Kurban bayramları** eklendi (önceden dini bayramlar 2027’ye kadardı; sabit resmî tatiller 2030’a kadar vardı). Güncellemede yalnız o gün listede yoksa eklenir; yöneticinin girdiği ya da düzelttiği tarihlere dokunulmaz. Tarihler Diyanet takvimine göre yayımlanan listelerden alındı; kesin tarihler açıklandığında **Ayarlar › Kurallar › Resmî tatiller ve bayramlar**’dan düzeltilebilir. Bu listede artık önümüzdeki dört yıl da görünür.
+  - 2028: Ramazan 26–28 Şubat (arife 25), Kurban 5–8 Mayıs (arife 4)
+  - 2029: Ramazan 14–16 Şubat (arife 13), Kurban 24–27 Nisan (arife 23)
+  - 2030: Ramazan 4–6 Şubat (arife 3), Kurban 13–16 Nisan (arife 12)
+- **Fotoğraftan liste kontrol ekranı:** resmî tatil ve bayram günleri hafta sonundan ayrı (kırmızımsı) renkte; gün başlığında “Tatil” ya da “Arife” yazar, üstteki açıklamada adları (ör. “9–11 Ramazan Bayramı”) görünür. İndirilen Excel’de de tatil sütunları ayrı renktedir.

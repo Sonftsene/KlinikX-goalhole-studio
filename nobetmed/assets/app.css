@@ -2385,6 +2385,11 @@ html { scroll-padding-top: calc(var(--topbar) + env(safe-area-inset-top) + 12px)
 .fl-legend .lg { display: inline-block; width: 14px; height: 14px; border-radius: 4px; vertical-align: -2px; margin-right: 3px; border: 1px solid var(--border); }
 .fl-legend .lg.unsure { background: #fde68a; border-color: #f59e0b; }
 .fl-legend .lg.bad { background: #fecaca; border-color: #ef4444; }
+.fl-legend .lg.hol { background: color-mix(in srgb, var(--danger) 16%, var(--surface)); border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); }
+.fl-grid th.hol, .fl-grid td.hol { background: color-mix(in srgb, var(--danger) 11%, var(--surface)); }
+.fl-grid thead th.hol { background: color-mix(in srgb, var(--danger) 16%, var(--surface-2)); }
+.fl-grid th.hol.half, .fl-grid td.hol.half { background-image: linear-gradient(180deg, transparent 50%, color-mix(in srgb, var(--danger) 10%, transparent) 50%); background-color: var(--surface); }
+.fl-grid thead th.hol i { color: var(--danger); font-weight: 600; }
 .fl-legend .lg.edited { background: #dbeafe; border-color: #3b82f6; }
 .fl-legend .lg.we { background: var(--surface-3); }
 .fl-grid-wrap { overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); max-height: calc(100dvh - 330px); min-height: 220px; -webkit-overflow-scrolling: touch; }

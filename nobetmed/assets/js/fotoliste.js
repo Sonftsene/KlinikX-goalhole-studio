@@ -1163,6 +1163,16 @@ const flStats = () => {
   return { n, sh, un, bad, ed, names };
 };
 
+/** Tatil açıklaması: art arda aynı bayram günleri tek parça (“9–11 Ramazan Bayramı”), arife “yarım gün” */
+function flHolText(days, holOf) {
+  const parts = [];
+  days.forEach((d) => {
+    const h = holOf(d), base = h.half ? h.name + ' (yarım gün)' : String(h.name).replace(/\s*\d+\.\s*gün$/i, '');
+    const last = parts[parts.length - 1];
+    if (last && last.base === base && last.to === d - 1) last.to = d; else parts.push({ base, from: d, to: d });
+  });
+  return parts.map((x) => `${x.from}${x.to > x.from ? '–' + x.to : ''} ${x.base}`).join(' · ');
+}
 /* ---- 4) Kontrol ve düzenle ---- */
 function flDrawReview(w) {
   const R = FL.res, dict = shiftDict();
@@ -1170,7 +1180,11 @@ function flDrawReview(w) {
   const dim = R.dim = new Date(y, m, 0).getDate();
   const hol = typeof holidayMapOrNull === 'function' ? holidayMapOrNull() || {} : {};
   const iso = (d) => `${R.ym}-${String(d).padStart(2, '0')}`;
-  const isWe = (d) => { const wd = new Date(y, m - 1, d).getDay(); return wd === 0 || wd === 6 || !!hol[iso(d)]; };
+  const isWe = (d) => { const wd = new Date(y, m - 1, d).getDay(); return wd === 0 || wd === 6; };
+  // Resmî tatil ve bayramlar ayrı renkte, adı başlıkta (4.66.7); arife yarım gün
+  const holOf = (d) => hol[iso(d)] || null;
+  const dc = (d) => [isWe(d) ? 'we' : '', holOf(d) ? (holOf(d).half ? 'hol half' : 'hol') : ''].filter(Boolean).join(' ');
+  const holDays = Array.from({ length: dim }, (_, i) => i + 1).filter((d) => holOf(d));
   const WD = ['Pz', 'Pt', 'Sa', 'Ça', 'Pe', 'Cu', 'Ct'];
   const st = flStats();
   const todo = st.un + st.bad + st.names;
@@ -1193,13 +1207,13 @@ function flDrawReview(w) {
         ${todo ? html`<button class="btn sm primary" data-act="fl-next">${icon('chevR', 'sm')}<span>Sıradaki kontrol (${todo})</span></button>` : html`<span class="fl-chip ok">${icon('checkCircle', 'sm')}Kontrol edilecek hücre yok</span>`}
       </div>
       ${R.view.warn.length ? html`<div class="mk-box warn fl-qual">${icon('alert', 'sm')}<div><ul>${R.view.warn.map((t) => html`<li>${t}</li>`)}</ul><div class="row wrap" style="gap:12px">${R.view.warn.some((t) => /net değil|okunamadı/.test(t)) ? html`<a href="#" data-act="fl-retake" class="tiny">Fotoğrafı yeniden çek</a>` : ''}${FL.scr && FL.scr.screen ? html`<a href="#" data-act="fl-excel" class="tiny" data-fl-screen>Excel dosyasını yükle</a>` : ''}</div></div></div>` : ''}
-      <div class="fl-legend tiny"><span><span class="lg unsure"></span>Belirsiz</span><span><span class="lg bad"></span>Okunamadı</span><span><span class="lg edited"></span>Düzeltildi</span><span><span class="lg we"></span>Hafta sonu</span><span class="desk-only">· Hücreye dokununca fotoğraftaki hali büyütülmüş görünür.</span></div>
+      <div class="fl-legend tiny"><span><span class="lg unsure"></span>Belirsiz</span><span><span class="lg bad"></span>Okunamadı</span><span><span class="lg edited"></span>Düzeltildi</span><span><span class="lg we"></span>Hafta sonu</span>${holDays.length ? html`<span data-fl-hol><span class="lg hol"></span>Resmî tatil: ${flHolText(holDays, holOf)}</span>` : ''}<span class="desk-only">· Hücreye dokununca fotoğraftaki hali büyütülmüş görünür.</span></div>
       <div class="fl-grid-wrap"><table class="fl-grid">
-        <thead><tr><th class="fl-n">#</th><th class="fl-name">Ad Soyad</th>${days.map((d) => html`<th class="${isWe(d) ? 'we' : ''} ${R.view.colsOff.includes(d) ? 'off' : ''}"><b>${d}</b><i>${WD[new Date(y, m - 1, d).getDay()]}</i></th>`)}<th class="fl-h">Saat</th>${R.people.some((p) => p.listed != null) ? html`<th class="fl-h" title="Listede yazan çalıştığı saat">Liste</th>` : ''}</tr></thead>
+        <thead><tr><th class="fl-n">#</th><th class="fl-name">Ad Soyad</th>${days.map((d) => html`<th class="${dc(d)} ${R.view.colsOff.includes(d) ? 'off' : ''}" title="${holOf(d) ? holOf(d).name + (holOf(d).half ? ' (yarım gün)' : '') : ''}"><b>${d}</b><i>${holOf(d) ? (holOf(d).half ? 'Arife' : 'Tatil') : WD[new Date(y, m - 1, d).getDay()]}</i></th>`)}<th class="fl-h">Saat</th>${R.people.some((p) => p.listed != null) ? html`<th class="fl-h" title="Listede yazan çalıştığı saat">Liste</th>` : ''}</tr></thead>
         <tbody>${R.people.map((p, i) => html`<tr class="${p.listed != null && Math.abs(p.listed - p.hours) > 0.01 ? 'off' : ''}">
           <td class="fl-n">${i + 1}</td>
           <td class="fl-name"><button type="button" class="fl-nb st-${p.nameSt}" data-act="fl-name" data-i="${i}" title="${p.raw && p.raw !== p.name ? 'Okunan: ' + p.raw : ''}">${p.name || html`<em>Ad okunamadı</em>`}${p.nameSt === 'matched' ? html` ${icon('checkCircle', 'sm')}` : ''}</button></td>
-          ${days.map((d) => { const c = p.cells[d]; return html`<td class="${isWe(d) ? 'we' : ''}"><button type="button" class="fl-c ${c ? 'st-' + c.st : ''}" data-act="fl-cell" data-i="${i}" data-d="${d}" aria-label="${p.name} ${d}">${c ? flCodeHtml(c.code) : ''}</button></td>`; })}
+          ${days.map((d) => { const c = p.cells[d]; return html`<td class="${dc(d)}"><button type="button" class="fl-c ${c ? 'st-' + c.st : ''}" data-act="fl-cell" data-i="${i}" data-d="${d}" aria-label="${p.name} ${d}">${c ? flCodeHtml(c.code) : ''}</button></td>`; })}
           <td class="fl-h"><b>${p.hours}</b></td>${R.people.some((x) => x.listed != null) ? html`<td class="fl-h">${p.listed != null ? p.listed : ''}</td>` : ''}</tr>`)}
           <tr class="fl-add"><td></td><td colspan="${dim + 2}"><button type="button" class="btn sm ghost" data-act="fl-addrow">${icon('plus', 'sm')}Satır ekle</button></td></tr>
         </tbody>
@@ -1316,7 +1330,8 @@ async function flXlsx() {
   const [y, m] = R.ym.split('-').map(Number);
   const dim = new Date(y, m, 0).getDate();
   const hol = typeof holidayMapOrNull === 'function' ? holidayMapOrNull() || {} : {};
-  const isWe = (d) => { const wd = new Date(y, m - 1, d).getDay(); return wd === 0 || wd === 6 || !!hol[`${R.ym}-${String(d).padStart(2, '0')}`]; };
+  const isHol = (d) => !!hol[`${R.ym}-${String(d).padStart(2, '0')}`];
+  const isWe = (d) => { const wd = new Date(y, m - 1, d).getDay(); return wd === 0 || wd === 6 || isHol(d); };
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet(`${TR_MONTHS[m - 1]} ${y}`, { views: [{ state: 'frozen', xSplit: 2, ySplit: 2 }] });
   const title = `${FL.ctx.rosterName ? FL.ctx.rosterName.toLocaleUpperCase('tr-TR') + ' · ' : ''}${TR_MONTHS[m - 1].toLocaleUpperCase('tr-TR')} ${y} NÖBET LİSTESİ`;
@@ -1341,7 +1356,7 @@ async function flXlsx() {
       const cell = row.getCell(c);
       cell.border = { top: thin, left: thin, bottom: thin, right: thin };
       cell.alignment = { horizontal: c === 2 ? 'left' : 'center', vertical: 'middle' };
-      if (c >= 3 && c <= dim + 2 && isWe(c - 2)) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE5E7EB' } };
+      if (c >= 3 && c <= dim + 2 && isWe(c - 2)) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: isHol(c - 2) ? 'FFFDE2E2' : 'FFE5E7EB' } };
       if (r === 2) { cell.font = { bold: true }; if (!(c >= 3 && c <= dim + 2 && isWe(c - 2))) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF3F4F6' } }; }
     }
   }

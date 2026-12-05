@@ -12,9 +12,9 @@ foreach (['DB_DRIVER' => 'sqlite', 'DB_HOST' => 'localhost', 'DB_NAME' => '', 'D
 date_default_timezone_set(APP_TIMEZONE);
 mb_internal_encoding('UTF-8');
 
-const NM_VERSION = '4.66.6';
+const NM_VERSION = '4.66.7';
 // Veritabanı şema sürümü: tabloya/sütuna her eklemede ARTIRIN (yoksa güncellenen sitelerde nm_migrate çalışmaz)
-const NM_SCHEMA = 26;
+const NM_SCHEMA = 27;
 const NM_ROOT = __DIR__ . '/..';
 require_once __DIR__ . '/tenant.php';
 
@@ -500,6 +500,25 @@ function nm_migrate(PDO $pdo): void
             $sc = $pdo->query("SELECT v FROM settings WHERE k = 'shift_codes'")->fetchColumn();
             if (is_string($sc) && str_contains($sc, '"start":"24:00"')) $pdo->prepare("UPDATE settings SET v = ? WHERE k = 'shift_codes'")->execute([str_replace('"start":"24:00"', '"start":"00:00"', $sc)]);
         } catch (Throwable $e) { /* */ }
+    }
+    if ($version < 27) {
+        // 2028–2030 dini bayramlar (4.66.7; önceden yalnız 2027’ye kadar vardı). Yalnız o gün listede yoksa eklenir:
+        // yöneticinin girdiği ya da düzelttiği tarihlere dokunulmaz.
+        try {
+            $rel = [
+                ['2028-02-25', '2028-02-26', 3, 'Ramazan Bayramı'], ['2028-05-04', '2028-05-05', 4, 'Kurban Bayramı'],
+                ['2029-02-13', '2029-02-14', 3, 'Ramazan Bayramı'], ['2029-04-23', '2029-04-24', 4, 'Kurban Bayramı'],
+                ['2030-02-03', '2030-02-04', 3, 'Ramazan Bayramı'], ['2030-04-12', '2030-04-13', 4, 'Kurban Bayramı'],
+            ];
+            $h = [];
+            foreach ($rel as [$arife, $first, $days, $n]) {
+                $h[] = [$arife, $n . ' arifesi', 1];
+                for ($i = 0; $i < $days; $i++) $h[] = [date('Y-m-d', strtotime("$first +$i day")), $n . ' ' . ($i + 1) . '. gün', 0];
+            }
+            $has = $pdo->prepare('SELECT COUNT(*) FROM holidays WHERE date = ?');
+            $st = $pdo->prepare('INSERT INTO holidays (date, name, half, custom) VALUES (?, ?, ?, 0)');
+            foreach ($h as $r) { $has->execute([$r[0]]); if (!(int)$has->fetchColumn()) { try { $st->execute($r); } catch (Throwable $e) { /* aynı gün */ } } }
+        } catch (Throwable $e) { error_log('[dupcii] tatil 2028-2030: ' . $e->getMessage()); }
     }
     if ($incomplete) return; // sonraki istekte yeniden denenecek
     $st = $pdo->prepare("UPDATE settings SET v = ? WHERE k = 'schema_version'");

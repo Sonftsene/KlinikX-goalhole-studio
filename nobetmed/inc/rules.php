@@ -363,7 +363,7 @@ function a_rules_get(): void
     need_user();
     $pub = is_publisher(current_user());
     out(['rules' => rules_cfg(), 'needs' => (object)needs_all(), 'units' => rules_units(), 'exempt' => $pub ? rules_exempt_list() : [], 'excluded' => $pub ? rules_excluded_list() : [], 'names' => $pub ? rules_roster_names() : [],
-        'holidays' => array_map(fn($d, $h) => ['date' => $d] + $h, array_keys($hh = holidays_between(date('Y-01-01'), date('Y-12-31', strtotime('+1 year')))), $hh)]);
+        'holidays' => array_map(fn($d, $h) => ['date' => $d] + $h, array_keys($hh = holidays_between(date('Y-01-01'), date('Y-12-31', strtotime('+4 year')))), $hh)]); // önümüzdeki yıllar da (yönetici bayram tarihlerini önceden görüp düzeltebilsin — 4.66.7)
 }
 
 function a_rules_needs_save(): void

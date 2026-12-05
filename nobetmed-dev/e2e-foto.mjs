@@ -114,6 +114,21 @@ try {
   // ---- 2) Okuma ----
   await A.locator('.fl-grid').waitFor({ timeout: 240000 });
   const secs = Math.round((Date.now() - t0) / 1000);
+  // Resmî tatil ve bayramlar (4.66.7): kontrol ekranında ayrı renk + adı; 2028–2030 dini bayramları da tanımlı
+  {
+    const H = await A.evaluate(async (ymx) => {
+      const hol = holidayMapOrNull() || {};
+      const want = Object.keys(hol).filter((d) => d.startsWith(ymx + '-')).length;
+      const r = await api('rules.get');
+      const all = (r.holidays || []).map((h) => h.date);
+      return { want, th: document.querySelectorAll('.fl-grid thead th.hol').length, legend: (document.querySelector('[data-fl-hol]') || {}).textContent || '',
+        future: ['2028-02-26', '2028-05-05', '2029-02-14', '2029-04-24', '2030-02-04', '2030-04-13'].filter((d) => !all.includes(d)) };
+    }, ym);
+    if (H.th !== H.want) fail(`kontrol ekranında tatil sütunu ${H.th} (beklenen ${H.want})`);
+    if (H.want && !/Resmî tatil/.test(H.legend)) fail('kontrol ekranında tatil açıklaması yok');
+    if (H.future.length) fail('2028–2030 bayramları eksik: ' + H.future.join(', '));
+    step(`resmî tatiller: kontrol ekranında ${H.want} gün ayrı renkte${H.want ? ` (“${H.legend.slice(0, 60)}…”)` : ''}; 2028–2030 Ramazan / Kurban bayramları tanımlı`);
+  }
   await A.screenshot({ path: path.join(OUT, 'foto-kontrol.png') });
   const R = await A.evaluate(() => ({ ym: FL.res.ym, warn: FL.res.view.warn, people: FL.res.people.map((p) => ({ name: p.name, raw: p.raw, nameSt: p.nameSt, listed: p.listed, cells: Object.fromEntries(Object.entries(p.cells).map(([d, c]) => [d, { code: c.code, st: c.st, raw: c.raw }])) })) }));
   if (R.ym !== ym) fail(`ay/yıl yanlış okundu: ${R.ym} (beklenen ${ym})`);
