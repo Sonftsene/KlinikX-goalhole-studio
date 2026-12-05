@@ -227,6 +227,9 @@ if (!askable) console.log('  (alınabilir nöbetlerin sahiplerinin hesabı yok; 
 else {
   const owner = { 'Ayşe Kaya': A, 'Burak Demir': B }[askable.display];
   await E.p.goto(BASE + '#/ekstra/' + ym + '/' + askable.date);
+  // Yalnız adres çubuğundaki # değişir: o günün listesi çizilene kadar bekle (çizilmeden tıklanınca takılıyordu)
+  await E.p.waitForFunction((d) => location.hash.endsWith(d) && typeof TK !== 'undefined' && TK.date === d && !!document.querySelector('.tk-it'), askable.date, { timeout: 15000 })
+    .catch(async () => { await E.p.reload(); await E.p.locator('.tk-it').first().waitFor({ timeout: 15000 }); });
   await E.p.locator(`.tk-it [data-act=tk-ask][data-n="${askable.name}"]`).first().click(); // 24 saatte “Tümü” önce, sonra gündüz / gece parçaları
   await E.p.fill('.modal #tkNote', 'Uygunsa ben alırım');
   await E.p.locator('.modal [data-go]').click();
