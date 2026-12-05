@@ -295,6 +295,7 @@ ACT['rs-menu'] = (el) => {
     { id: 'n', icon: 'edit', label: 'Yeniden adlandır', run: () => renameRoster(r) },
     { id: 'v', icon: 'history', label: `Önceki sürümler (${rmView(r) ? rmView(r).versions : r.versions})`, run: () => rosterVersions(r) },
     ...(rmView(r) && !r.linked ? [{ id: 'mx', icon: 'trash', label: `${periodLabel(rmView(r).ym)} ayını listeden kaldır`, danger: true, run: () => rmDeleteMonth(r, rmView(r).ym) }] : []),
+    ...(!r.linked && r.kind !== 'tablo' ? [{ id: 'nmx', icon: 'link', label: 'NöbetMatik bağlantısı', run: () => nmxOpen(r) }] : []),
     '-',
     { id: 'd', icon: 'trash', label: 'Listeyi sil', danger: true, run: () => deleteRoster(r) },
   ]);
@@ -431,4 +432,41 @@ function rmAskYm(r, det, view) {
       onClose: () => { if (!done) resolve(null); } });
     m.el.addEventListener('click', (e) => { const b = e.target.closest('[data-ym]'); if (!b) return; done = true; m.close(); resolve(b.dataset.ym); });
   });
+}
+
+/* ---------------- NöbetMatik PRO bağlantısı (4.66.9): liste NöbetMatik'ten “dupcii'ye aktar” ile doğrudan gelir ---------------- */
+async function nmxOpen(r) {
+  const m = openModal({ title: 'NöbetMatik bağlantısı', size: 'narrow', body: html`<div class="stack" id="nmxBox"><span class="spinner"></span></div>` });
+  let d;
+  try { d = await api('rosters.nmx.get', { id: r.id }); } catch (e) { m.setBody(html`<p class="small">${e.message}</p>`); return; }
+  const box = () => m.body.querySelector('#nmxBox') || m.body;
+  const copyRow = (label, val, id) => html`<div class="field"><label>${label}</label><div class="row" style="gap:6px"><input class="input mono" id="${id}" readonly value="${val}" style="font-size:12px"><button type="button" class="btn sm" data-nmx-copy="${id}">${icon('copy', 'sm')}<span>Kopyala</span></button></div></div>`;
+  const draw = (token) => {
+    const L = d.link;
+    setHTML(box(), html`
+      <p class="small muted">NöbetMatik PRO’da hazırlanan liste, oradaki <b>“⇪ dupcii'ye aktar”</b> düğmesiyle doğrudan bu listeye gelir: listenin o ayının yeni sürümü olur, nöbetler okunur, duyuru ve bildirimler elle yüklemedeki gibi çıkar.</p>
+      ${L ? html`
+        ${copyRow('dupcii adresi', d.url, 'nmxUrl')}
+        ${token ? html`${copyRow('dupcii anahtarı', token, 'nmxTok')}<div class="mk-box warn small">${icon('alert', 'sm')}<span>Anahtar yalnız şimdi görünür; kopyalayıp NöbetMatik’e girin. Kaybederseniz “Anahtarı yenile” ile yenisini alırsınız (eskisi geçersiz olur).</span></div>`
+          : html`<div class="field"><label>dupcii anahtarı</label><div class="small">•••• ${L.last4} <span class="tiny muted">· ${L.created_at ? fmtDateTime(L.created_at) : ''}${L.created_by ? ' · ' + L.created_by : ''}</span></div></div>`}
+        <div class="card card-pad small" data-nmx-last>${L.last_at ? html`<b>Son gönderim:</b> ${fmtDateTime(L.last_at)}${L.service ? html` · ${L.service}` : ''}<div class="${L.last_ok ? '' : 'text-danger'}" style="margin-top:4px">${L.last_ok ? icon('checkCircle', 'sm') : icon('alert', 'sm')} ${L.last_msg || ''}</div>` : html`<span class="muted">Henüz gönderim yok.</span>`}</div>
+        <div class="small"><b>NöbetMatik’te:</b> Kurum/Kural › <b>🔗 dupcii bağlantısı</b> › ilgili servis için “dupcii adresi” ve “dupcii anahtarı”nı yapıştırın. Sonra Çizelge’de “⇪ dupcii'ye aktar”.</div>
+        <div class="row wrap" style="gap:8px;justify-content:space-between">
+          <button type="button" class="btn ghost sm" data-nmx-del>${icon('trash', 'sm')}<span>Bağlantıyı kaldır</span></button>
+          <button type="button" class="btn sm" data-nmx-new>${icon('key', 'sm')}<span>Anahtarı yenile</span></button></div>`
+      : html`<p class="small">Bu liste için henüz bağlantı yok. Oluşturunca bir <b>adres</b> ve gizli bir <b>anahtar</b> verilir; bunları NöbetMatik’te ilgili servisin “🔗 dupcii bağlantısı” kartına girersiniz. Gönderimler sizin adınıza kaydedilir.</p>
+        <div><button type="button" class="btn primary" data-nmx-new>${icon('link', 'sm')}<span>Bağlantı oluştur</span></button></div>`}`);
+    box().querySelectorAll('[data-nmx-copy]').forEach((b) => b.addEventListener('click', async () => { const v = box().querySelector('#' + b.dataset.nmxCopy).value; if (await copyText(v)) toast('Kopyalandı'); }));
+    const nb = box().querySelector('[data-nmx-new]');
+    if (nb) nb.addEventListener('click', () => busy(nb, async () => {
+      if (d.link && !(await confirmDialog({ title: 'Anahtar yenilensin mi?', text: 'Eski anahtar hemen geçersiz olur; NöbetMatik’e yeni anahtarı girmeniz gerekir.', ok: 'Yenile' }))) return;
+      try { const x = await api('rosters.nmx.create', { id: r.id }); d = { url: x.url, link: x.link }; draw(x.token); } catch (e) { toast(e.message, 'err'); }
+    }));
+    const db = box().querySelector('[data-nmx-del]');
+    if (db) db.addEventListener('click', async () => {
+      if (!(await confirmDialog({ title: 'Bağlantı kaldırılsın mı?', text: 'NöbetMatik’ten bu listeye gönderim artık kabul edilmez. Listedeki nöbetlere dokunulmaz.', ok: 'Kaldır', danger: true }))) return;
+      try { await api('rosters.nmx.delete', { id: r.id }); d.link = null; draw(); toast('Bağlantı kaldırıldı'); } catch (e) { toast(e.message, 'err'); }
+    });
+  };
+  draw();
 }

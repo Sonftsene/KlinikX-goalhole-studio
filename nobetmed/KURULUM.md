@@ -1547,3 +1547,19 @@ NöbetMatik PRO (uzmanhemsire.com.tr) listeyi **“⇪ dupcii'ye aktar”** dü�
 - KY.LS.20 açıklamasındaki diğer kodlar da sözlüğe eklendi: DÖ (doğum öncesi), DS (doğum sonrası), Rİ (refakat), Sİ (sendika izni), ÜS (ücretsiz izin), HY (hastaneye yatış), İG (idari görev), E (eğitim), RT (resmî tatil), SÜ1 / SÜ2.
 - Birim **kendi kod sözlüğünü** tanımladıysa da bu standart izin / görev kodları tanınır (vardiyalar birimin kendi tanımıyla kalır).
 - Ay ve yıl, başlıktaki “… AYI ÇALIŞMA LİSTESİ 01.MM.YYYY” tarihinden bulunur.
+
+## 102. NöbetMatik PRO'dan doğrudan gönderim (4.66.9)
+NöbetMatik PRO'da hazırlanan liste, oradaki **“⇪ dupcii'ye aktar”** düğmesiyle dosya indirmeden doğrudan dupcii'deki listeye gelir.
+
+**Kurulum (her liste için bir kez, listenin sorumlusu):**
+1. dupcii'de **Nöbet → liste → ⋯ (liste işlemleri) → NöbetMatik bağlantısı → Bağlantı oluştur.**
+2. Görünen **dupcii adresi** ve **dupcii anahtarı**nı kopyalayın. Anahtar yalnız bu anda görünür; kaybederseniz “Anahtarı yenile” ile yenisi alınır (eskisi hemen geçersiz olur).
+3. NöbetMatik'te **Kurum/Kural → 🔗 dupcii bağlantısı** kartında ilgili servisin (A/B/C) “dupcii adresi” ve “dupcii anahtarı” alanlarına yapıştırın.
+
+**Gönderim:** NöbetMatik'te “⇪ dupcii'ye aktar”a basılınca liste NöbetMatik sunucusundan dupcii'ye gider ve elle “yeni sürüm” yüklemeyle aynı şekilde işlenir: listenin o ayının yeni sürümü olur, nöbetler okunur, duyuru ve e-posta aynı kurallarla çıkar. NöbetMatik ekranında sonuç mesajı görünür (ör. “Aralık 2026 listesi dupcii’ye aktarıldı: 10 kişi, 176 nöbet kaydı”). dupcii'deki bağlantı penceresinde de son gönderimin zamanı, servisi ve sonucu yazar.
+- Dosyadaki ay gönderilen dönemle tutmazsa liste alınmaz; aynı dosya tekrar gelirse “değişiklik yok” denir, yeni sürüm oluşmaz.
+- NöbetMatik'te “Kişi eşleşmesi için e-posta gönder” açıksa, e-postası dupcii'deki bir hesapla birebir tutan kişi listedeki adına bağlanır (adı ya da hesabı zaten bağlıysa dokunulmaz). T.C. kimlik numarası gönderilmez.
+- Gönderimler bağlantıyı kuran sorumlunun adına kaydedilir; o hesap silinir ya da pasifleşirse bağlantı yeniden oluşturulmalıdır. Google E-Tablolar'a bağlı listelere ve tablolara bağlantı kurulamaz. Dondurulmuş birim gönderim kabul etmez.
+- Sunucu: `.htaccess`'e “Authorization” başlığını PHP'ye aktaran bir satır eklendi (bazı sunucular bu başlığı düşürür).
+
+**Teknik (NöbetMatik geliştiricisi için):** `POST {adres}` · `Authorization: Bearer {anahtar}` · `multipart/form-data`: `file` (.xlsx, KY.LS.20), `period` (YYYY-AA), `service`, `people` (JSON `[{"name","title","email?"}]`), `source` ("nobetmatik"). Yanıt: 200 `{"ok":true,"message":…}`; 401 anahtar geçersiz; 400 / 404 / 409 / 413 / 422 / 423 / 500 `{"ok":false,"error":…}`.

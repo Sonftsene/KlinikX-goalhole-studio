@@ -1718,6 +1718,17 @@ function a_rosters_upload(): void
     $ym = s('ym', 7);
     if ($ym !== '' && function_exists('rm_ensure')) { rm_ensure(); if (!rm_valid_ym($ym)) fail('Geçersiz ay.'); }
     else $ym = '';
+    $r = roster_upload_apply($id, $attId, $me, $ym, b('primary'));
+    if (!empty($r['dup'])) fail('Bu dosya listenin zaten güncel sürümü; değişiklik yok.', 409);
+    out($r);
+}
+
+/**
+ * Yüklenmiş dosyayı listenin yeni sürümü yapar (duyuru ve e-posta dahil). Elle yükleme ve NöbetMatik gönderimi (inc/mod_nobetmatik.php)
+ * aynı yolu kullanır (4.66.9). Aynı dosya zaten güncel sürümse ['dup' => true] döner, dosya silinir.
+ */
+function roster_upload_apply(int $id, int $attId, array $me, string $ym, bool $primary): array
+{
     // Aynı dosya tekrar yüklendiyse yeni sürüm, duyuru ve bildirim oluşturma
     $new = one('SELECT stored_name, size FROM attachments WHERE id = ?', [$attId]);
     $cur = $ym !== ''
@@ -1729,14 +1740,14 @@ function a_rosters_upload(): void
         if (is_file($pa) && is_file($pb) && hash_file('sha256', $pa) === hash_file('sha256', $pb)) {
             @unlink($pa);
             q('DELETE FROM attachments WHERE id = ?', [$attId]);
-            fail('Bu dosya listenin zaten güncel sürümü; değişiklik yok.', 409);
+            return ['dup' => true];
         }
     }
     add_roster_version($id, $attId, $me);
     if ($ym !== '') {
         rm_tag_file($id, $attId, $ym);
         $per = (string)(val('SELECT period FROM rosters WHERE id = ?', [$id]) ?? '');
-        if (b('primary') || $per === '') q('UPDATE rosters SET period = ? WHERE id = ?', [$ym, $id]);
+        if ($primary || $per === '') q('UPDATE rosters SET period = ? WHERE id = ?', [$ym, $id]);
     }
     $roster = one('SELECT * FROM rosters WHERE id = ?', [$id]);
     audit($me, 'roster.upload', $roster['name'], ($ym !== '' ? rm_label($ym) . ' · ' : '') . (string)val('SELECT orig_name FROM attachments WHERE id = ?', [$attId]));
@@ -1764,7 +1775,7 @@ function a_rosters_upload(): void
         }
     }
     $mailed = notify_roster_updated($roster, $me);
-    out(['roster' => roster_out($roster), 'post_id' => $postId, 'mailed' => $mailed]);
+    return ['roster' => roster_out($roster), 'post_id' => $postId, 'mailed' => $mailed];
 }
 
 function a_rosters_versions(): void

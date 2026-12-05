@@ -801,7 +801,7 @@ function sp_parse_sheet(array $sh, array $idx, array $opts, bool $other = false)
     $warnings = $per['warnings'];
     if ($other) $warnings[] = 'Nöbetler "' . $name . '" sayfasından okundu';
     if ($res['layout'] === 'grid' && $res['days'] > $dim) $warnings[] = $dim . '. günden sonraki sütunlar yok sayıldı';
-    return ['ok' => true, 'year' => $year, 'month' => $month, 'layout' => $res['layout'], 'sheetName' => $name, 'people' => $res['people'], 'entries' => $entries, 'warnings' => $warnings, 'monthSource' => $per['monthSource']];
+    return ['ok' => true, 'year' => $year, 'month' => $month, 'layout' => $res['layout'], 'sheetName' => $name, 'people' => $res['people'], 'entries' => $entries, 'warnings' => $warnings, 'monthSource' => $per['monthSource'], 'yearSource' => $per['yearSource']];
 }
 
 /** Model sayfalarından görünenler (tarayıcı modeli gizli sayfaları içermez) ve etkin sayfanın bu listedeki yeri */

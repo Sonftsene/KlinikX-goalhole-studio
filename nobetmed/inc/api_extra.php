@@ -169,7 +169,13 @@ function a_rosters_shifts_save(): void
     // primary: bu ay listenin güncel ayı olsun mu (eski istemci göndermez → eskisi gibi güncel olur)
     global $IN;
     $prim = !array_key_exists('primary', $IN) || b('primary');
-    $entries = array_slice(arr('entries'), 0, 6000);
+    out(['saved' => roster_shifts_apply($rid, $fid, $period, arr('entries'), $prim, $me)]);
+}
+
+/** Okunmuş nöbetleri listenin o ayına yazar (tarayıcıdan ya da sunucuda okunmuş — NöbetMatik gönderimi, 4.66.9). Dönen: kayıt sayısı */
+function roster_shifts_apply(int $rid, int $fid, string $period, array $entries, bool $prim, array $me): int
+{
+    $entries = array_slice($entries, 0, 6000);
     // Yalnızca yeni listenin kapsadığı günler değişir: aynı listeye gelecek ayı yüklemek bu ayın kalan nöbetlerini silmez
     // (Takvimim, Kim nöbette, hatırlatmalar, değişimler ay sonuna kadar çalışır). Aralık = dönemin ayı ∪ kayıtların tarihleri.
     // Kayıtlar dönemin ±7 günüyle sınırlı (dosyadan yanlış okunan tek bir tarih aradaki ayları silmesin — 4.55.0)
@@ -231,7 +237,7 @@ function a_rosters_shifts_save(): void
     if (function_exists('swap_check_applied')) swap_check_applied($rid);
     if (function_exists('nl_autobind')) { try { nl_autobind(); } catch (Throwable $e) { error_log('[dupcii] ad bağı: ' . $e->getMessage()); } }
     audit($me, 'roster.parse', 'Liste #' . $rid, "$n nöbet kaydı, dönem $period");
-    out(['saved' => $n]);
+    return $n;
 }
 
 /** Listenin ayını düzelt: kayıtların tarihleri yeni aya taşınır */

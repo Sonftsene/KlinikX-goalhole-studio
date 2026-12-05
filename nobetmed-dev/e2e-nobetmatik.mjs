@@ -1,4 +1,4 @@
-// NöbetMatik PRO “dupcii'ye aktar” dosyası (4.66.8) — uydurma verilerle.
+// NöbetMatik PRO “dupcii'ye aktar” dosyası (4.66.8) ve doğrudan gönderim (4.66.9) — uydurma verilerle.
 // NöbetMatik listeyi Sağlık Bakanlığı KY.LS.20 “Sağlık Personeli Çalışma Listesi” şablonunda .xlsx olarak indirir; sorumlu dupcii'de
 // listeye yükler. Bu test o dosyanın düzenini birebir kurar (B sıra, C:F ad soyad, G:H unvan, I..AM günler, AN/AO/AP toplamlar,
 // kişi başı iki birleşik satır; hücrelerde “08:00-16:30”, “16:00-08:00”, “24:00-08:00”, Y.İ / R / EV / Ö / SÜ), listeye yükler ve
@@ -139,6 +139,79 @@ try {
   if (cust !== 'EV:EV.İ/leave Ö:Ö/leave SÜ:SÜ/leave Y.İ:Yİ/leave R:Rp/leave XYZ:XYZ/shift') fail('özel sözlükte izin kodları: ' + cust);
   step('birimin kendi kod sözlüğü olsa da standart izin kodları (KY.LS.20) tanınıyor; bilinmeyen kod yine “bilinmeyen” kalıyor');
   await A.evaluate((id) => api('rosters.delete', { id }), rid).catch(() => {});
+
+  // ---- 5) Doğrudan gönderim (4.66.9): NöbetMatik sunucusu dosyayı anahtarla bu listeye POST eder ----
+  const stamp = Date.now() % 100000;
+  const mail = `nmx-${stamp}@test.com`;
+  const uid = (await A.evaluate((d) => api('admin.user.save', d), { name: `Bağlı Kişi ${stamp}`, email: mail, role: 'member', status: 'active', password: 'GeciciSifre123' })).id;
+  const rid2 = (await A.evaluate(() => api('rosters.save', { name: 'NöbetMatik bağlı' }))).id;
+  await A.goto(BASE + '#/nobet/' + rid2);
+  await A.locator('#rsInfo').waitFor();
+  await A.click('[data-act=rs-menu]');
+  await A.click('.menu [data-mi=nmx]');
+  await A.locator('[data-nmx-new]').click();
+  await A.locator('#nmxTok').waitFor();
+  const url = await A.inputValue('#nmxUrl'), tok = await A.inputValue('#nmxTok');
+  if (!/api\.php\?action=nmx\.push/.test(url) || !/^nmx_[0-9a-f]{40}$/.test(tok)) fail('bağlantı adresi / anahtar biçimi: ' + url + ' ' + tok.slice(0, 6));
+  await A.screenshot({ path: path.join(OUT, 'nobetmatik-baglanti.png') });
+  const target = new URL('api.php' + new URL(url).search, BASE).href;
+  const people = exp.map((e, i) => ({ name: e.name, title: STAFF[i][1], ...(i === 1 ? { email: mail } : {}) }));
+  const send = async ({ token = tok, period = ym, buf = fs.readFileSync(file), name = path.basename(file) } = {}) => {
+    const fd = new FormData();
+    fd.append('file', new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name);
+    fd.append('period', period); fd.append('service', 'A Servisi'); fd.append('people', JSON.stringify(people)); fd.append('source', 'nobetmatik');
+    const r = await fetch(target, { method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: fd, redirect: 'manual' });
+    let j = null; try { j = await r.json(); } catch (e) { /* */ }
+    return { status: r.status, j };
+  };
+  const badTok = await send({ token: 'nmx_' + '0'.repeat(40) });
+  if (badTok.status !== 401 || !badTok.j || !badTok.j.error) fail("yanlış anahtar 401 dönmedi: " + JSON.stringify(badTok));
+  const other = new Date(Y, M, 1); const wrongYm = `${other.getFullYear()}-${String(other.getMonth() + 1).padStart(2, '0')}`;
+  const wr = await send({ period: wrongYm });
+  if (wr.status !== 422 || !/tutmuyor/.test((wr.j || {}).error || '')) fail('dosyadaki ay ile dönem farkı reddedilmedi: ' + JSON.stringify(wr));
+  const nx = await send({ buf: Buffer.from('bu bir excel değil') });
+  if (nx.status !== 400) fail('Excel olmayan dosya reddedilmedi: ' + JSON.stringify(nx));
+  step(`güvenlik: yanlış anahtar 401, dosyadaki ayla tutmayan dönem 422 (“${(wr.j || {}).error}”), Excel olmayan dosya 400`);
+  const ok1 = await send();
+  if (ok1.status !== 200 || !ok1.j || !/aktarıldı/.test(ok1.j.message || '')) fail('gönderim kabul edilmedi: ' + JSON.stringify(ok1));
+  const ro2 = (await A.evaluate(() => api('rosters.list'))).rosters.find((x) => x.id === rid2);
+  const m2 = (ro2.months || []).find((x) => x.ym === ym);
+  if (!m2 || !m2.parsed || m2.count !== nExp) fail('gönderilen liste ay olarak işlenmedi: ' + JSON.stringify(m2));
+  const g2 = await A.evaluate(async ({ ym, DIM }) => {
+    const out = {}; let uidOf = {};
+    for (let d = 1; d <= DIM; d++) {
+      const r = await api('shifts.day', { date: `${ym}-${String(d).padStart(2, '0')}` });
+      (r.groups || []).forEach((g) => g.people.filter((p) => p.roster === 'NöbetMatik bağlı').forEach((p) => { (out[p.name] = out[p.name] || {})[d] = g.code; if (p.user_id) uidOf[p.name] = p.user_id; }));
+    }
+    return { out, uidOf };
+  }, { ym, DIM });
+  let same = 0;
+  exp.forEach((e) => { for (let d = 1; d <= DIM; d++) if (e.cells[d] && (g2.out[e.name] || {})[d] === e.cells[d][2]) same++; });
+  if (same !== nExp) fail(`sunucuda okunan ${same}/${nExp} hücre elle yüklemeyle aynı`);
+  if (g2.uidOf[exp[1].name] !== uid) fail('e-postası gönderilen kişi hesabına bağlanmadı: ' + JSON.stringify(g2.uidOf));
+  step(`gönderim kabul edildi (“${ok1.j.message}”); sunucuda okunan ${same}/${nExp} hücre elle yüklemeyle aynı; e-postası gelen kişi hesabına bağlandı`);
+  const ok2 = await send();
+  if (ok2.status !== 200 || !/değişiklik yok/.test((ok2.j || {}).message || '')) fail('aynı dosya ikinci kez: ' + JSON.stringify(ok2));
+  const vers = await A.evaluate(({ id, ym }) => api('rosters.versions', { id, ym }), { id: rid2, ym });
+  if (vers.versions.length !== 1) fail('aynı dosya yeni sürüm oluşturdu: ' + vers.versions.length);
+  // Pencerede son gönderim
+  await A.reload(); await A.locator('#rsInfo').waitFor();
+  await A.click('[data-act=rs-menu]'); await A.click('.menu [data-mi=nmx]');
+  await A.locator('[data-nmx-last]').waitFor();
+  const last = await A.locator('[data-nmx-last]').innerText();
+  if (!/A Servisi/.test(last) || !/değişiklik yok|aktarıldı/.test(last)) fail('son gönderim bilgisi: ' + last);
+  if (await A.locator('#nmxTok').count()) fail('anahtar ikinci açılışta yeniden gösterildi');
+  // Anahtarı yenile: eski anahtar geçersiz
+  A.once('dialog', (dlg) => dlg.accept());
+  await A.click('[data-nmx-new]');
+  await A.locator('.modal [data-ok]').last().click().catch(() => {});
+  await A.locator('#nmxTok').waitFor();
+  const old = await send();
+  if (old.status !== 401) fail('yenilenen anahtardan sonra eski anahtar çalıştı: ' + old.status);
+  await A.screenshot({ path: path.join(OUT, 'nobetmatik-son.png') });
+  step('aynı dosya tekrar gelince “değişiklik yok”, yeni sürüm yok; pencerede son gönderim görünüyor; anahtar bir kez gösteriliyor, yenilenince eskisi geçersiz');
+  await A.evaluate((id) => api('rosters.delete', { id }), rid2).catch(() => {});
+  await A.evaluate((id) => api('admin.user.delete', { id }), uid).catch(() => {});
 } catch (e) {
   fail('beklenmeyen hata: ' + (e && e.message || e));
   if (A) await A.screenshot({ path: path.join(OUT, 'FAIL-nobetmatik.png') }).catch(() => {});
