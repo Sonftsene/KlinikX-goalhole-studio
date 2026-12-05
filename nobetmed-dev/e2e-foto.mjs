@@ -8,10 +8,12 @@
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const BASE = process.argv[2] || 'http://localhost:8240/';
 const OUT = process.argv[3] || '.';
+const SITE = process.argv[4] || '';
 const errors = [];
 const step = (s) => console.log('✓', s);
 const fail = (s) => { errors.push(s); console.log('✗', s); };
@@ -207,7 +209,7 @@ try {
   step(`listeye yüklendi: ${ym} yeni sürüm, ${cnt} nöbet kaydı okundu (izin dahil ${nExp2})`);
 
   // ---- 6) Zor çekim: güçlü perspektif, eğiklik, hafif bulanıklık, düşük JPEG kalitesi ve çözünürlük ----
-  const measure = async (photo, label) => {
+  const measure = async (photo, label, E = exp) => {
     await A.evaluate(() => flOpen({ rosterId: S.rosters[0].id, ym: '2025-01' })); // seçili ay farklı: ay fotoğraftan okunmalı
     await A.locator('.fl-big input:not([capture])').setInputFiles({ name: label + '.jpg', mimeType: 'image/jpeg', buffer: photo });
     await A.locator('#flStage .fl-h').first().waitFor({ timeout: 20000 });
@@ -220,7 +222,7 @@ try {
     await A.evaluate(() => { FL.dirty = false; if (FL.m) FL.m.close(); });
     if (!res) return { q, err: errBox };
     let total = 0, right = 0, flagged = 0, silent = 0, names = 0;
-    exp.forEach((e, i) => {
+    E.forEach((e, i) => {
       const r = res.people[i]; if (!r) return;
       if (fold(r.name) === fold(e.name)) names++;
       for (let d = 1; d <= DIM; d++) { const w = e.cells[d] || '', g = r.cells[d]; total++; if ((g ? g.code : '') === w) right++; else if (g && (g.st === 'unsure' || g.st === 'bad')) flagged++; else silent++; }
@@ -271,6 +273,63 @@ try {
     if (!(await fc)) fail('“Excel dosyasını yükle” dosya seçiciyi açmadı');
     if (await A.evaluate(() => !!FL.m)) fail('Excel’e geçince fotoğraf penceresi kapanmadı');
     step(`ekran fotoğrafı: uyarı çıktı (renk oynaması ${sm.chroma}, kâğıtta çıkmadı), “Excel dosyasını yükle” dosya seçiciyi açtı`);
+  }
+  // ---- 6c) Ekrandaki Excel listesi (4.66.5): gri hücreler, yüksek satırlarda küçük adlar, iki satırlı saat aralıkları
+  //      (“08:00-” altında “16:30”, buçuklu saat), “Y.İ”, sarı hafta sonu sütunları, sütun harfleri satırı ----
+  {
+    const XN = ['ASLI KORKMAZ', 'BERNA ÇİFTÇİ', 'CANAN ERDEM', 'DİLEK GÜNEŞ', 'EBRU KARACA', 'FATMA ÖNAL', 'GÜLAY TEKİN', 'HÜLYA ŞEN'];
+    const TXT = { '8 16:30': '08:00-<br>16:30', '16 8': '16:00-<br>08:00', '8 15': '08:00-<br>15:00', 'Yİ': 'Y.İ', '8 8': '08:00-<br>08:00' };
+    const HX = { '8 16:30': 8, '16 8': 16, '8 15': 7, 'Yİ': 0, '8 8': 24 };
+    const isWe = (d) => { const w = new Date(Y, M - 1, d).getDay(); return w === 0 || w === 6; };
+    const ex = XN.map((n, i) => {
+      const cells = {};
+      for (let d = 1; d <= DIM; d++) {
+        if (i === 0) { if (!isWe(d)) cells[d] = (d === 9 || d === 10) ? 'Yİ' : '8 15'; continue; }
+        const k = (d * 5 + i * 3) % 9;
+        if (i === 3 && d >= 20 && d <= 23) cells[d] = 'Yİ';
+        else if (k === 0 || k === 4) cells[d] = '16 8'; else if ((k === 2 || k === 7) && !isWe(d)) cells[d] = '8 16:30'; else if (k === 6 && i === 5) cells[d] = '8 8';
+      }
+      return { name: n, cells };
+    });
+    const days = Array.from({ length: DIM }, (_, i) => i + 1);
+    const tot = (c) => Object.values(c).reduce((a, x) => a + (HX[x] || 0), 0);
+    const p = await browser.newPage({ viewport: { width: 2000, height: 760 }, deviceScaleFactor: 1.2 });
+    const col = (d) => (isWe(d) ? ' class="we"' : '');
+    await p.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>
+      body { margin:0; background:#1d1d1d; height:760px; overflow:hidden; font-family: Calibri, Carlito, Arial, sans-serif; }
+      .scr { position:absolute; left:20px; top:16px; width:1900px; padding: 14px 18px 22px 26px; background: linear-gradient(90deg, #c9c9c9, #dedede 40%, #d2d2d2); transform: perspective(2400px) rotateX(5deg) rotateY(-3deg) rotateZ(-0.8deg); filter: blur(0.35px); }
+      table { border-collapse: collapse; width: 100%; table-layout: fixed; border: 2.5px solid #333; } td { border: 1px solid #6b6b6b; text-align:center; padding:0; color:#2b2b2b; font-size: 12px; line-height: 15px; }
+      .lt td { height: 18px; color:#666; font-size: 11px; } .ttl td { height: 46px; font-size: 17px; font-weight: 700; color:#333; } .hd td { height: 22px; font-weight: 700; }
+      .r td { height: 66px; vertical-align: bottom; padding-bottom: 3px; } .r td.nm { font-size: 9px; vertical-align: middle; width: 190px; font-weight: 700; color:#3a3a3a; }
+      .un { font-size: 8px; width: 52px; } .we { background: #e6d300; }
+    </style></head><body><div class="scr"><table><colgroup><col style="width:190px"><col style="width:52px">${days.map(() => '<col>').join('')}<col style="width:50px"><col style="width:50px"><col style="width:40px"></colgroup>
+      <tr class="lt"><td>C</td><td>G</td>${days.map((d) => `<td>${String.fromCharCode(72 + (d % 18))}</td>`).join('')}<td>AN</td><td>AO</td><td>AP</td></tr>
+      <tr class="ttl"><td colspan="${DIM + 5}">ÖRNEK BİRİMİ ${AYLAR[M - 1]} AYI ÇALIŞMA LİSTESİ 01.${String(M).padStart(2, '0')}.${Y}</td></tr>
+      <tr class="hd"><td class="nm">ADI SOYADI</td><td class="un">Unvan</td>${days.map((d) => `<td${col(d)}>${d}</td>`).join('')}<td style="font-size:9px">Toplam</td><td style="font-size:9px">Gereken</td><td style="font-size:9px">Fazla</td></tr>
+      ${ex.map((r) => `<tr class="r"><td class="nm">${r.name}</td><td class="un">HEMŞİRE</td>${days.map((d) => `<td${col(d)}>${TXT[r.cells[d]] || ''}</td>`).join('')}<td>${tot(r.cells)}</td><td>160</td><td>${Math.max(0, tot(r.cells) - 160)}</td></tr>`).join('')}
+    </table></div></body></html>`);
+    const shot = await p.screenshot({ type: 'jpeg', quality: 82 });
+    await p.close();
+    fs.writeFileSync(path.join(OUT, 'foto-excel-ekran.jpg'), shot);
+    await A.goto(BASE + '#/nobet/' + rid); await A.locator('[data-act=fl-open]').first().waitFor({ timeout: 15000 });
+    const X1 = await measure(shot, 'excel-ekran', ex);
+    console.log('  ekrandaki Excel:', JSON.stringify(X1));
+    if (X1.err) fail('ekrandaki Excel listesi okunamadı: ' + X1.err);
+    else {
+      if (X1.n !== ex.length) fail(`ekrandaki Excel: kişi sayısı ${X1.n} (beklenen ${ex.length})`);
+      if (X1.ym !== ym) fail(`ekrandaki Excel: ay/yıl okunamadı: ${X1.ym}`);
+      if (X1.acc < 0.9) fail(`ekrandaki Excel: doğruluk düşük %${(X1.acc * 100).toFixed(1)}`);
+      if (X1.silent > Math.max(3, DIM * ex.length * 0.015)) fail(`ekrandaki Excel: ${X1.silent} hata işaretlenmeden geçti`);
+      if (X1.names < ex.length - 2) fail(`ekrandaki Excel: yalnız ${X1.names}/${ex.length} ad okundu`);
+    }
+    // Buçuklu saat: 08:00-16:30 = 8 saat (yarım saat mola), hem tarayıcıda hem sunucuda (Excel yüklemesi) aynı
+    const js = await A.evaluate(() => [classifyCode('08:00-16:30'), classifyCode('07:30-19:30'), classifyCode('0800 1630')].map((k) => k && [k.code, k.hours, k.start, k.end]));
+    if (JSON.stringify(js.slice(0, 2)) !== JSON.stringify([['8 16:30', 8, '08:00', '16:30'], ['7:30 19:30', 12, '07:30', '19:30']])) fail('buçuklu saat (tarayıcı): ' + JSON.stringify(js));
+    if (SITE) {
+      const php = execFileSync('php', ['-r', 'require $argv[1]; echo json_encode(array_map(fn($t) => ($k = sp_classify_code($t)) ? [$k["code"], $k["hours"], $k["start"], $k["end"]] : null, ["08:00-16:30", "07:30-19:30"]));', path.join(SITE, 'inc/shiftparse.php')]).toString();
+      if (php !== JSON.stringify(js.slice(0, 2))) fail('buçuklu saat sunucuda farklı: ' + php);
+    }
+    if (!errors.length) step(`ekrandaki Excel (gri hücre, küçük ad, iki satırlı “08:00- / 16:30”, Y.İ, sarı hafta sonu): ${X1.n} kişi, %${(X1.acc * 100).toFixed(1)} doğru, ${X1.flagged} işaretli, ${X1.silent} sessiz; ${X1.names}/${ex.length} ad; 08:00-16:30 = 8 saat (tarayıcı ve sunucu aynı)`);
   }
   // ---- 7) Kötü çekim: bulanık ve karanlık → uyarı verir ----
   const bad = await makePhoto({ filter: 'blur(2.2px) brightness(.42)', q: 55, dpr: 0.75 });

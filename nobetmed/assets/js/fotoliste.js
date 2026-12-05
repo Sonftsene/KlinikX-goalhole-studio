@@ -124,7 +124,7 @@ function flScreenPhoto(c) {
   const a = one(c, true);
   const b = Math.max(c.width, c.height) > 1500 ? one(flScaled(c, Math.max(c.width, c.height) / 3).c, false) : { period: 0, rows: 0 };
   const per = Math.max(a.rows >= 15 ? a.period : 0, b.rows >= 15 ? b.period : 0);
-  return { chroma: Math.round(a.chroma * 10) / 10, period: Math.round(per * 100) / 100, screen: (a.cn > 500 && a.chroma >= 15) || per >= 0.3 };
+  return { chroma: Math.round(a.chroma * 10) / 10, period: Math.round(per * 100) / 100, screen: (a.cn > 500 && a.chroma >= 15) || per >= 0.25 };
 }
 
 /** Ekran fotoğrafı uyarısı: Excel dosyası ya da ekran görüntüsü önerilir */
@@ -348,18 +348,56 @@ function flLines(m, w, h, horiz, minSpan) {
   }
   return out.map((c) => ({ s: c.s, o: c.o, len: c.len }));
 }
+/**
+ * Sahte dikey çizgiler (4.66.5): ekran fotoğrafındaki dalgalanma, renkli (ör. sarı hafta sonu) sütunun kenarı ya da yazının içinden
+ * geçen gölge bir sütunu ikiye böler. Ortanca sütun genişliğinin yarısından dar yan yana parçalar, birleşince normal genişliği
+ * aşmıyorsa birleştirilir; silinen çizginin pikselleri de çizgi maskesinden çıkarılır (yazı silinmesin).
+ */
+function flMergeThin(vl, vm, w, h) {
+  if (vl.length < 12) return vl;
+  const ym = h / 2, X = (V) => V.s * ym + V.o;
+  const L = vl.slice().sort((a, b) => X(a) - X(b));
+  const gaps = () => L.slice(1).map((V, i) => X(V) - X(L[i]));
+  const med = (() => { const g = gaps().filter((x) => x >= 8).sort((a, b) => a - b); return g[g.length >> 1] || 0; })();
+  if (!med) return vl;
+  const drop = [];
+  const keep = new Set(); // birleştirilemeyen gerçek dar sütunlar (ör. sıra no): solundaki çizgiyle anılır
+  for (let guard = 0; guard < 60; guard++) {
+    const g = gaps();
+    let k = -1; g.forEach((x, i) => { if (x < 0.55 * med && !keep.has(L[i]) && (k < 0 || x < g[k])) k = i; });
+    if (k < 0) break;
+    // Komşulardan hangisiyle birleşince normal genişliğe (ortanca) en yakın sonuç çıkıyorsa onunla; normali çok aşmasın
+    const opts = [];
+    if (k > 0 && g[k - 1] + g[k] <= 1.35 * med) opts.push({ rm: k, v: g[k - 1] + g[k] });
+    if (k < g.length - 1 && g[k + 1] + g[k] <= 1.35 * med) opts.push({ rm: k + 1, v: g[k + 1] + g[k] });
+    if (!opts.length) {
+      if (g[k] < 0.25 * med && k < g.length - 1) { drop.push(L.splice(k + 1, 1)[0]); continue; } // çok ince kalıntı: çizgi sayılmaz
+      keep.add(L[k]); continue;
+    }
+    opts.sort((a, b) => Math.abs(a.v - med) - Math.abs(b.v - med));
+    drop.push(L.splice(opts[0].rm, 1)[0]);
+  }
+  // Atılan çizgi bir sınırın hemen yanındaysa (çift kenarlık, renkli sütunun kenarı) gerçek çizgidir: hücre görüntüsünden silinmeye
+  // devam etsin (yazıya yapışıp okumayı bozuyordu — 4.66.5). Hücre ortasındaki (hizalı rakamların oluşturduğu) çizgi silinmez.
+  drop.filter((V) => !L.some((K) => Math.abs(X(K) - X(V)) < 0.2 * med)).forEach((V) => { for (let y = 0; y < h; y++) { const x0 = Math.round(V.s * y + V.o); for (let x = x0 - 4; x <= x0 + 4; x++) if (x >= 0 && x < w) vm[y * w + x] = 0; } });
+  return L;
+}
 function flGrid(wc) {
   const w = wc.width, h = wc.height, g = flGray(wc);
   const ink = flBin(g, w, h, 41, 11);
   const hm = flRunMask(ink, w, h, true, Math.round(w / 40));
   const vm = flRunMask(ink, w, h, false, Math.round(h / 32));
   const hl = flLines(hm, w, h, true, 0.4 * w);
-  const vl = flLines(vm, w, h, false, 0.22 * h);
-  // Çizgi pikselleri (1 piksel genişletilmiş): hücre okunurken beyaza boyanır
+  const vl = flMergeThin(flLines(vm, w, h, false, 0.22 * h), vm, w, h);
+  // Çizgi pikselleri (1 piksel genişletilmiş): hücre okunurken beyaza boyanır. Yalnız bulunan tablo çizgilerinin yakınındakiler:
+  // küçük, bulanık büyük harfli yazı (ekran fotoğrafındaki adlar) da uzun yatay koyu şerit oluşturup siliniyordu (4.66.5)
+  const near = new Uint8Array(w * h), T = 10;
+  hl.forEach((L) => { for (let x = 0; x < w; x++) { const yc = Math.round(L.s * x + L.o); for (let y = Math.max(0, yc - T); y <= Math.min(h - 1, yc + T); y++) near[y * w + x] = 1; } });
+  vl.forEach((L) => { for (let y = 0; y < h; y++) { const xc = Math.round(L.s * y + L.o); for (let x = Math.max(0, xc - T - 2); x <= Math.min(w - 1, xc + T + 2); x++) near[y * w + x] = 1; } });
   const lm = new Uint8Array(w * h);
   for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
     const i = y * w + x;
-    if (hm[i] || vm[i]) { lm[i] = 1; lm[i - 1] = 1; lm[i + 1] = 1; lm[i - w] = 1; lm[i + w] = 1; }
+    if ((hm[i] || vm[i]) && near[i]) { lm[i] = 1; lm[i - 1] = 1; lm[i + 1] = 1; lm[i - w] = 1; lm[i + w] = 1; }
   }
   return { w, h, g, ink, hl, vl, lm };
 }
@@ -390,6 +428,24 @@ function flCellImg(G, b, wide) {
     v[y * W + x] = g; hist[g]++;
   }
   const N = W * H;
+  // Ad hücresinde zemin soldan sağa koyulaşıp açılabiliyor (ekran fotoğrafı, gölge): sütun sütun zemin düzlenir, yoksa soluk
+  // sözcük zeminle aynı eşiğe düşüyor (4.66.5)
+  if (wide && W >= 20) {
+    const bg = new Float32Array(W), col = [];
+    for (let x = 0; x < W; x++) { col.length = 0; for (let y = 0; y < H; y++) { const q = v[y * W + x]; if (q < 255) col.push(q); } col.sort((a, b2) => a - b2); bg[x] = col.length ? col[col.length >> 1] : 255; }
+    const sb = new Float32Array(W);
+    for (let x = 0; x < W; x++) { let a = 0, n = 0; for (let d = -4; d <= 4; d++) { const xx = x + d; if (xx >= 0 && xx < W && bg[xx] < 255) { a += bg[xx]; n++; } } sb[x] = n ? a / n : 255; }
+    const ref = Array.from(sb).filter((q) => q < 255).sort((a, b2) => a - b2);
+    const B = ref.length ? ref[ref.length >> 1] : 0;
+    if (B && ref[ref.length - 1] - ref[0] > 12) { // zemin düzse dokunulmaz
+      hist.fill(0);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const i = y * W + x;
+        if (v[i] < 255 && sb[x] < 255) v[i] = Math.max(0, Math.min(254, Math.round(v[i] - sb[x] + B)));
+        hist[v[i]]++;
+      }
+    }
+  }
   const pct = (q) => { let c = 0; for (let k = 0; k < 256; k++) { c += hist[k]; if (c >= q * N) return k; } return 255; };
   // Küçük yazı yüksek hücrede alanın %1’inden azını kaplayabilir: en koyu %0,4 ile zemin karşılaştırılır
   const p02 = pct(0.004), p50 = pct(0.5);
@@ -405,33 +461,57 @@ function flCellImg(G, b, wide) {
     if (bt > best) { best = bt; t = k; }
   }
   t = Math.min(t, p50 - 35);
-  const bin = new Uint8Array(N);
+  let bin = new Uint8Array(N);
   for (let i = 0; i < N; i++) bin[i] = v[i] <= t ? 1 : 0;
   // Bağlı bileşenler
-  const lab = new Int32Array(N), st = new Int32Array(N), comps = [];
-  let id = 0;
-  for (let i = 0; i < N; i++) {
-    if (!bin[i] || lab[i]) continue;
-    id++; let sp = 0; st[sp++] = i; lab[i] = id;
-    let n = 0, mx = 1e9, Mx = -1, my = 1e9, My = -1;
-    while (sp) {
-      const p = st[--sp], x = p % W, y = (p / W) | 0;
-      n++; if (x < mx) mx = x; if (x > Mx) Mx = x; if (y < my) my = y; if (y > My) My = y;
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-        const xx = x + dx, yy = y + dy;
-        if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
-        const q = yy * W + xx;
-        if (bin[q] && !lab[q]) { lab[q] = id; st[sp++] = q; }
+  const label = (bn) => {
+    const lb = new Int32Array(N), st = new Int32Array(N), cs = [];
+    let id = 0;
+    for (let i = 0; i < N; i++) {
+      if (!bn[i] || lb[i]) continue;
+      id++; let sp = 0; st[sp++] = i; lb[i] = id;
+      let n = 0, mx = 1e9, Mx = -1, my = 1e9, My = -1;
+      while (sp) {
+        const p = st[--sp], x = p % W, y = (p / W) | 0;
+        n++; if (x < mx) mx = x; if (x > Mx) Mx = x; if (y < my) my = y; if (y > My) My = y;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx, yy = y + dy;
+          if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+          const q = yy * W + xx;
+          if (bn[q] && !lb[q]) { lb[q] = id; st[sp++] = q; }
+        }
       }
+      cs.push({ id, n, mx, Mx, my, My });
     }
-    comps.push({ id, n, mx, Mx, my, My });
+    return { lab: lb, comps: cs };
+  };
+  let { lab, comps } = label(bin);
+  // Hücre kenarında kalan dikey çizgi (bulunan ızgara çizgisinden kaymış kenar, renkli sütun sınırı, kesik çizgi): yazıya yapışırsa
+  // okumayı bozar. Kenara yakın, uzun kesintisiz koyu sütunlar silinir; silince kalan yazı çizgiden belirgin kısaysa (4.66.5)
+  {
+    const run = new Int32Array(W);
+    for (let x = 0; x < W; x++) { let r = 0, m = 0; for (let y = 0; y < H; y++) { if (bin[y * W + x]) { r++; if (r > m) m = r; } else r = 0; } run[x] = m; }
+    const cand = [];
+    for (let x = 0; x < W; x++) if ((x < W * 0.3 || x >= W * 0.7) && run[x] >= H * 0.5) cand.push(x);
+    if (cand.length && cand.length <= Math.max(3, W * 0.12)) {
+      const b2 = bin.slice();
+      cand.forEach((x) => { for (let xx = Math.max(0, x - 1); xx <= Math.min(W - 1, x + 1); xx++) for (let y = 0; y < H; y++) b2[y * W + xx] = 0; });
+      const L2 = label(b2);
+      const oh = L2.comps.reduce((a2, c) => (c.n >= 6 && c.Mx - c.mx >= 1 ? Math.max(a2, c.My - c.my + 1) : a2), 0);
+      if (!oh || Math.max(...cand.map((x) => run[x])) >= 1.4 * oh) { bin = b2; lab = L2.lab; comps = L2.comps; }
+    }
   }
   const touch = (c) => c.mx === 0 || c.my === 0 || c.Mx === W - 1 || c.My === H - 1;
-  const big = comps.filter((c) => {
-    const cw2 = c.Mx - c.mx + 1, ch2 = c.My - c.my + 1;
-    if (touch(c) && (cw2 <= 3 || ch2 <= 3 || (ch2 >= H * 0.9 && cw2 <= W * 0.15) || (cw2 >= W * 0.9 && ch2 <= H * 0.15))) return false; // çizgi kalıntısı
-    return ch2 >= Math.max(6, H * 0.18) && c.n >= 6; // küçük başlık rakamları da (yüksek hücrede küçük yazı)
-  });
+  const residue = (c) => { const cw2 = c.Mx - c.mx + 1, ch2 = c.My - c.my + 1; return touch(c) && (cw2 <= 3 || ch2 <= 3 || (ch2 >= H * 0.9 && cw2 <= W * 0.15) || (cw2 >= W * 0.9 && ch2 <= H * 0.15)); }; // çizgi kalıntısı
+  // Harf boyu ölçüsü: en yüksek yazı parçası. Yüksek hücrede küçük yazı (ekran fotoğrafındaki adlar, iki satırlı “08:00- / 16:30”)
+  // hücre boyunun %18’inden kısa kalabilir (4.66.5)
+  // Hücre içinde kalan ince dikey şerit (renkli sütunun kenarı, kayık çizgi): yazıdan belirgin uzun ve ince parça (4.66.5)
+  const thinV = (c) => c.Mx - c.mx + 1 <= Math.max(3, W * 0.1) && c.My - c.my + 1 >= H * 0.6;
+  const otherH = comps.reduce((a, c) => (!residue(c) && !thinV(c) && c.n >= 6 ? Math.max(a, c.My - c.my + 1) : a), 0);
+  const bar = (c) => thinV(c) && otherH > 0 && c.My - c.my + 1 >= 1.5 * otherH;
+  const refH = comps.reduce((a, c) => (!residue(c) && !bar(c) && c.n >= 6 && c.My - c.my + 1 <= H * 0.8 ? Math.max(a, c.My - c.my + 1) : a), 0);
+  const minH = Math.max(6, Math.min(H * 0.18, refH * 0.55));
+  const big = comps.filter((c) => !residue(c) && !bar(c) && c.My - c.my + 1 >= minH && c.n >= 6);
   if (!big.length) return { empty: true };
   let bx0 = Math.min(...big.map((c) => c.mx)), bx1 = Math.max(...big.map((c) => c.Mx)), by0 = Math.min(...big.map((c) => c.my)), by1 = Math.max(...big.map((c) => c.My));
   // Küçük parçalar (İ noktası, nokta) yalnız yazının yakınındaysa
@@ -451,11 +531,34 @@ function flCellImg(G, b, wide) {
     SD[p] = SD[p + 1] = SD[p + 2] = c; SD[p + 3] = 255;
   }
   sctx.putImageData(sd, 0, 0);
-  const k = Math.max(0.5, Math.min(6, (wide ? 40 : 48) / (by1 - by0 + 1))), pad = 18;
-  const o = flCanvas(bw * k + pad * 2, bh * k + pad * 2), ctx = o.getContext('2d');
-  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, o.width, o.height);
-  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(sm, pad, pad, bw * k, bh * k);
+  // İki satırlı hücre (“08:00-” altında “16:30”): satırlar yan yana dizilir; OCR tek satır okur (4.66.5)
+  const rowsOn = new Uint8Array(bh);
+  for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) if (keep.has(lab[(sy0 + y) * W + sx0 + x])) { rowsOn[y] = 1; break; }
+  let split = null;
+  {
+    const bands = []; let y = 0;
+    while (y < bh) { if (!rowsOn[y]) { y++; continue; } const a = y; while (y < bh && rowsOn[y]) y++; bands.push([a, y]); }
+    if (bands.length === 2 && bands.every(([a, b2]) => b2 - a >= Math.max(5, (by1 - by0 + 1) * 0.25))) split = bands;
+  }
+  const lineH = split ? Math.max(...split.map(([a, b2]) => b2 - a)) : by1 - by0 + 1;
+  const k = Math.max(0.5, Math.min(6, (wide ? 40 : 48) / lineH)), pad = 18;
+  let o;
+  if (split) {
+    const [[a1, b1], [a2, b2]] = split, h1 = b1 - a1 + 2, h2 = b2 - a2 + 2, gap = Math.round(lineH * 0.7 * k);
+    o = flCanvas(bw * k * 2 + gap + pad * 2, Math.max(h1, h2) * k + pad * 2);
+    const ctx = o.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, o.width, o.height);
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    const t1 = Math.max(0, a1 - 1), t2 = Math.max(0, a2 - 1);
+    ctx.drawImage(sm, 0, t1, bw, h1, pad, pad, bw * k, h1 * k);
+    ctx.drawImage(sm, 0, t2, bw, h2, pad + bw * k + gap, pad, bw * k, h2 * k);
+  } else {
+    o = flCanvas(bw * k + pad * 2, bh * k + pad * 2);
+    const ctx = o.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, o.width, o.height);
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(sm, pad, pad, bw * k, bh * k);
+  }
   return { empty: false, canvas: o, box: { x0: x0 + bx0, y0: y0 + by0, x1: x0 + bx1, y1: y0 + by1 } };
 }
 /* ================================================================== */
@@ -480,6 +583,12 @@ async function flRead(worker, canvas) {
   return { text: String((r.data && r.data.text) || '').replace(/\s+/g, ' ').trim(), conf: Math.round((r.data && r.data.confidence) || 0) };
 }
 
+/** Hücrede kod: uzun saat aralığı (“8 16:30”) iki satır, küçük yazıyla (dar hücreden taşmasın — 4.66.5) */
+function flCodeHtml(code) {
+  if (!code) return '?';
+  const m = /^(\S+) (\S+)$/.exec(code);
+  return m && code.length > 5 ? html`<span class="fl-2l"><span>${m[1]}</span><span>${m[2]}</span></span>` : code;
+}
 /* ---- Kod eşleme: okunan yazı → sözlükteki kod ---- */
 function flInDict(s, dict) { return !!(s && spDictIndex(dict).get(codeKey(s))); }
 function flCanon(s, dict) { const e = spDictIndex(dict).get(codeKey(s)); return e ? e.code : s; }
@@ -489,6 +598,16 @@ function flSnap(raw, conf, dict) {
   // “1 6” / “2 4”: rakamlar arasına yanlış boşluk girmiş (01-06 saat aralığı olamaz)
   const j = /^([12]) (\d)$/.exec(s);
   if (j && flInDict(j[1] + j[2], dict)) s = j[1] + j[2];
+  // Rakam okuyucu “:” ve “-” yazmaz: “0800 1630” / “08001630” = 08:00-16:30 (4.66.5)
+  // Saat yazımındaki OCR karışıklıkları: “15-00”, “16/30”, “16730” (“:” → 7), “08.00”, “16:00:” (4.66.5)
+  {
+    const tk = s.replace(/[Oo]/g, '0').replace(/[)(\]\[]/g, '').replace(/[:;.]+(?=\s|$)/g, '').split(/\s*-\s+|\s+-?\s*/).filter(Boolean);
+    const one = (x) => { const q = /^(\d{1,2})[:.\-/]?([0-5]\d)$/.exec(x) || /^(\d{2})[7:.][:.]?([0-5]\d)$/.exec(x); return q && +q[1] <= 24 ? `${q[1].padStart(2, '0')}:${q[2]}` : null; };
+    let a = null, b = null;
+    if (tk.length === 2) { a = one(tk[0].replace(/-$/, '')); b = one(tk[1]); }
+    else if (tk.length === 1 && /^\d{7,8}$/.test(tk[0])) { const L = tk[0].length >> 1; a = one(tk[0].slice(0, tk[0].length - 4)); b = one(tk[0].slice(-4)); if (L < 0) a = null; }
+    if (a && b) s = `${a}-${b}`;
+  }
   if (flInDict(s, dict)) return { code: flCanon(s, dict), st: conf >= 62 ? 'ok' : 'unsure' };
   let t = s;
   // Sık karışanlar: rakam içeren okumalarda harf → rakam
@@ -501,7 +620,8 @@ function flSnap(raw, conf, dict) {
   if (flInDict(t, dict)) return { code: flCanon(t, dict), st: conf >= 80 ? 'ok' : 'unsure', fixed: t !== s };
   // Sözlükte yok ama saat aralığı gibi okunabiliyor (ör. “7 19”)
   const k = classifyCode(t, dict);
-  if (k && k.hours) return { code: k.code, st: 'unsure' };
+  // Tam yazılmış saat aralığı (“08:00-16:30”) yüksek güvenle okunduysa kesin sayılır
+  if (k && k.hours) return { code: k.code, st: conf >= 70 && /^\d\d:\d\d-\d\d:\d\d$/.test(t) ? 'ok' : 'unsure' };
   return { code: s, st: 'bad' };
 }
 const flHours = (code, dict) => { if (!code) return 0; const k = classifyCode(code, dict); return k && k.kind === 'shift' ? +(k.hours || 0) : 0; };
@@ -522,8 +642,18 @@ const flNameKey = (s) => spFold(String(s || '')).replace(/[^a-z ]+/g, ' ').repla
 function flNameMatch(raw, people) {
   const a = flNameKey(raw);
   if (!a || !people || !people.length) return [];
-  return people.map((p) => { const b = flNameKey(p); return { name: p, sim: 1 - flLev(a, b) / Math.max(a.length, b.length) }; })
-    .sort((x, y) => y.sim - x.sim).slice(0, 4);
+  // Soyadı birebir tutan tek kayıtlı kişi: ad kısmı bulanık okunsa da (“SLAĞDLAN BAYRAKTAR”) o kişi önerilir (4.66.5)
+  const last = (k) => k.split(' ').pop(), sur = last(a);
+  const sameSur = sur.length >= 4 ? people.filter((p) => last(flNameKey(p)) === sur) : [];
+  return people.map((p) => {
+    const b = flNameKey(p);
+    let sim = 1 - flLev(a, b) / Math.max(a.length, b.length);
+    if (sameSur.length === 1 && sameSur[0] === p && a.includes(' ')) {
+      const fa = a.slice(0, -sur.length).trim(), fb = b.slice(0, -sur.length).trim();
+      if (fa && fb && 1 - flLev(fa, fb) / Math.max(fa.length, fb.length) >= 0.2) sim = Math.max(sim, 0.87);
+    }
+    return { name: p, sim };
+  }).sort((x, y) => y.sim - x.sim).slice(0, 4);
 }
 function flCleanName(t) {
   return String(t || '').replace(/^[\s\d.,:;|)\-–]+/, '').replace(/[^\p{L}.'’()\- ]+/gu, ' ').replace(/\s+/g, ' ').trim();
@@ -576,10 +706,11 @@ async function flAnalyze(progress) {
   // 1) Gün başlığı satırı: 1, 2, 3 … dizisi
   progress(0.16, 'Gün başlıkları okunuyor…');
   let hdr = -1, off = 0, best = 0;
+  const colMed = (() => { const a = cols.filter((x) => x > 8).sort((x, y) => x - y); return a[a.length >> 1] || 1; })();
   for (let r = 0; r < Math.min(R, 9) && best < 14; r++) {
     const votes = new Map();
     for (let c = 0; c < C; c++) {
-      if (cols[c] > 2.5 * Math.min(...cols.filter((x) => x > 8))) continue; // geniş sütun (ad) gün olamaz
+      if (cols[c] > 2.5 * colMed) continue; // geniş sütun (ad) gün olamaz (ölçü: ortanca sütun; tek bir dar sütun ölçüyü bozmasın)
       const t = await cellText(r, c);
       if (FL.cancel) throw new Error('İptal edildi');
       const n = t.empty ? NaN : parseInt(String(t.text).replace(/[^0-9]/g, ''), 10);
@@ -628,7 +759,9 @@ async function flAnalyze(progress) {
     }
     let txt = '';
     for (const s of strips) txt += ' ' + (await flRead(eng.text, s)).text;
-    const mo = spFindMonth(txt), yr = spFindYear(txt);
+    const mo = spFindMonth(txt);
+    // Yıl tek başına yazılmamışsa başlıktaki tarihten (“… ARALIK AYI ÇALIŞMA LİSTESİ 01.12.2026”): ayı tutan tarih (4.66.5)
+    const yr = spFindYear(txt) || (() => { const re = /(?:^|\D)\d{1,2}[./-](\d{1,2})[./-](20[2-9]\d)(?!\d)/g; let m; while ((m = re.exec(txt))) if (+m[1] === mo) return +m[2]; return 0; })();
     if (mo) ym = `${yr || (FL.ctx.ym ? +FL.ctx.ym.slice(0, 4) : new Date().getFullYear())}-${String(mo).padStart(2, '0')}`;
     FL.titleText = txt;
   } catch (e) { /* ay elle seçilir */ }
@@ -655,6 +788,17 @@ async function flAnalyze(progress) {
     if (FL.cancel) throw new Error('İptal edildi');
     progress(0.28 + 0.68 * (done / Math.max(1, dataCells)), `Satırlar okunuyor (${ppl.length + 1}. kişi)…`);
     const nt = await cellText(r, nameCol, eng.text);
+    // Ad zayıf okunduysa siyah-beyaz hâliyle bir kez daha (küçük, bulanık adlarda kimi zaman yalnız bu okunuyor — 4.66.5)
+    if (!nt.empty && (nt.conf < 60 || flCleanName(nt.text).replace(/[^\p{L}]/gu, '').length < 4)) {
+      const c0 = nt.img, c2 = flCanvas(c0.width, c0.height), x2 = c2.getContext('2d');
+      x2.drawImage(c0, 0, 0);
+      const d = x2.getImageData(0, 0, c2.width, c2.height);
+      for (let i = 0; i < d.data.length; i += 4) d.data[i] = d.data[i + 1] = d.data[i + 2] = d.data[i] < 150 ? 0 : 255;
+      x2.putImageData(d, 0, 0);
+      const o2 = await flRead(eng.text, c2);
+      const len = (t) => flCleanName(t).replace(/[^\p{L}]/gu, '').length;
+      if (len(o2.text) >= 4 && (o2.conf > nt.conf || len(nt.text) < 4)) Object.assign(nt, { text: o2.text, conf: o2.conf });
+    }
     const rawName = nt.empty ? '' : flCleanName(nt.text);
     const fn = spFold(rawName).replace(/[^a-z ]/g, '').trim();
     if (rawName && (FL_STOP.test(fn) || /^(to)?p?lam$|toplam/.test(fn.replace(/ /g, '')))) {
@@ -679,7 +823,8 @@ async function flAnalyze(progress) {
     }
     if (!rawName && !any) continue; // boş numaralı satır
     // Adsız ve gün hücrelerinde 31’den büyük sayılar: “Toplam” satırı
-    if (!rawName && Object.values(cells).filter((x) => +String(x.raw).replace(/[^0-9]/g, '') > 31).length >= Math.max(2, any * 0.3)) {
+    // (saat aralığı olarak okunan hücreler — “08:00-16:30” — toplam sayılmaz: ad okunamamış kişi satırı olabilir)
+    if (!rawName && Object.values(cells).filter((x) => { const d = String(x.raw).replace(/[^0-9]/g, ''); return +d > 31 && !/:/.test(x.raw) && d.length < 7; }).length >= Math.max(2, any * 0.3)) {
       totals = {};
       Object.entries(cells).forEach(([d, x]) => { const n = parseInt(String(x.raw).replace(/[^0-9]/g, ''), 10); if (n >= 0) totals[d] = n; });
       break;
@@ -692,6 +837,15 @@ async function flAnalyze(progress) {
     let name = rawName, nameSt = rawName ? (nt.conf >= 65 && looksOk ? 'ok' : 'unsure') : 'bad';
     if (sug[0] && sug[0].sim >= 0.86 && (!sug[1] || sug[1].sim < sug[0].sim - 0.06)) { name = sug[0].name; nameSt = sug[0].sim >= 0.999 ? 'ok' : 'matched'; }
     ppl.push({ name, raw: rawName, nameSt, sug, nameBox: nt.b, cells, listed, row: r });
+  }
+  // Belirsiz saat aralıkları: tam ve temiz yazılmış (“08:00 16:30”) ve aynı kod tabloda en az 3 hücrede kesin okunduysa kesin
+  // sayılır (ekran fotoğrafında iki okuyucu sık ayrışıyor; okunan değer doğru olduğu halde yarısı “belirsiz” çıkıyordu — 4.66.5)
+  {
+    const okN = new Map();
+    ppl.forEach((p) => Object.values(p.cells).forEach((x) => { if (x.st === 'ok') okN.set(x.code, (okN.get(x.code) || 0) + 1); }));
+    ppl.forEach((p) => Object.values(p.cells).forEach((x) => {
+      if (x.st === 'unsure' && (okN.get(x.code) || 0) >= 3 && /^\d\d:\d\d\s*-?\s*\d\d:\d\d$/.test(String(x.raw || '').trim()) && flSnap(x.raw, 99, dict).code === x.code) x.st = 'ok';
+    }));
   }
   // 6) “Çalıştığı saat” sütunu: gün sütunlarının sağında, okunan satır saatleriyle en çok tutan sütun (başlık okunamasa da bulunur)
   if (ppl.length >= 2 && lastCol < C - 1) {
@@ -987,7 +1141,7 @@ function flDrawReview(w) {
         <tbody>${R.people.map((p, i) => html`<tr class="${p.listed != null && Math.abs(p.listed - p.hours) > 0.01 ? 'off' : ''}">
           <td class="fl-n">${i + 1}</td>
           <td class="fl-name"><button type="button" class="fl-nb st-${p.nameSt}" data-act="fl-name" data-i="${i}" title="${p.raw && p.raw !== p.name ? 'Okunan: ' + p.raw : ''}">${p.name || html`<em>Ad okunamadı</em>`}${p.nameSt === 'matched' ? html` ${icon('checkCircle', 'sm')}` : ''}</button></td>
-          ${days.map((d) => { const c = p.cells[d]; return html`<td class="${isWe(d) ? 'we' : ''}"><button type="button" class="fl-c ${c ? 'st-' + c.st : ''}" data-act="fl-cell" data-i="${i}" data-d="${d}" aria-label="${p.name} ${d}">${c ? c.code || '?' : ''}</button></td>`; })}
+          ${days.map((d) => { const c = p.cells[d]; return html`<td class="${isWe(d) ? 'we' : ''}"><button type="button" class="fl-c ${c ? 'st-' + c.st : ''}" data-act="fl-cell" data-i="${i}" data-d="${d}" aria-label="${p.name} ${d}">${c ? flCodeHtml(c.code) : ''}</button></td>`; })}
           <td class="fl-h"><b>${p.hours}</b></td>${R.people.some((x) => x.listed != null) ? html`<td class="fl-h">${p.listed != null ? p.listed : ''}</td>` : ''}</tr>`)}
           <tr class="fl-add"><td></td><td colspan="${dim + 2}"><button type="button" class="btn sm ghost" data-act="fl-addrow">${icon('plus', 'sm')}Satır ekle</button></td></tr>
         </tbody>

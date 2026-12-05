@@ -1515,3 +1515,15 @@ Yemek listesi yüklemede, KAHVALTI / ÖĞLE / AKŞAM sütunları olan aylık tab
 
 ## 97. Ekran fotoğrafı uyarısı (4.66.4)
 Fotoğraftan liste aracı kâğıt listeler içindir. Bilgisayar ya da telefon ekranındaki bir tablo (ör. Excel) telefonla fotoğraflanınca ekranın piksel deseni fotoğrafta dalgalı, renkli çizgiler (moiré) oluşturur; rakamlar bozulur ve liste doğru okunamaz. Uygulama artık bu tür fotoğrafı tanıyıp kırpma adımında **“Bu bir ekran fotoğrafına benziyor”** uyarısını gösterir. Uyarıdaki **Excel dosyasını yükle** düğmesi pencereyi kapatıp nöbet listesinin dosya seçicisini açar. Dosya yoksa bilgisayarda ekran görüntüsü (Windows: Win + Shift + S) alınıp o yüklenebilir. Kâğıt listede uyarı yanlışlıkla çıkarsa geçip “Tabloyu oku” denebilir. Okuma başarısız olduğunda çıkan ipuçlarına da bu öneri eklendi.
+
+## 98. Ekrandaki Excel listesinin fotoğrafı ve buçuklu saatler (4.66.5)
+Bilgisayar ekranındaki Excel listesinin telefonla çekilmiş fotoğrafı da artık okunur (uyarı yine çıkar; en doğrusu Excel dosyasının kendisini yüklemektir). Düzeltilenler:
+- **Gün sütunları:** sarı (renkli) hafta sonu sütunlarının kenarı ve çift kenarlıklar sahte dar sütun sanılıyordu; birleştiriliyor. Ad sütununu ayırmak için artık en dar değil ortanca sütun genişliği ölçü alınıyor.
+- **İki satırlı hücreler:** “08:00-” altında “16:30” yazan hücrede iki satır yan yana birleştirilip okunuyor. Rakam okuyucunun “:” ve “-” yazmadığı (“0800 1630”), “:” işaretinin 7, - ya da / okunduğu (“16730”, “16-30”) hâller düzeltiliyor.
+- **Adlar:** yüksek satırlarda küçük yazılmış adlar boş sayılıyordu; harf boyu artık hücreye değil yazının kendisine göre ölçülüyor, zemin soldan sağa koyulaşıyorsa düzleniyor, küçük bulanık yazı tablo çizgisi sanılıp silinmiyor. Zayıf okunan ad siyah-beyaz hâliyle bir kez daha okunuyor. Soyadı birebir tutan tek kayıtlı kişi öneriliyor.
+- **Hücre kenarında kalan çizgi** (renkli sütun sınırı, kesik çizgi) yazıya yapışıp okumayı bozuyordu; ayıklanıyor.
+- **Yıl** başlıkta yalnız tarih olarak yazılmışsa (“… ARALIK AYI ÇALIŞMA LİSTESİ 01.12.2026”) ayı tutan tarihten alınıyor.
+- Saat aralığı yazan satır, adı okunamasa bile “Toplam” satırı sanılmıyor. Tabloda en az 3 kez kesin okunmuş, temiz yazılmış saat aralıkları kesin sayılıyor.
+- Ekran fotoğrafı ölçüsü biraz duyarlılaştırıldı (tekrar ≥ 0,25).
+
+**Buçuklu saatler** (hem fotoğrafta hem Excel / Google Sheets yüklemesinde): “08:00-16:30”, “7.30-19.30” gibi dakikalı aralıklar artık tanınır; başlangıç / bitiş saati dakikasıyla kaydedilir, süre tam saate aşağı yuvarlanır (08:00-16:30 = 8 saat; yarım saat genelde ihtiyaç ve dinlenme molasıdır). Önceden bu kodlar süresiz (0 saat) sayılıyordu. Kontrol ekranında uzun kodlar hücrede iki satır gösterilir.

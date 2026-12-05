@@ -119,7 +119,11 @@ function sp_code_key($text): string
     $t = sp_clean($text);
     if ($t === '') return '';
     // Saat aralığı: '08:00-16:00', '8.00 - 16.00', '08–16', '8/8', '08 08'
-    if (preg_match('/^([0-9]{1,2})(?:[:.]00)?[' . SP_WS . ']*[-–—\/ .][' . SP_WS . ']*([0-9]{1,2})(?:[:.]00)?$/uD', $t, $m)) return (int)$m[1] . ' ' . (int)$m[2];
+    // Buçuklu saatler (4.66.5): '08:00-16:30' -> '8 16:30'
+    if (preg_match('/^([0-9]{1,2})(?:[:.]([0-5][0-9]))?[' . SP_WS . ']*[-–—\/ .][' . SP_WS . ']*([0-9]{1,2})(?:[:.]([0-5][0-9]))?$/uD', $t, $m)) {
+        $hm = fn($h, $mi) => ($mi !== '' && (int)$mi) ? (int)$h . ':' . $mi : (string)(int)$h;
+        return $hm($m[1], $m[2] ?? '') . ' ' . $hm($m[3], $m[4] ?? '');
+    }
     $digits = preg_replace('/[' . SP_WS . '.\-–—\/_:]+/u', '', $t);
     if (preg_match('/^[0-9]+$/D', $digits)) {
         if (preg_match('/^0*(8|12|16|24)$/D', $digits)) return (string)(int)$digits;
@@ -168,13 +172,15 @@ function sp_classify_idx($text, array $idx): ?array
     }
     // Sözlükte olmayan saat aralığı (“7 19”, “8 18”, “19-07”): başlangıç / bitiş saatinden süre hesaplanır; önceden 0 saat
     // sayılıp fazla mesaiden düşüyordu (4.57.1)
-    if (preg_match('/^(\d{1,2}) (\d{1,2})$/', sp_code_key($raw), $m) && (int)$m[1] <= 24 && (int)$m[2] <= 24) {
-        $a = (int)$m[1]; $b = (int)$m[2];
-        $h = $b > $a ? $b - $a : 24 - $a + $b;
+    if (preg_match('/^(\d{1,2})(?::(\d\d))? (\d{1,2})(?::(\d\d))?$/', sp_code_key($raw), $m) && (int)$m[1] <= 24 && (int)$m[3] <= 24) {
+        $a = (int)$m[1] * 60 + (int)($m[2] ?: 0); $b = (int)$m[3] * 60 + (int)($m[4] ?? 0);
+        // Süre tam saate aşağı yuvarlanır (08:00-16:30 = 8 saat; veritabanında saat tam sayıdır) — 4.66.5
+        $h = intdiv($b > $a ? $b - $a : 1440 - $a + $b, 60);
         if ($h > 0 && $h <= 24) {
-            $fmt = fn($x) => sprintf('%02d:00', $x);
-            $out = ['code' => $a . ' ' . $b, 'label' => sprintf('%02d-%02d', $a, $b), 'start' => $fmt($a), 'end' => $fmt($b), 'hours' => $h, 'kind' => 'shift', 'raw' => $raw];
-            if ($b <= $a || $b === 24) $out['nextDay'] = true;
+            $fmt = fn($x) => sprintf('%02d:%02d', intdiv($x, 60), $x % 60);
+            $lb = fn($x) => ($a % 60 || $b % 60) ? $fmt($x) : sprintf('%02d', intdiv($x, 60));
+            $out = ['code' => sp_code_key($raw), 'label' => $lb($a) . '-' . $lb($b), 'start' => $fmt($a), 'end' => $fmt($b), 'hours' => $h, 'kind' => 'shift', 'raw' => $raw];
+            if ($b <= $a || $b === 1440) $out['nextDay'] = true;
             return $out;
         }
     }

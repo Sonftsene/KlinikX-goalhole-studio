@@ -59,8 +59,9 @@ function codeKey(text) {
   let t = spClean(text);
   if (!t) return '';
   // Saat aralığı: '08:00-16:00', '8.00 - 16.00', '08–16', '8/8', '08 08'
-  let m = /^(\d{1,2})(?:[:.]00)?\s*[-–—/ .]\s*(\d{1,2})(?:[:.]00)?$/.exec(t);
-  if (m) return `${+m[1]} ${+m[2]}`;
+  // Buçuklu saatler (4.66.5): '08:00-16:30' -> '8 16:30', '07:30-19:30' -> '7:30 19:30'
+  let m = /^(\d{1,2})(?:[:.]([0-5]\d))?\s*[-–—/ .]\s*(\d{1,2})(?:[:.]([0-5]\d))?$/.exec(t);
+  if (m) { const hm = (h, mi) => (mi && +mi ? `${+h}:${mi}` : String(+h)); return `${hm(m[1], m[2])} ${hm(m[3], m[4])}`; }
   const digits = t.replace(/[\s.\-–—/_:]+/g, '');
   if (/^\d+$/.test(digits)) {
     if (/^0*(8|12|16|24)$/.test(digits)) return String(+digits);
@@ -95,14 +96,17 @@ function classifyCode(text, dict = SHIFT_CODES_DEFAULT) {
     return out;
   }
   // Sözlükte olmayan saat aralığı (“7 19”, “8 18”, “19-07”): başlangıç / bitişten süre hesaplanır (önceden 0 saat sayılıyordu — 4.57.1)
-  const m = /^(\d{1,2}) (\d{1,2})$/.exec(codeKey(raw));
-  if (m && +m[1] <= 24 && +m[2] <= 24) {
-    const a = +m[1], b = +m[2];
-    const h = b > a ? b - a : 24 - a + b;
+  const m = /^(\d{1,2})(?::(\d\d))? (\d{1,2})(?::(\d\d))?$/.exec(codeKey(raw));
+  if (m && +m[1] <= 24 && +m[3] <= 24) {
+    const a = +m[1] * 60 + +(m[2] || 0), b = +m[3] * 60 + +(m[4] || 0);
+    // Süre tam saate aşağı yuvarlanır (08:00-16:30 = 8 saat; yarım saat genelde moladır; veritabanında saat tam sayıdır)
+    const h = Math.floor((b > a ? b - a : 1440 - a + b) / 60);
     if (h > 0 && h <= 24) {
-      const f = (x) => String(x).padStart(2, '0') + ':00';
-      const out = { code: `${a} ${b}`, label: `${String(a).padStart(2, '0')}-${String(b).padStart(2, '0')}`, start: f(a), end: f(b), hours: h, kind: 'shift', raw };
-      if (b <= a || b === 24) out.nextDay = true;
+      const f = (x) => String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0');
+      const l = (x) => ((a % 60 || b % 60) ? f(x) : String(x / 60).padStart(2, '0'));
+      const code = codeKey(raw);
+      const out = { code, label: `${l(a)}-${l(b)}`, start: f(a), end: f(b), hours: h, kind: 'shift', raw };
+      if (b <= a || b === 1440) out.nextDay = true;
       return out;
     }
   }

@@ -2405,6 +2405,7 @@ html { scroll-padding-top: calc(var(--topbar) + env(safe-area-inset-top) + 12px)
 .fl-grid tr.off td.fl-h { color: var(--danger); font-weight: 700; }
 .fl-grid tr.off .fl-name { box-shadow: inset 3px 0 0 var(--danger), 2px 0 0 var(--border); }
 .fl-c { width: 34px; min-width: 34px; height: 32px; border: 0; background: transparent; font: inherit; font-weight: 700; color: var(--text); cursor: pointer; padding: 0; }
+.fl-c .fl-2l { display: flex; flex-direction: column; align-items: center; font-size: 10px; line-height: 1.1; letter-spacing: -.2px; }
 .fl-c:hover, .fl-nb:hover { background: var(--brand-soft); }
 .fl-c:focus-visible, .fl-nb:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .fl-c.st-unsure, .fl-nb.st-unsure { background: #fde68a; color: #78350f; }
