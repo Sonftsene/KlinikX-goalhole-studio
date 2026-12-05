@@ -183,6 +183,7 @@ try {
     const devs3 = (await call(hp, 'notif.devices')).items.length;
     if (devs3 !== devs2 + 1) fail(`dokunuşla yenilenen abonelik sunucuya kaydedilmedi: ${devs2} → ${devs3}`);
     await hp.evaluate(() => localStorage.removeItem('t-gesture'));
+    await hp.evaluate(() => pushDisable()); // sonraki testler (e2e-bildirim) kişinin cihaz listesini boş bekler
     step(`bildirim onarımı: güncellemede düşen abonelik izin sormadan geri geldi (cihaz ${devs0} → ${devs1}), uyarı çıkmadı; kişi kendisi kapatınca açılmadı ve uyarı göründü; iPhone gibi dokunuş isteyen cihazda uyarı çıkmadan ilk dokunuşta yenilendi`);
   }
   await H.close();
