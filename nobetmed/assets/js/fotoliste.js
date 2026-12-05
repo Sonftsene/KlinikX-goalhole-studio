@@ -135,7 +135,7 @@ function flScreenBox() {
       <li>Dosya yoksa bilgisayarda <b>ekran görüntüsü</b> alıp (Windows: Win + Shift + S) onu yükleyin.</li></ul>
     <div class="row wrap" style="gap:8px;margin-top:8px"><button type="button" class="btn sm primary" data-act="fl-excel">${icon('upload', 'sm')}<span>Excel dosyasını yükle</span></button>
       <button type="button" class="btn sm" data-act="fl-retake">Başka fotoğraf</button></div>
-    <span class="tiny muted">Kâğıt listeyse bu uyarıyı geçip “Tabloyu oku” diyebilirsiniz.</span></div></div>`;
+    <span class="tiny muted">Yine de “Tabloyu oku” ile okutabilirsiniz; belirsiz hücreler sarı işaretlenir, kontrol edersiniz.</span></div></div>`;
 }
 ACT['fl-excel'] = (el, ev) => {
   if (ev) ev.preventDefault();
@@ -247,11 +247,12 @@ function flSolve(A, b) {
   for (let i = n - 1; i >= 0; i--) { let s = b[i]; for (let c = i + 1; c < n; c++) s -= A[i][c] * x[c]; x[i] = s / A[i][i]; }
   return x;
 }
-function flWarp(c, q) {
+function flWarp(c, q, maxW = 3600) {
   const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   let W = Math.max(dist(q[0], q[1]), dist(q[3], q[2])), H = Math.max(dist(q[0], q[3]), dist(q[1], q[2]));
   // Küçük tablo 2400 px’e büyütülür; büyük tablo fotoğraftaki ayrıntısıyla kalır (3600 px’e kadar küçültülmez) (4.66.3)
-  const k = W > 2400 ? Math.max(0.5, Math.min(1, 3600 / W)) : Math.min(2.2, 2400 / W);
+  // Ekran fotoğrafında en çok 2400 px: küçültme ekranın piksel desenini (moiré) yumuşatır, rakamlar daha iyi okunur (4.66.6)
+  const k = W > 2400 ? Math.max(0.5 * 3600 / maxW, Math.min(1, maxW / W)) : Math.min(2.2, 2400 / W);
   W = Math.round(W * k); H = Math.round(H * k);
   const dst = [[0, 0], [W, 0], [W, H], [0, H]];
   const A = [], b = [];
@@ -564,19 +565,50 @@ function flCellImg(G, b, wide) {
 /* ================================================================== */
 /* OCR motoru                                                          */
 /* ================================================================== */
+/**
+ * Birkaç OCR işçisini tek “işçi” gibi kullanır: işler boştaki işçiye gider (4.66.6). Telefonun birden çok çekirdeği aynı anda
+ * çalışır; hücreler önceden tek tek, sırayla okunuyordu.
+ */
+function flPool(ws) {
+  const free = ws.slice(), wait = [];
+  const run = async (fn) => {
+    const w = free.length ? free.pop() : await new Promise((r) => wait.push(r));
+    try { return await fn(w); } finally { const n = wait.shift(); if (n) n(w); else free.push(w); }
+  };
+  return {
+    size: ws.length,
+    recognize: (img) => run((w) => w.recognize(img)),
+    setParameters: (p) => Promise.all(ws.map((w) => w.setParameters(p))),
+    terminate: () => Promise.all(ws.map((w) => w.terminate().catch(() => {}))),
+  };
+}
+/** Aynı anda kaç OCR işçisi (her tür için): çekirdek sayısına göre 1–3 */
+function flPoolSize() {
+  const hc = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 2;
+  return Math.max(1, Math.min(3, Math.floor(hc / 3)));
+}
 async function flEngine() {
   await loadVendor('tesseract');
   const base = new URL('assets/vendor/tesseract/', location.href).href;
   const opt = { workerPath: base + 'worker.min.js', corePath: base, langPath: base.replace(/\/$/, ''), gzip: false, workerBlobURL: false, cacheMethod: 'none' };
-  // Rakam okuyucu (8, 16, 24, saat aralıkları, toplamlar) ve serbest okuyucu (adlar, Yİ / Rp gibi kısaltmalar, başlıklar)
-  const num = await Tesseract.createWorker('tur', 1, opt);
-  await num.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789 ', user_defined_dpi: '300' });
-  let text;
+  // Rakam okuyucu (8, 16, 24, saat aralıkları, toplamlar) ve serbest okuyucu (adlar, Yİ / Rp gibi kısaltmalar, başlıklar);
+  // her biri çekirdek sayısına göre birkaç işçi; ayrıca başlık (ay / yıl) okuyucusu
+  const n = flPoolSize(), made = [];
+  const mk = async (params) => { const w = await Tesseract.createWorker('tur', 1, opt); made.push(w); await w.setParameters(params); return w; };
+  let nums, texts, title;
   try {
-    text = await Tesseract.createWorker('tur', 1, opt);
-    await text.setParameters({ tessedit_pageseg_mode: '7', user_defined_dpi: '300' });
-  } catch (e) { try { await num.terminate(); } catch (x) { /* */ } if (text) try { await text.terminate(); } catch (x) { /* */ } throw e; }
-  return { num, text, async end() { try { await num.terminate(); } catch (e) { /* */ } try { await text.terminate(); } catch (e) { /* */ } } };
+    // İlk işçi tek başına: OCR dosyaları (~9 MB) bir kez indirilip önbelleğe girsin, diğerleri oradan alsın
+    const first = await mk({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789 ', user_defined_dpi: '300' });
+    let tw;
+    [nums, texts, tw] = await Promise.all([
+      Promise.all(Array.from({ length: n - 1 }, () => mk({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789 ', user_defined_dpi: '300' }))).then((a) => [first, ...a]),
+      Promise.all(Array.from({ length: n }, () => mk({ tessedit_pageseg_mode: '7', user_defined_dpi: '300' }))),
+      mk({ tessedit_pageseg_mode: '6', user_defined_dpi: '300' }), // başlık (ay / yıl) okuyucu
+    ]);
+    title = flPool([tw]);
+  } catch (e) { await Promise.all(made.map((w) => w.terminate().catch(() => {}))); throw e; }
+  const num = flPool(nums), text = flPool(texts);
+  return { num, text, title, async end() { await num.terminate(); await text.terminate(); await title.terminate(); } };
 }
 async function flRead(worker, canvas) {
   const r = await worker.recognize(canvas);
@@ -668,7 +700,7 @@ async function flAnalyze(progress) {
   const dict = shiftDict();
   progress(0.02, 'Tablo düzleştiriliyor…');
   await new Promise((r) => setTimeout(r, 30));
-  FL.warp = flWarp(FL.src, FL.quad);
+  FL.warp = flWarp(FL.src, FL.quad, FL.scr && FL.scr.screen ? 2400 : 3600);
   progress(0.06, 'Tablo çizgileri bulunuyor…');
   await new Promise((r) => setTimeout(r, 30));
   const G = flGrid(FL.warp);
@@ -709,13 +741,14 @@ async function flAnalyze(progress) {
   const colMed = (() => { const a = cols.filter((x) => x > 8).sort((x, y) => x - y); return a[a.length >> 1] || 1; })();
   for (let r = 0; r < Math.min(R, 9) && best < 14; r++) {
     const votes = new Map();
-    for (let c = 0; c < C; c++) {
-      if (cols[c] > 2.5 * colMed) continue; // geniş sütun (ad) gün olamaz (ölçü: ortanca sütun; tek bir dar sütun ölçüyü bozmasın)
-      const t = await cellText(r, c);
-      if (FL.cancel) throw new Error('İptal edildi');
+    // geniş sütun (ad) gün olamaz (ölçü: ortanca sütun; tek bir dar sütun ölçüyü bozmasın); satırın hücreleri aynı anda okunur
+    const cs = Array.from({ length: C }, (_, c) => c).filter((c) => cols[c] <= 2.5 * colMed);
+    const ts = await Promise.all(cs.map((c) => cellText(r, c)));
+    if (FL.cancel) throw new Error('İptal edildi');
+    ts.forEach((t, i) => {
       const n = t.empty ? NaN : parseInt(String(t.text).replace(/[^0-9]/g, ''), 10);
-      if (n >= 1 && n <= 31) votes.set(c - n, (votes.get(c - n) || 0) + 1);
-    }
+      if (n >= 1 && n <= 31) votes.set(cs[i] - n, (votes.get(cs[i] - n) || 0) + 1);
+    });
     for (const [o, v] of votes) if (v > best) { best = v; off = o; hdr = r; }
   }
   const warnings = [];
@@ -734,43 +767,40 @@ async function flAnalyze(progress) {
   }
   const day1 = 1 + off;
   let lastCol = Math.min(C - 1, 31 + off);
-  // 2) Ay / yıl: tablonun üstü ve fotoğrafın üst bölümü
-  progress(0.24, 'Ay ve yıl aranıyor…');
-  let ym = '';
-  try {
-    await eng.text.setParameters({ tessedit_pageseg_mode: '6' });
-    const top = Math.max(0, Math.min(...FL.quad.map((p) => p[1])));
-    const strips = [];
-    if (top > 30) { const s = flCanvas(FL.src.width, top); s.getContext('2d').drawImage(FL.src, 0, 0); strips.push(flScaled(s, 1800).c); }
-    if (hdr > 0) { const b = flCellBox(G, hdr - 1, 0); const s = flCanvas(G.w, Math.max(20, b.y1)); s.getContext('2d').drawImage(FL.warp, 0, 0); strips.push(flScaled(s, 1800).c); }
-    // Tablonun hemen üstündeki şerit (başlık, “AY: … YIL: …”) perspektifi düzeltilerek
-    {
-      const q = FL.quad, f = 0.3, sx = 0.07;
-      const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-      const up = (a, b) => [a[0] - (b[0] - a[0]) * f, a[1] - (b[1] - a[1]) * f];
-      // Yanlara %7 taşan şerit: “AY: … YIL: …” çoğu zaman tablonun sağ ucunda
-      const L0 = lerp(q[0], q[1], -sx), R0 = lerp(q[0], q[1], 1 + sx);
-      const tl = up(L0, lerp(q[3], q[2], -sx)), tr = up(R0, lerp(q[3], q[2], 1 + sx));
-      const cl = (p) => [Math.min(FL.src.width - 1, Math.max(0, p[0])), Math.min(FL.src.height - 1, Math.max(0, p[1]))];
-      if (Math.min(tl[1], tr[1]) > -FL.src.height * 0.08) {
-        const band = flWarp(FL.src, [cl(tl), cl(tr), cl(R0), cl(L0)]);
-        strips.unshift(band);
+  // 2) Ay / yıl: tablonun üstü ve fotoğrafın üst bölümü. Ayrı bir okuyucuyla satırlar okunurken aynı anda aranır (4.66.6);
+  // satırlar 31 güne kadar okunur, ay bulununca fazlası atılır
+  const ymP = (async () => {
+    let found = '';
+    try {
+      const top = Math.max(0, Math.min(...FL.quad.map((p) => p[1])));
+      const strips = [];
+      if (top > 30) { const s = flCanvas(FL.src.width, top); s.getContext('2d').drawImage(FL.src, 0, 0); strips.push(flScaled(s, 1800).c); }
+      if (hdr > 0) { const b = flCellBox(G, hdr - 1, 0); const s = flCanvas(G.w, Math.max(20, b.y1)); s.getContext('2d').drawImage(FL.warp, 0, 0); strips.push(flScaled(s, 1800).c); }
+      // Tablonun hemen üstündeki şerit (başlık, “AY: … YIL: …”) perspektifi düzeltilerek
+      {
+        const q = FL.quad, f = 0.3, sx = 0.07;
+        const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+        const up = (a, b) => [a[0] - (b[0] - a[0]) * f, a[1] - (b[1] - a[1]) * f];
+        // Yanlara %7 taşan şerit: “AY: … YIL: …” çoğu zaman tablonun sağ ucunda
+        const L0 = lerp(q[0], q[1], -sx), R0 = lerp(q[0], q[1], 1 + sx);
+        const tl = up(L0, lerp(q[3], q[2], -sx)), tr = up(R0, lerp(q[3], q[2], 1 + sx));
+        const cl = (p) => [Math.min(FL.src.width - 1, Math.max(0, p[0])), Math.min(FL.src.height - 1, Math.max(0, p[1]))];
+        if (Math.min(tl[1], tr[1]) > -FL.src.height * 0.08) {
+          const band = flWarp(FL.src, [cl(tl), cl(tr), cl(R0), cl(L0)]);
+          strips.unshift(band);
+        }
       }
-    }
-    let txt = '';
-    for (const s of strips) txt += ' ' + (await flRead(eng.text, s)).text;
-    const mo = spFindMonth(txt);
-    // Yıl tek başına yazılmamışsa başlıktaki tarihten (“… ARALIK AYI ÇALIŞMA LİSTESİ 01.12.2026”): ayı tutan tarih (4.66.5)
-    const yr = spFindYear(txt) || (() => { const re = /(?:^|\D)\d{1,2}[./-](\d{1,2})[./-](20[2-9]\d)(?!\d)/g; let m; while ((m = re.exec(txt))) if (+m[1] === mo) return +m[2]; return 0; })();
-    if (mo) ym = `${yr || (FL.ctx.ym ? +FL.ctx.ym.slice(0, 4) : new Date().getFullYear())}-${String(mo).padStart(2, '0')}`;
-    FL.titleText = txt;
-  } catch (e) { /* ay elle seçilir */ }
-  await eng.text.setParameters({ tessedit_pageseg_mode: '7' });
-  const ymRead = !!ym;
-  if (!ym) { ym = FL.ctx.ym || ymNow(); warnings.push('Ay ve yıl fotoğrafta okunamadı; seçili ay kullanıldı. Üstten değiştirebilirsiniz.'); }
-  // Ayın gün sayısı kadar gün sütunu (sağdaki özet sütunları gün sanılmasın). Ay fotoğraftan okunamadıysa 31 güne kadar okunur:
-  // tahmin edilen ay kısaysa (ör. Şubat) sonradan seçilen uzun ayın son günleri boş kalmasın
-  { const [yy, mm] = ym.split('-').map(Number); lastCol = Math.min(lastCol, off + (ymRead ? new Date(yy, mm, 0).getDate() : 31)); }
+      let txt = '';
+      (await Promise.all(strips.map((s) => flRead(eng.title, s)))).forEach((o) => { txt += ' ' + o.text; });
+      const mo = spFindMonth(txt);
+      // Yıl tek başına yazılmamışsa başlıktaki tarihten (“… ARALIK AYI ÇALIŞMA LİSTESİ 01.12.2026”): ayı tutan tarih (4.66.5)
+      const yr = spFindYear(txt) || (() => { const re = /(?:^|\D)\d{1,2}[./-](\d{1,2})[./-](20[2-9]\d)(?!\d)/g; let m; while ((m = re.exec(txt))) if (+m[1] === mo) return +m[2]; return 0; })();
+      if (mo) found = `${yr || (FL.ctx.ym ? +FL.ctx.ym.slice(0, 4) : new Date().getFullYear())}-${String(mo).padStart(2, '0')}`;
+      FL.titleText = txt;
+    } catch (e) { /* ay elle seçilir */ }
+    return found;
+  })();
+  ymP.catch(() => {});
   // 3) Ad sütunu: gün 1’in solundaki en geniş sütun
   let nameCol = -1;
   for (let c = 0; c < day1; c++) if (nameCol < 0 || cols[c] > cols[nameCol]) nameCol = c;
@@ -787,6 +817,10 @@ async function flAnalyze(progress) {
   for (const r of rowsAll) {
     if (FL.cancel) throw new Error('İptal edildi');
     progress(0.28 + 0.68 * (done / Math.max(1, dataCells)), `Satırlar okunuyor (${ppl.length + 1}. kişi)…`);
+    // Ad ve gün hücreleri aynı anda okunur (işçi havuzu)
+    const dayCols = []; for (let c = day1; c <= lastCol; c++) dayCols.push(c);
+    const cellP = Promise.all(dayCols.map((c) => codeCell(r, c).then((t) => { done++; return t; })));
+    cellP.catch(() => {}); // ad “Toplam” çıkıp erken çıkılırsa yakalanmamış hata olmasın
     const nt = await cellText(r, nameCol, eng.text);
     // Ad zayıf okunduysa siyah-beyaz hâliyle bir kez daha (küçük, bulanık adlarda kimi zaman yalnız bu okunuyor — 4.66.5)
     if (!nt.empty && (nt.conf < 60 || flCleanName(nt.text).replace(/[^\p{L}]/gu, '').length < 4)) {
@@ -804,16 +838,20 @@ async function flAnalyze(progress) {
     if (rawName && (FL_STOP.test(fn) || /^(to)?p?lam$|toplam/.test(fn.replace(/ /g, '')))) {
       if (/plam|toplam/.test(fn.replace(/ /g, ''))) {
         totals = {};
-        for (let c = day1; c <= lastCol; c++) { const t = await cellText(r, c); const n = t.empty ? NaN : parseInt(String(t.text).replace(/[^0-9]/g, ''), 10); if (n >= 0) totals[c - off] = n; }
+        await cellP.catch(() => {});
+        const tt = await Promise.all(dayCols.map((c) => cellText(r, c)));
+        tt.forEach((t, i) => { const n = t.empty ? NaN : parseInt(String(t.text).replace(/[^0-9]/g, ''), 10); if (n >= 0) totals[dayCols[i] - off] = n; });
       }
+      await cellP.catch(() => {});
       break;
     }
     const cells = {};
     let any = 0, valid = 0;
-    for (let c = day1; c <= lastCol; c++) {
-      const day = c - off;
-      const t = await codeCell(r, c);
-      done++;
+    const got = await cellP;
+    if (FL.cancel) throw new Error('İptal edildi');
+    for (let k = 0; k < dayCols.length; k++) {
+      const day = dayCols[k] - off;
+      const t = got[k];
       if (t.empty) continue;
       any++;
       const s = t.snap;
@@ -838,6 +876,18 @@ async function flAnalyze(progress) {
     if (sug[0] && sug[0].sim >= 0.86 && (!sug[1] || sug[1].sim < sug[0].sim - 0.06)) { name = sug[0].name; nameSt = sug[0].sim >= 0.999 ? 'ok' : 'matched'; }
     ppl.push({ name, raw: rawName, nameSt, sug, nameBox: nt.b, cells, listed, row: r });
   }
+  // Ay / yıl (satırlarla aynı anda arandı)
+  let ym = await ymP;
+  const ymRead = !!ym;
+  if (!ym) { ym = FL.ctx.ym || ymNow(); warnings.push('Ay ve yıl fotoğrafta okunamadı; seçili ay kullanıldı. Üstten değiştirebilirsiniz.'); }
+  // Ayın gün sayısı kadar gün sütunu (sağdaki özet sütunları gün sanılmasın). Ay fotoğraftan okunamadıysa 31 güne kadar okunur:
+  // tahmin edilen ay kısaysa (ör. Şubat) sonradan seçilen uzun ayın son günleri boş kalmasın
+  {
+    const [yy, mm] = ym.split('-').map(Number), dim = ymRead ? new Date(yy, mm, 0).getDate() : 31;
+    lastCol = Math.min(lastCol, off + dim);
+    ppl.forEach((p) => Object.keys(p.cells).forEach((d) => { if (+d > dim) delete p.cells[d]; }));
+    if (totals) Object.keys(totals).forEach((d) => { if (+d > dim) delete totals[d]; });
+  }
   // Belirsiz saat aralıkları: tam ve temiz yazılmış (“08:00 16:30”) ve aynı kod tabloda en az 3 hücrede kesin okunduysa kesin
   // sayılır (ekran fotoğrafında iki okuyucu sık ayrışıyor; okunan değer doğru olduğu halde yarısı “belirsiz” çıkıyordu — 4.66.5)
   {
@@ -854,8 +904,9 @@ async function flAnalyze(progress) {
     for (let c = lastCol + 1; c < Math.min(C, lastCol + 7); c++) {
       const v = [];
       let sc = 0;
-      for (const p of ppl) {
-        const t = await cellText(p.row, c);
+      const ts = await Promise.all(ppl.map((p) => cellText(p.row, c)));
+      for (let i = 0; i < ppl.length; i++) {
+        const p = ppl[i], t = ts[i];
         const n = t.empty ? null : parseInt(String(t.text).replace(/[^0-9]/g, ''), 10);
         v.push(Number.isFinite(n) ? n : null);
         const h0 = Object.entries(p.cells).reduce((a, [d, x]) => a + flHours(x.code, dict), 0);
@@ -949,6 +1000,9 @@ async function flTake(file) {
     toast(e.message || 'Fotoğraf açılamadı', 'err');
     FL.step = 1;
   }
+  // Tablo otomatik bulunduysa okuma kendiliğinden başlar (4.66.6); “Vazgeç” köşe adımına döner. Bulunamazsa köşeler elle.
+  if (FL.step === 2 && FL.autoFound) { FL.auto = true; flRun(); return; }
+  FL.auto = false;
   flDraw();
 }
 
@@ -1036,11 +1090,11 @@ ACT['fl-rot'] = (el) => {
 ACT['fl-auto'] = () => { const q = flAutoQuad(FL.src); if (q) { FL.quad = q; FL.autoFound = true; flPlace(); toast('Tablo kenarları bulundu'); } else toast('Tablo kenarları otomatik bulunamadı; köşeleri elle yerleştirin.', 'err'); };
 ACT['fl-all'] = () => { FL.quad = flFullQuad(FL.src, 0.01); flPlace(); };
 ACT['fl-retake'] = (el, e) => { if (e) e.preventDefault(); FL.step = 1; FL.res = null; flDraw(); };
-ACT['fl-go'] = () => flRun();
+ACT['fl-go'] = () => { FL.auto = false; flRun(); };
 
 /* ---- 3) Oku ---- */
 function flDrawRead(w) {
-  setHTML(w, html`${flStepsBar()}<div class="fl-center fl-reading"><div class="progress" style="width:min(420px,90%)"><span id="flBar" style="width:2%"></span></div><p class="small" id="flMsg">Hazırlanıyor…</p><p class="tiny faint">Okuma bu cihazda yapılır; listenin büyüklüğüne göre 20–60 saniye sürebilir.</p><button class="btn sm" data-act="fl-cancel">Vazgeç</button></div>`);
+  setHTML(w, html`${flStepsBar()}<div class="fl-center fl-reading"><div class="progress" style="width:min(420px,90%)"><span id="flBar" style="width:2%"></span></div><p class="small" id="flMsg">Hazırlanıyor…</p><p class="tiny faint">Okuma bu cihazda yapılır; listenin büyüklüğüne göre 20–60 saniye sürebilir.</p>${FL.auto ? html`<p class="tiny muted" data-fl-autorun>Tablo otomatik bulundu ve okunuyor. Köşeleri düzeltmek isterseniz “Vazgeç”e basın.</p>` : ''}<button class="btn sm" data-act="fl-cancel">Vazgeç</button></div>`);
 }
 ACT['fl-cancel'] = () => { FL.cancel = true; };
 async function flRun() {
@@ -1090,7 +1144,11 @@ function flFinish() {
   const W = R.warnings.slice();
   const nCells = R.people.reduce((a, p) => a + Object.keys(p.cells).length, 0);
   if (!R.people.length) W.unshift('Hiç kişi satırı okunamadı.');
-  if (nCells && (unsure.length + bad.length) / nCells > 0.12) W.unshift(`Hücrelerin %${Math.round((unsure.length + bad.length) / nCells * 100)}’i belirsiz: fotoğraf yeterince net değil. Daha yakından, aydınlık ve dik açıyla yeniden çekmeniz önerilir.`);
+  // Okuma kendiliğinden başladıysa kırpma adımındaki fotoğraf kalitesi uyarıları burada
+  if (FL.auto && FL.qual && FL.qual.warn.length) FL.qual.warn.forEach((t) => W.push(t));
+  const scr = !!(FL.scr && FL.scr.screen);
+  if (scr) W.push('Ekran fotoğrafı: ekranın piksel deseni bazı rakamları bozabilir; sarı hücreleri kontrol edin. Hatasız sonuç için Excel dosyasının kendisini yükleyebilirsiniz.');
+  if (nCells && (unsure.length + bad.length) / nCells > (scr ? 0.25 : 0.12)) W.unshift(`Hücrelerin %${Math.round((unsure.length + bad.length) / nCells * 100)}’i belirsiz: fotoğraf yeterince net değil. Daha yakından, aydınlık ve dik açıyla yeniden çekmeniz önerilir.`);
   const noName = R.people.filter((p) => !p.name).length;
   if (noName) W.push(`${noName} satırda ad okunamadı; adı yazın ya da satırı silin.`);
   if (rowsOff.length) W.push(`${rowsOff.length} kişide okunan saat, listedeki “Çalıştığı saat” ile tutmuyor (satır kırmızı). O satırdaki hücreleri kontrol edin.`);
@@ -1134,7 +1192,7 @@ function flDrawReview(w) {
         <label class="small row" style="gap:6px">Ay <select class="select" data-change="fl-month" style="width:auto">${TR_MONTHS.map((t, i) => html`<option value="${i + 1}" ${i + 1 === m ? raw('selected') : ''}>${t}</option>`)}</select><input class="input" type="number" min="2020" max="2099" value="${y}" data-change="fl-year" style="width:84px"></label>
         ${todo ? html`<button class="btn sm primary" data-act="fl-next">${icon('chevR', 'sm')}<span>Sıradaki kontrol (${todo})</span></button>` : html`<span class="fl-chip ok">${icon('checkCircle', 'sm')}Kontrol edilecek hücre yok</span>`}
       </div>
-      ${R.view.warn.length ? html`<div class="mk-box warn fl-qual">${icon('alert', 'sm')}<div><ul>${R.view.warn.map((t) => html`<li>${t}</li>`)}</ul>${R.view.warn.some((t) => /net değil|okunamadı/.test(t)) ? html`<a href="#" data-act="fl-retake" class="tiny">Fotoğrafı yeniden çek</a>` : ''}</div></div>` : ''}
+      ${R.view.warn.length ? html`<div class="mk-box warn fl-qual">${icon('alert', 'sm')}<div><ul>${R.view.warn.map((t) => html`<li>${t}</li>`)}</ul><div class="row wrap" style="gap:12px">${R.view.warn.some((t) => /net değil|okunamadı/.test(t)) ? html`<a href="#" data-act="fl-retake" class="tiny">Fotoğrafı yeniden çek</a>` : ''}${FL.scr && FL.scr.screen ? html`<a href="#" data-act="fl-excel" class="tiny" data-fl-screen>Excel dosyasını yükle</a>` : ''}</div></div></div>` : ''}
       <div class="fl-legend tiny"><span><span class="lg unsure"></span>Belirsiz</span><span><span class="lg bad"></span>Okunamadı</span><span><span class="lg edited"></span>Düzeltildi</span><span><span class="lg we"></span>Hafta sonu</span><span class="desk-only">· Hücreye dokununca fotoğraftaki hali büyütülmüş görünür.</span></div>
       <div class="fl-grid-wrap"><table class="fl-grid">
         <thead><tr><th class="fl-n">#</th><th class="fl-name">Ad Soyad</th>${days.map((d) => html`<th class="${isWe(d) ? 'we' : ''} ${R.view.colsOff.includes(d) ? 'off' : ''}"><b>${d}</b><i>${WD[new Date(y, m - 1, d).getDay()]}</i></th>`)}<th class="fl-h">Saat</th>${R.people.some((p) => p.listed != null) ? html`<th class="fl-h" title="Listede yazan çalıştığı saat">Liste</th>` : ''}</tr></thead>

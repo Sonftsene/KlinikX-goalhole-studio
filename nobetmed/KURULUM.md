@@ -1527,3 +1527,8 @@ Bilgisayar ekranındaki Excel listesinin telefonla çekilmiş fotoğrafı da art
 - Ekran fotoğrafı ölçüsü biraz duyarlılaştırıldı (tekrar ≥ 0,25).
 
 **Buçuklu saatler** (hem fotoğrafta hem Excel / Google Sheets yüklemesinde): “08:00-16:30”, “7.30-19.30” gibi dakikalı aralıklar artık tanınır; başlangıç / bitiş saati dakikasıyla kaydedilir, süre tam saate aşağı yuvarlanır (08:00-16:30 = 8 saat; yarım saat genelde ihtiyaç ve dinlenme molasıdır). Önceden bu kodlar süresiz (0 saat) sayılıyordu. Kontrol ekranında uzun kodlar hücrede iki satır gösterilir.
+
+## 99. Fotoğraftan liste: kendiliğinden okuma ve hız (4.66.6)
+- **Okuma kendiliğinden başlar:** fotoğraf seçilince tablo kenarları otomatik bulunursa “Tabloyu oku”ya basmak gerekmez. Okuma sırasında **Vazgeç** köşe adımına döner (köşeleri düzeltip yeniden okutmak için). Kenarlar bulunamazsa köşe adımı eskisi gibi açılır.
+- **Ekran fotoğrafı uyarısı okumayı durdurmaz:** sonuç ekranında “sarı hücreleri kontrol edin” bilgisi ve “Excel dosyasını yükle” bağlantısı olarak görünür. Fotoğraf kalitesi uyarıları da (bulanık, karanlık) sonuç ekranına taşınır.
+- **Daha hızlı:** hücreler artık birkaç OCR okuyucusuyla aynı anda okunur (telefonun çekirdek sayısına göre her tür için 1–3), ay / yıl başlığı ayrı bir okuyucuyla satırlarla aynı anda aranır. OCR dosyaları (~9 MB) ilk okuyucu hazırlanırken bir kez indirilir, diğerleri önbellekten alır. Ekran fotoğrafı en çok 2400 px genişliğe düzleştirilir: hem daha hızlı okunur hem ekranın piksel deseni yumuşar (12 MP ekran fotoğrafında belirsiz hücre oranı belirgin azaldı).

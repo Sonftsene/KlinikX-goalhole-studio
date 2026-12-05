@@ -101,17 +101,17 @@ try {
   await A.locator('[data-act=fl-open]').first().click();
   await A.locator('.fl-pick').waitFor();
   if ((await A.locator('.fl-big input[capture=environment]').count()) !== 1) fail('kamera ile çekme seçeneği yok');
+  const t0 = Date.now();
   await A.locator('.fl-big input:not([capture])').setInputFiles({ name: 'liste.jpg', mimeType: 'image/jpeg', buffer: photo });
-  await A.locator('#flStage .fl-h').first().waitFor({ timeout: 20000 });
-  const auto = await A.evaluate(() => ({ found: FL.autoFound, quad: FL.quad.map((p) => p.map(Math.round)), w: FL.src.width, h: FL.src.height }));
-  if (await A.locator('[data-fl-screen]').count()) fail('kâğıt liste fotoğrafı ekran fotoğrafı sanıldı: ' + JSON.stringify(await A.evaluate(() => FL.scr)));
+  // 4.66.6: tablo bulununca okuma düğmeye basmadan başlar
+  await A.locator('[data-fl-autorun]').waitFor({ timeout: 20000 }).catch(() => fail('tablo bulununca okuma kendiliğinden başlamadı'));
+  const auto = await A.evaluate(() => ({ found: FL.autoFound, quad: FL.quad.map((p) => p.map(Math.round)), w: FL.src.width, h: FL.src.height, scr: FL.scr }));
+  if (auto.scr && auto.scr.screen) fail('kâğıt liste fotoğrafı ekran fotoğrafı sanıldı: ' + JSON.stringify(auto.scr));
   if (!auto.found) fail('tablo köşeleri otomatik bulunamadı: ' + JSON.stringify(auto));
-  await A.screenshot({ path: path.join(OUT, 'foto-kirp.png') });
-  step(`fotoğraf açıldı (${auto.w}×${auto.h}); tablo köşeleri ${auto.found ? 'otomatik bulundu' : 'bulunamadı'}`);
+  await A.screenshot({ path: path.join(OUT, 'foto-okunuyor.png') });
+  step(`fotoğraf açıldı (${auto.w}×${auto.h}); tablo köşeleri otomatik bulundu ve okuma düğmeye basmadan başladı`);
 
   // ---- 2) Okuma ----
-  const t0 = Date.now();
-  await A.click('[data-act=fl-go]');
   await A.locator('.fl-grid').waitFor({ timeout: 240000 });
   const secs = Math.round((Date.now() - t0) / 1000);
   await A.screenshot({ path: path.join(OUT, 'foto-kontrol.png') });
@@ -212,9 +212,10 @@ try {
   const measure = async (photo, label, E = exp) => {
     await A.evaluate(() => flOpen({ rosterId: S.rosters[0].id, ym: '2025-01' })); // seçili ay farklı: ay fotoğraftan okunmalı
     await A.locator('.fl-big input:not([capture])').setInputFiles({ name: label + '.jpg', mimeType: 'image/jpeg', buffer: photo });
-    await A.locator('#flStage .fl-h').first().waitFor({ timeout: 20000 });
+    // Tablo bulunduysa okuma kendiliğinden başlar; bulunamazsa kırpma adımında “Tabloyu oku”
+    await Promise.race([A.locator('#flStage .fl-h').first().waitFor({ timeout: 20000 }), A.locator('.fl-reading').waitFor({ timeout: 20000 }), A.locator('.fl-grid').waitFor({ timeout: 20000 })]);
     const q = await A.evaluate(() => ({ warn: FL.qual.warn, auto: FL.autoFound }));
-    await A.click('[data-act=fl-go]');
+    if (await A.locator('#flStage .fl-h').count()) await A.click('[data-act=fl-go]');
     await Promise.race([A.locator('.fl-grid').waitFor({ timeout: 240000 }), A.locator('.mk-box.err').waitFor({ timeout: 240000 })]);
     const res = await A.evaluate(() => FL.res && FL.step === 4 ? { ym: FL.res.ym, warn: FL.res.view.warn, people: FL.res.people.map((p) => ({ name: p.name, cells: Object.fromEntries(Object.entries(p.cells).map(([d, c]) => [d, { code: c.code, st: c.st }])) })) } : null);
     const errBox = res ? null : await A.locator('.mk-box.err').innerText().catch(() => '');
@@ -263,6 +264,12 @@ try {
     await A.goto(BASE + '#/nobet/' + rid); await A.locator('[data-act=fl-open]').first().waitFor({ timeout: 15000 });
     await A.locator('[data-act=fl-open]').first().click(); await A.locator('.fl-pick').waitFor();
     await A.locator('.fl-big input:not([capture])').setInputFiles({ name: 'ekran.jpg', mimeType: 'image/jpeg', buffer: scr });
+    // Okuma kendiliğinden başladıysa “Vazgeç”: köşe adımına döner, uyarı orada
+    await Promise.race([A.locator('[data-fl-screen]').waitFor({ timeout: 20000 }), A.locator('[data-fl-autorun]').waitFor({ timeout: 20000 })]).catch(() => {});
+    if (await A.locator('[data-fl-autorun]').count()) {
+      await A.click('[data-act=fl-cancel]');
+      await A.locator('#flStage .fl-h').first().waitFor({ timeout: 60000 }).catch(() => fail('“Vazgeç” köşe adımına dönmedi'));
+    }
     await A.locator('[data-fl-screen]').waitFor({ timeout: 20000 }).catch(() => fail('ekran fotoğrafı uyarısı çıkmadı: ' + 'ölçüm'));
     const sm = await A.evaluate(() => FL.scr);
     await A.screenshot({ path: path.join(OUT, 'foto-ekran-uyari.png') });
