@@ -205,6 +205,14 @@ try {
   if (rb.to !== CUR || fs.existsSync(path.join(SITE, 'assets/guncelleme-deneme.txt'))) fail('geri alma eksik');
   if (php('echo file_get_contents(NM_ROOT . "/inc/bootstrap.php");').indexOf(`const NM_VERSION = '${CUR}';`) < 0) fail('geri almada sürüm dönmedi');
   step(`geri alma: ${NEXT} → ${CUR}, yeni dosya kaldırıldı`);
+  // Geri almada sw.js de eski sürüme döner: açık sayfalar servis çalışanı yenilenince kendiliğinden yeniden yüklenir (4.66.12). Bekle.
+  for (const pg of [E.p, UP.p]) {
+    await pg.waitForTimeout(1500);
+    await pg.reload().catch(() => {});
+    await pg.waitForFunction(() => typeof S !== 'undefined' && S.me, null, { timeout: 15000 }).catch(() => {});
+    await swSettled(pg);
+    await pg.waitForLoadState('load').catch(() => {});
+  }
 
   // ---- 7) Bakım modu (elle güncelleme) ----
   const mi = await apiCall(UP.p, pre + '.maint', { minutes: 5 });
