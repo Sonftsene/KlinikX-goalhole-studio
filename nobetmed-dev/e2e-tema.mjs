@@ -59,26 +59,37 @@ try {
   if (await T1.p.locator('#themeTip').count()) fail('açık temada tema bilgisi gösterildi');
   step('varsayılan: sistemi koyu olan telefonda bile açık tema; gece / gündüz düğmesi telefonda profilin yanında, taşma yok');
 
-  // ---- 2) Düğmeyle koyu tema: hesaba kaydolur, başka cihazda koyu açılır ve bir kez bilgi gösterilir ----
+  // ---- 2) Düğmeyle koyu tema: hesaba kaydolur, başka cihazda koyu açılır; düğmeyi kendisi kullanan kişiye bilgi gösterilmez ----
   await T1.p.click('#themeBtn');
   if (await theme(T1.p) !== 'dark') fail('düğmeyle koyu temaya geçilmedi');
   await T1.p.waitForTimeout(900); // tercih kaydı (gecikmeli)
   const T1b = await ctx('tema1-ikinci-cihaz');
   await login(T1b.p, `tema1-${stamp}@test.com`, 'TemaSifre1234');
   if (await theme(T1b.p) !== 'dark') fail('koyu tema seçimi ikinci cihaza gelmedi');
-  await T1b.p.locator('#themeTip').waitFor({ timeout: 6000 }).catch(() => fail('koyu temada “buradan değiştirebilirsiniz” bilgisi çıkmadı'));
-  if (!/Koyu temadasınız/.test(await T1b.p.locator('#themeTip').innerText().catch(() => ''))) fail('tema bilgisi metni');
-  await T1b.p.screenshot({ path: path.join(OUT, 'tema-koyu-bilgi.png') });
-  await T1b.p.reload(); await T1b.p.locator('#view').waitFor(); await T1b.p.waitForTimeout(1800);
-  if (await T1b.p.locator('#themeTip').count()) fail('tema bilgisi ikinci kez gösterildi');
-  if (await theme(T1b.p) !== 'dark') fail('bilgi gösterilince kişinin koyu seçimi değişti');
-  // 4.66.10: bilgi hesapta “görüldü”; üçüncü cihazda (boş tarayıcı belleği) yeniden çıkmaz
-  const T1c = await ctx('tema1-ucuncu-cihaz');
-  await login(T1c.p, `tema1-${stamp}@test.com`, 'TemaSifre1234');
-  await T1c.p.waitForTimeout(2000);
-  if (await T1c.p.locator('#themeTip').count()) fail('tema bilgisi başka cihazda (bellek boşken) yeniden çıktı');
-  await T1c.c.close();
-  step('koyu tema hesaba kaydoldu; ikinci cihazda koyu açıldı, “gündüz temasına buradan geçebilirsiniz” bilgisi bir kez çıktı (üçüncü cihazda yeniden çıkmadı), seçim değişmedi');
+  await T1b.p.waitForTimeout(2200);
+  if (await T1b.p.locator('#themeTip').count()) fail('temayı düğmeyle kendisi değiştiren kişiye “buradan değiştirebilirsiniz” bilgisi gösterildi');
+  step('koyu tema hesaba kaydoldu, ikinci cihazda koyu açıldı; düğmeyi kendisi kullandığı için bilgi gösterilmedi');
+
+  // ---- 2b) Koyu temada açılan (düğmeyi kullanmamış) kişiye bilgi bir kez; hesapta hatırlanır, başka cihazda yeniden çıkmaz (4.66.10) ----
+  await mk(3);
+  const T3 = await ctx('tema3');
+  await login(T3.p, `tema3-${stamp}@test.com`, 'GeciciSifre123');
+  await call(T3.p, 'me.prefs.save', { kind: 'ui', value: { theme: 'dark' } }); // eski sürümde / başka yerden seçilmiş koyu tema
+  const T3b = await ctx('tema3-ikinci-cihaz');
+  await login(T3b.p, `tema3-${stamp}@test.com`, 'TemaSifre1234');
+  if (await theme(T3b.p) !== 'dark') fail('hesaptaki koyu tema ikinci cihazda açılmadı');
+  await T3b.p.locator('#themeTip').waitFor({ timeout: 6000 }).catch(() => fail('koyu temada “buradan değiştirebilirsiniz” bilgisi çıkmadı'));
+  if (!/Koyu temadasınız/.test(await T3b.p.locator('#themeTip').innerText().catch(() => ''))) fail('tema bilgisi metni');
+  await T3b.p.screenshot({ path: path.join(OUT, 'tema-koyu-bilgi.png') });
+  await T3b.p.reload(); await T3b.p.locator('#view').waitFor(); await T3b.p.waitForTimeout(1800);
+  if (await T3b.p.locator('#themeTip').count()) fail('tema bilgisi ikinci kez gösterildi');
+  if (await theme(T3b.p) !== 'dark') fail('bilgi gösterilince kişinin koyu seçimi değişti');
+  const T3c = await ctx('tema3-ucuncu-cihaz');
+  await login(T3c.p, `tema3-${stamp}@test.com`, 'TemaSifre1234');
+  await T3c.p.waitForTimeout(2200);
+  if (await T3c.p.locator('#themeTip').count()) fail('tema bilgisi başka cihazda (bellek boşken) yeniden çıktı');
+  for (const x of [T3, T3b, T3c]) await x.c.close();
+  step('koyu temada açılan kişiye “gündüz temasına buradan geçebilirsiniz” bilgisi bir kez çıktı; yenileyince ve üçüncü cihazda (bellek boşken) yeniden çıkmadı, seçim değişmedi');
 
   // ---- 3) Önceden seçim yapanlara dokunulmaz ----
   // a) Cihazda “koyu” kayıtlı (eski sürümden): koyu kalır

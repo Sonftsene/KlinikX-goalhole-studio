@@ -150,7 +150,8 @@ ACT['pf-reset'] = () => {
 // Eski görünüm kartının düğmeleri de hesaba kaydetsin
 ACT.fs = (el) => { prefsRemember({ fs: el.dataset.v === 'lg' ? 'lg' : '' }); $$('[data-act=fs]').forEach((b) => b.classList.toggle('on', b === el)); };
 ACT['theme-set'] = (el) => { prefsRemember({ theme: el.dataset.v }); $$('[data-act=theme-set]').forEach((b) => b.classList.toggle('on', b === el)); };
-ACT.theme = () => { prefsRemember({ theme: isDark() ? 'light' : 'dark' }); themeTipClose(); };
+// Düğmeyi kendisi kullanan kişi yerini biliyor: “buradan değiştirebilirsiniz” bilgisi ona artık gösterilmez (4.66.10)
+ACT.theme = () => { prefsRemember({ theme: isDark() ? 'light' : 'dark' }); themeTipClose(); lsSet('nm-theme-tip', '1'); uiSeenMark('themetip'); };
 /**
  * Koyu temadaki kişiye bir kez küçük bilgi (4.65.0): temayı nereden değiştireceği. Seçimine dokunulmaz.
  * Tema düğmesi gizlenmişse (Ana sayfa düzeni) Hesabım › Görünüm gösterilir.
