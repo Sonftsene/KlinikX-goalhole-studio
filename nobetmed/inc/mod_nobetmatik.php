@@ -313,36 +313,93 @@ function nmx_swap_body(array $q, string $action, bool $email): array
  */
 function nmx_outbox(int $limit = 30): int
 {
-    $links = array_filter(nmx_links(), fn($x) => is_array($x) && !empty($x['bk_url']) && !empty($x['bk_key']));
+    // Silinmiş listelerin bağlantıları temizlenir
+    $all = nmx_links();
+    $gone = array_filter(array_keys($all), fn($k) => !val('SELECT 1 FROM rosters WHERE id = ?', [(int)$k]));
+    if ($gone) { foreach ($gone as $k) unset($all[$k]); nmx_links_put($all); }
+    $links = array_filter($all, fn($x) => is_array($x) && !empty($x['bk_url']) && !empty($x['bk_key']));
     if (!$links) return 0;
     $sent = json_decode((string)setting('nmx_sent', ''), true);
     $sent = is_array($sent) ? $sent : [];
     $n = 0; $tried = 0; $dirty = false;
+    // Tek olay: $key gönderim kaydı (değişim: id, istek: r{id}); $want eylem; 422 (veri hatalı) kalıcı ret sayılır, aynı eylem yeniden denenmez
+    $send = function (string $rid, array $L, string $key, string $want, array $body, string $label) use (&$sent, &$n, &$tried, &$dirty, $limit): bool {
+        $prev = (string)($sent[$key]['a'] ?? '');
+        if ($want === $prev) return true;
+        if (($sent[$key]['x'] ?? '') === $want) return true; // NöbetMatik kalıcı olarak reddetti
+        $f = (int)($sent[$key]['f'] ?? 0);
+        if ($f && time() - (int)($sent[$key]['t'] ?? 0) < min(6 * 3600, 60 * (2 ** min($f, 8)))) return true; // başarısızsa artan bekleme
+        if (++$tried > $limit) return false;
+        [$ok, $code, $msg] = nmx_post($L, $body);
+        $dirty = true;
+        $sent[$key] = $ok ? ['a' => $want, 't' => time()]
+            : ($code === 422 ? ['a' => $prev, 'x' => $want, 't' => time(), 'e' => mb_substr($msg, 0, 160)] : ['a' => $prev, 'f' => $f + 1, 't' => time(), 'e' => mb_substr($msg, 0, 160)]);
+        $l = nmx_links();
+        if (isset($l[$rid])) { $l[$rid] = array_merge($l[$rid], ['bk_last_at' => now(), 'bk_last_ok' => $ok, 'bk_last_msg' => mb_substr($label . ': ' . $msg, 0, 300)]); nmx_links_put($l); }
+        if ($ok) $n++;
+        return true;
+    };
+    $tk = function_exists('nm_tenant') ? (string)(nm_tenant()['tkey'] ?? '') : '';
     foreach ($links as $rid => $L) {
+        $rid = (string)$rid;
         $since = (string)($L['bk_at'] ?? now());
+        $em = !empty($L['em']);
+        // 1) Nöbet değişimleri ve devirler
         $rows = all("SELECT * FROM swap_requests WHERE (roster_id = ? OR to_roster_id = ?) AND status IN ('accepted', 'applied', 'cancelled') AND decided_at >= ? ORDER BY id LIMIT 200", [(int)$rid, (int)$rid, $since]);
         foreach ($rows as $q) {
-            $id = (string)(int)$q['id'];
-            $prev = $sent[$id]['a'] ?? '';
+            $key = (string)(int)$q['id'];
+            $prev = (string)($sent[$key]['a'] ?? '');
             $want = $q['status'] === 'cancelled' ? ($prev === 'accepted' ? 'cancelled' : '') : 'accepted';
-            if ($want === '' || $want === $prev) continue;
-            $f = (int)($sent[$id]['f'] ?? 0);
-            if ($f && time() - (int)($sent[$id]['t'] ?? 0) < min(6 * 3600, 60 * (2 ** min($f, 8)))) continue; // başarısızsa artan bekleme
-            if (++$tried > $limit) break 2;
-            [$ok, $code, $msg] = nmx_post($L, nmx_swap_body($q, $want, !empty($L['em'])));
-            $dirty = true;
-            $sent[$id] = $ok ? ['a' => $want, 't' => time()] : ['a' => $prev, 'f' => $f + 1, 't' => time(), 'e' => mb_substr($msg, 0, 160)];
-            $l = nmx_links();
-            if (isset($l[(string)$rid])) { $l[(string)$rid] = array_merge($l[(string)$rid], ['bk_last_at' => now(), 'bk_last_ok' => $ok, 'bk_last_msg' => mb_substr(($want === 'cancelled' ? 'İptal' : 'Değişim') . ' · ' . $q['from_name'] . ' – ' . $q['to_name'] . ': ' . $msg, 0, 300)]); nmx_links_put($l); }
-            if ($ok) $n++;
+            if ($want === '') continue;
+            if (!$send($rid, $L, $key, $want, nmx_swap_body($q, $want, $em), ($want === 'cancelled' ? 'İptal' : 'Değişim') . ' · ' . $q['from_name'] . ' – ' . $q['to_name'])) break 2;
+        }
+        // 2) Onaylanan nöbet istekleri (Boşluk = nöbet istemiyor, Yıllık izin); onay geri alınır ya da istek silinirse iptali (4.66.11)
+        if (!nmx_has_requests()) continue;
+        $one = count($links) === 1;
+        $rq = all("SELECT s.*, p.roster_id AS p_roster, p.ym FROM shift_requests s JOIN req_periods p ON p.id = s.period_id
+            WHERE s.status = 'approved' AND s.decided_at >= ? AND (s.roster_id = ? OR (s.roster_id IS NULL AND p.roster_id = ?)" . ($one ? ' OR (s.roster_id IS NULL AND p.roster_id IS NULL)' : '') . ") ORDER BY s.id LIMIT 300", [$since, (int)$rid, (int)$rid]);
+        $live = [];
+        foreach ($rq as $x) {
+            $key = 'r' . (int)$x['id'];
+            $live[$key] = true;
+            if (!$send($rid, $L, $key, 'request', nmx_req_body($x, 'request', $em, $tk), 'İstek · ' . $x['name'] . ' ' . swap_fmt_date((string)$x['date']))) break 2;
+        }
+        // Gönderilmiş ama artık onaylı olmayan (reddedilen, beklemeye alınan, silinen) istekler
+        foreach ($sent as $key => $st) {
+            if (!is_string($key) || $key[0] !== 'r' || ($st['a'] ?? '') !== 'request' || isset($live[$key]) || ($st['l'] ?? $rid) !== $rid) continue;
+            $x = one('SELECT s.*, p.roster_id AS p_roster, p.ym FROM shift_requests s JOIN req_periods p ON p.id = s.period_id WHERE s.id = ?', [(int)substr($key, 1)]);
+            if ($x && $x['status'] === 'approved') continue;
+            $x = $x ?: ($st['b'] ?? null); // silinmişse gönderilirken saklanan özet
+            if (!$x) continue;
+            if (!$send($rid, $L, $key, 'request_cancelled', nmx_req_body($x, 'request_cancelled', $em, $tk), 'İstek geri çekildi · ' . ($x['name'] ?? ''))) break 2;
         }
     }
     if ($dirty) {
-        // Eski kayıtlar budanır (60 gün)
-        if (count($sent) > 2000) $sent = array_slice($sent, -1500, null, true);
-        set_setting('nmx_sent', json_encode((object)$sent));
+        // Silinen istek iptal edilebilsin diye gönderilen isteğin özeti (ad, gün, tür) ve bağlantısı saklanır
+        foreach ($sent as $key => &$st) if (is_string($key) && $key[0] === 'r' && ($st['a'] ?? '') === 'request' && empty($st['b'])) {
+            $x = one('SELECT s.id, s.name, s.date, s.kind, s.user_id, s.roster_id, p.roster_id AS p_roster, p.ym FROM shift_requests s JOIN req_periods p ON p.id = s.period_id WHERE s.id = ?', [(int)substr($key, 1)]);
+            if ($x) { $st['b'] = $x; $st['l'] = (string)($x['roster_id'] ?: ($x['p_roster'] ?: array_key_first($links))); }
+        }
+        unset($st);
+        if (count($sent) > 3000) $sent = array_slice($sent, -2500, null, true);
+        set_setting('nmx_sent', json_encode((object)$sent, JSON_UNESCAPED_UNICODE));
     }
     return $n;
+}
+
+function nmx_has_requests(): bool
+{
+    static $h = null;
+    if ($h === null) { try { val('SELECT 1 FROM shift_requests LIMIT 1'); $h = true; } catch (Throwable $e) { $h = false; } }
+    return $h;
+}
+/** Nöbet isteği → NöbetMatik bildirimi (gerekçe / not gönderilmez: sağlık gibi kişisel bilgi içerebilir) */
+function nmx_req_body(array $x, string $action, bool $email, string $tk): array
+{
+    $d = (string)$x['date'];
+    return ['action' => $action, 'externalId' => 'dupcii-' . ($tk !== '' ? $tk . '-' : '') . 'r' . (int)$x['id'], 'period' => substr($d, 0, 7),
+        'person' => nmx_person((string)$x['name'], (int)($x['user_id'] ?? 0) ?: null, $email), 'day' => (int)substr($d, 8, 2), 'date' => $d,
+        'type' => ($x['kind'] ?? '') === 'izin' ? 'leave' : 'off', 'source' => 'dupcii'];
 }
 
 /** Değişimle ilgili bir işlemden sonra (yanıt gittikten sonra) hemen gönder */
@@ -403,7 +460,7 @@ function a_nmx_back_test(): void
 $GLOBALS['NM_GET']['nmx.push'] = 'a_nmx_push';
 $GLOBALS['NM_JOBS']['nmx_outbox'] = function () { return nmx_outbox(30) ?: null; };
 // Değişim / devir / ekstra nöbet / ilan işlemlerinden ve liste güncellemesinden (listeye işlendi) sonra hemen dene
-if (preg_match('/^(swap\.|extra\.|market\.|listing\.|callout\.|rosters\.(shifts|upload)|plan\.)/', (string)($_GET['action'] ?? '')) && PHP_SAPI !== 'cli') {
+if (preg_match('/^(swap\.|extra\.|market\.|listing\.|callout\.|req\.|rosters\.(shifts|upload)|plan\.)/', (string)($_GET['action'] ?? '')) && PHP_SAPI !== 'cli') {
     foreach (nmx_links() as $x) if (is_array($x) && !empty($x['bk_key'])) { nmx_kick(); break; }
 }
 

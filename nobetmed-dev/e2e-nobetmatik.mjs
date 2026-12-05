@@ -270,6 +270,25 @@ try {
     await A.locator('[data-nmx-backlast]').waitFor({ timeout: 8000 }).catch(() => {});
     const bl = await A.locator('[data-nmx-backlast]').innerText().catch(() => '');
     if (!/İptal/.test(bl)) fail('pencerede son geri bildirim görünmüyor: ' + bl);
+    // Onaylanan nöbet isteği (4.66.11): “Boşluk” → type off; onay geri alınınca request_cancelled; not gönderilmez
+    const rqd = `${ym}-10`;
+    const rqid = String(execFileSync('php', ['-r', `chdir($argv[1]); require 'inc/bootstrap.php';
+      $rid = (int)val("SELECT id FROM rosters WHERE name = 'NöbetMatik bağlı' ORDER BY id DESC LIMIT 1");
+      q("INSERT INTO req_periods (ym, roster_id, deadline, status, created_at) VALUES (?, ?, NULL, 'open', ?)", [substr($argv[3], 0, 7), $rid, now()]);
+      $pid = insert_id();
+      q("INSERT INTO shift_requests (period_id, user_id, name, roster_id, date, kind, note, status, decided_at, created_at) VALUES (?, ?, ?, NULL, ?, 'bosluk', 'özel gerekçe', 'approved', ?, ?)", [$pid, (int)$argv[2], $argv[4], $argv[3], now(), now()]);
+      echo insert_id();`, SITE, String(uid), rqd, exp[1].name])).trim();
+    await A.evaluate(() => api('req.periods').catch(() => null));
+    for (let i = 0; i < 20 && !got6.some((x) => x && x.action === 'request'); i++) await A.waitForTimeout(300);
+    const rq = got6.find((x) => x && x.action === 'request');
+    if (!rq) fail('onaylanan istek NöbetMatik’e bildirilmedi');
+    else if (rq.type !== 'off' || rq.date !== rqd || rq.day !== 10 || rq.period !== ym || (rq.person || {}).name !== exp[1].name || !/r\d+$/.test(rq.externalId) || JSON.stringify(rq).includes('özel gerekçe')) fail('istek bildirimi biçimi: ' + JSON.stringify(rq));
+    execFileSync('php', ['-r', `chdir($argv[1]); require 'inc/bootstrap.php'; q("UPDATE shift_requests SET status = 'rejected', decided_at = ? WHERE id = ?", [now(), (int)$argv[2]]);`, SITE, rqid]);
+    await A.evaluate(() => api('req.periods').catch(() => null));
+    for (let i = 0; i < 20 && !got6.some((x) => x && x.action === 'request_cancelled'); i++) await A.waitForTimeout(300);
+    const rqc = got6.find((x) => x && x.action === 'request_cancelled');
+    if (!rqc || rqc.externalId !== (rq || {}).externalId) fail('onayı geri alınan istek NöbetMatik’e bildirilmedi: ' + JSON.stringify(rqc));
+    if (!errors.length) step(`onaylanan nöbet isteği gitti (${rq.type}, ${rq.date}, ${rq.person.name}; gerekçe gönderilmedi), onay geri alınınca “request_cancelled” gitti`);
     await A.screenshot({ path: path.join(OUT, 'nobetmatik-geri.png') });
     if (!errors.length) step(`geri yön: kabul edilen devir NöbetMatik’e gitti (${acc.kind}, ${acc.period} gün ${acc.fromDay}, ${acc.from.name} → ${acc.to.name}, e-posta ile), bir kez; iptali de gitti; iç ağ / http adresi reddedildi; “Deneme gönder” çalıştı`);
   }

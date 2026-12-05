@@ -1572,3 +1572,9 @@ NöbetMatik PRO'da hazırlanan liste, oradaki **“⇪ dupcii'ye aktar”** dü�
 - Biçim (NöbetMatik geliştiricisi için): `POST` · `Authorization: Bearer {anahtar}` · JSON `{"action":"accepted|cancelled|ping","externalId","kind":"swap|give","period":"YYYY-AA","from":{"name","email?"},"to":{"name","email?"},"fromDay","toDay|null","fromDate","toDate|null","fromCode","toCode|null","part":"all|day|night","source":"dupcii"}`. 2xx = alındı; 401/403 = anahtar geçersiz.
 
 **Tanıtım ve bildirim uyarısı yeniden çıkmıyor:** “Hoş geldiniz” tanıtımı, koyu tema bilgisi, yönetici kurulum kutusu ve “Bildirimleriniz kapalı → Daha sonra” artık yalnız cihazda değil **hesapta** da hatırlanır. Telefonun tarayıcı belleği silinse (iPhone'da Safari bir süre kullanılmayınca siler; uygulama yeniden ana ekrana eklenince, tarayıcı verisi temizlenince) ya da başka cihazdan girilse de yeniden çıkmaz. Hesabında kayıt olmayan eski kullanıcılara (hesabı 14 günden eski) tanıtım hiç gösterilmez.
+
+## 104. NöbetMatik'e onaylanan nöbet istekleri (4.66.11)
+Geri bildirim kurulu listede, dupcii'de **onaylanan nöbet istekleri** de NöbetMatik'e gider: “Boşluk” (o gün nöbet istemiyor) ve “Yıllık izin”. Onay geri alınırsa (reddedilir, beklemeye alınır) ya da istek silinirse geri çekme bildirimi gider. İsteğin gerekçesi ve notu gönderilmez (sağlık gibi kişisel bilgi içerebilir). Yalnız geri bildirim kurulduktan sonra onaylanan istekler gider; dönemi bir listeye bağlı olmayan istekler, birimde tek bağlantı varsa ona gider.
+- Biçim: `{"action":"request|request_cancelled","externalId":"dupcii-…-r123","period":"YYYY-AA","person":{"name","email?"},"day":10,"date":"YYYY-AA-GG","type":"off|leave","source":"dupcii"}`.
+- NöbetMatik bir bildirimi “veri hatalı” (422) diye reddederse aynı bildirim yeniden denenmez; geçici hatalarda (429, 5xx, bağlantı) artan aralıklarla yeniden denenir.
+- Silinen listenin NöbetMatik bağlantısı kendiliğinden kaldırılır.
