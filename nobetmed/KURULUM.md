@@ -1578,3 +1578,8 @@ Geri bildirim kurulu listede, dupcii'de **onaylanan nöbet istekleri** de Nöbet
 - Biçim: `{"action":"request|request_cancelled","externalId":"dupcii-…-r123","period":"YYYY-AA","person":{"name","email?"},"day":10,"date":"YYYY-AA-GG","type":"off|leave","source":"dupcii"}`.
 - NöbetMatik bir bildirimi “veri hatalı” (422) diye reddederse aynı bildirim yeniden denenmez; geçici hatalarda (429, 5xx, bağlantı) artan aralıklarla yeniden denenir.
 - Silinen listenin NöbetMatik bağlantısı kendiliğinden kaldırılır.
+
+## 105. Telefon bildirimi güncellemeden sonra kopmuyor (4.66.12)
+Her güncellemeden sonra telefon bildirimi kopuyor, “Bildirimleriniz kapalı · tek dokunuşla yeniden bağlayın” uyarısı çıkıyordu. İki düzeltme:
+- **Kopma önlendi:** servis çalışanı (sw.js) artık her sürümde **aynı adresle** kaydedilir; önceden adres sürümle değişiyordu (`sw.js?v=…`) ve bu iPhone'da bildirim aboneliğini düşürebiliyordu. Sürüm dosyanın içinde yazar (`SW_BUILD`); tarayıcı yeni sürümü yine kendiliğinden kurar. Paketleyici, sw.js sürümüyle uygulama sürümü farklıysa paket üretmez. Bu sürüme geçişte adres bir kez son kez değişir; bir sonraki güncellemeden itibaren kopma beklenmez.
+- **Koparsa düğmesiz onarım:** bildirim bu cihazda açıktı ve izin duruyorsa abonelik sessizce yenilenir. iPhone bunu ancak bir dokunuşla yapmaya izin verdiğinden, uyarı gösterilmeden kişinin uygulamada yaptığı **ilk dokunuşta** yenilenir. Yenilenemezse uyarı yine çıkar. Kişi bildirimi kendisi kapattıysa yeniden açılmaz.

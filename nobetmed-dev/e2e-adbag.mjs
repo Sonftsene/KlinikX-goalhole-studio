@@ -135,10 +135,16 @@ try {
   //    Test tarayıcısında gerçek push servisi yok: PushManager taklit edilir (abonelik "düşmüş" başlar).
   const fakePush = () => {
     Object.defineProperty(Notification, 'permission', { get: () => 'granted' }); // başsız tarayıcı izni hep 'denied' gösterir
+    window.addEventListener('pointerup', () => { window.__tapAt = Date.now(); }, true);
     let sub = null;
     const mk = () => { const ep = 'http://127.0.0.1:9/ep-' + Math.random().toString(36).slice(2); return { endpoint: ep, options: {}, toJSON: () => ({ endpoint: ep, keys: { p256dh: 'BPx' + 'a'.repeat(84), auth: 'b'.repeat(22) } }), unsubscribe: async () => { sub = null; return true; } }; };
     PushManager.prototype.getSubscription = async function () { return sub; };
-    PushManager.prototype.subscribe = async function () { window.__subCalls = (window.__subCalls || 0) + 1; sub = mk(); return sub; };
+    PushManager.prototype.subscribe = async function () {
+      // iPhone benzetimi (4.66.12): dokunuş olmadan yeniden abone olmaya izin verilmez
+      // (Playwright'in sayfa içi komutları tarayıcıya dokunuş gibi görünür: gerçek dokunuş, son 1,5 sn'deki pointerup ile anlaşılır)
+      if (localStorage.getItem('t-gesture') === '1' && !(window.__tapAt && Date.now() - window.__tapAt < 1500)) { window.__subDenied = (window.__subDenied || 0) + 1; throw new DOMException('dokunuş gerekli', 'NotAllowedError'); }
+      window.__subCalls = (window.__subCalls || 0) + 1; sub = mk(); return sub;
+    };
   };
   const H = await browser.newContext({ viewport: { width: 390, height: 844 } });
   await H.grantPermissions(['notifications'], { origin: new URL(BASE).origin });
@@ -164,7 +170,20 @@ try {
     await hp.reload(); await hp.waitForFunction(() => typeof S !== 'undefined' && S.me);
     await hp.locator('#pushNag').waitFor({ timeout: 10000 }).catch(() => fail('kişi kapattığında "Bildirimleriniz kapalı" uyarısı çıkmadı'));
     if (await hp.evaluate(() => window.__subCalls || 0)) fail('kişinin kapattığı bildirim kendiliğinden yeniden açıldı');
-    step(`bildirim onarımı: güncellemede düşen abonelik izin sormadan geri geldi (cihaz ${devs0} → ${devs1}), uyarı çıkmadı; kişi kendisi kapatınca açılmadı ve uyarı göründü`);
+    // c) iPhone: dokunuşsuz yeniden abonelik reddedilir → uyarı çıkmaz, kişinin ilk dokunuşunda sessizce yenilenir (4.66.12)
+    await hp.evaluate(() => { localStorage.setItem('t-gesture', '1'); localStorage.setItem('nm-push-ep', 'https://push.example.test/eski'); localStorage.removeItem('nm-push-off'); localStorage.removeItem('nm-push-nag'); window.__subCalls = 0; });
+    await hp.reload(); await hp.waitForFunction(() => typeof S !== 'undefined' && S.me);
+    await hp.waitForFunction(() => window.__subDenied >= 1, null, { timeout: 12000 }).catch(() => fail('dokunuşsuz yeniden abonelik denenmedi'));
+    await hp.waitForTimeout(1500);
+    if (await hp.locator('#pushNag').count()) fail('dokunuşla onarılacakken “Bildirimleriniz kapalı” uyarısı çıktı');
+    const devs2 = (await call(hp, 'notif.devices')).items.length;
+    await hp.mouse.click(200, 400); // herhangi bir dokunuş
+    await hp.waitForFunction(() => window.__subCalls >= 1, null, { timeout: 8000 }).catch(() => fail('ilk dokunuşta abonelik yenilenmedi'));
+    await hp.waitForTimeout(800);
+    const devs3 = (await call(hp, 'notif.devices')).items.length;
+    if (devs3 !== devs2 + 1) fail(`dokunuşla yenilenen abonelik sunucuya kaydedilmedi: ${devs2} → ${devs3}`);
+    await hp.evaluate(() => localStorage.removeItem('t-gesture'));
+    step(`bildirim onarımı: güncellemede düşen abonelik izin sormadan geri geldi (cihaz ${devs0} → ${devs1}), uyarı çıkmadı; kişi kendisi kapatınca açılmadı ve uyarı göründü; iPhone gibi dokunuş isteyen cihazda uyarı çıkmadan ilk dokunuşta yenilendi`);
   }
   await H.close();
 } catch (e) {

@@ -1,8 +1,11 @@
 /* dupcii — service worker (çevrimdışı kabuk + şifreli push bildirimleri) */
 'use strict';
 
-// Sürüm, index.php'nin kayıtta verdiği ?v= değerinden gelir: yeni sürümde eski önbellekler silinir, kabuk yeniden indirilir
-const VERSION = 'v' + (new URL(self.location.href).searchParams.get('v') || '1').replace(/[^0-9A-Za-z.-]/g, '');
+// Sürüm bu dosyanın içinde (inc/bootstrap.php NM_VERSION ile aynı; paketleyici denetler). Servis çalışanı her sürümde AYNI adresle
+// (sw.js) kaydedilir: adres değişince iPhone'da bildirim aboneliği düşebiliyordu (4.66.12). Dosya değişince tarayıcı yeni sürümü
+// kendisi kurar; yeni sürümde eski önbellekler silinir, kabuk yeniden indirilir.
+const SW_BUILD = '4.66.12';
+const VERSION = 'v' + SW_BUILD;
 self.__NM_SW_VERSION = VERSION;
 
 /** Önceden önbelleğe alınan uygulama kabuğu (sw.js'e göre göreli). */

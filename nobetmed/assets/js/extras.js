@@ -1010,6 +1010,7 @@ async function pushNagMount() {
   let st = 'unsupported';
   try { st = await pushState(); } catch (e) { /* */ }
   if (st !== 'off' && st !== 'denied') return;
+  if (st === 'off' && typeof pushTapHealArmed === 'function' && pushTapHealArmed()) return; // ilk dokunuşta kendiliğinden yenilenecek
   const hero = $('#view .hero') || $('.hero') || $('#homeExtTop');
   if (!hero || $('#pushNag')) return;
   hero.insertAdjacentHTML('afterend', fmtVal(html`<div class="mk-box warn push-nag" id="pushNag" role="alert">${icon('bell', 'sm')}

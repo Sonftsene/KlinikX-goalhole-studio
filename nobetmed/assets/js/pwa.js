@@ -44,7 +44,9 @@ function registerSW() {
     worker.postMessage({ type: 'SKIP_WAITING' });
   };
 
-  _nmSwReg = sw.register('sw.js' + (typeof BOOT !== 'undefined' && BOOT.v ? '?v=' + encodeURIComponent(BOOT.v) : ''), { scope: './', updateViaCache: 'none' }).then((reg) => {
+  // Her sürümde aynı adres (4.66.12): kayıt adresi değişince iPhone'da bildirim aboneliği düşebiliyordu. Yeni sürüm, sw.js'in
+  // içeriği değişince tarayıcı tarafından kendiliğinden kurulur (updateViaCache: 'none' → her açılışta denetlenir).
+  _nmSwReg = sw.register('sw.js', { scope: './', updateViaCache: 'none' }).then((reg) => {
     if (reg.waiting) activate(reg.waiting);
     reg.addEventListener('updatefound', () => {
       const nw = reg.installing;
@@ -154,13 +156,42 @@ function pushHeal() {
     if (await reg.pushManager.getSubscription()) return false;
     const { key } = await api('push.key');
     if (!key) return false;
-    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(key) });
+    const kb = urlBase64ToUint8Array(key);
+    let sub;
+    try { sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: kb }); }
+    catch (e) { _nmArmTapHeal(reg, kb); return false; } // iPhone: dokunuş olmadan izin vermez → ilk dokunuşta
     await _nmPushSend(sub);
+    _nmPushMark(sub.endpoint);
     return true;
   })().catch(() => false);
   // Sonuç oturum boyunca saklanmaz: abonelik sonradan düşerse bir sonraki denetimde yeniden onarılır (4.55.0)
   _nmHeal.finally(() => { setTimeout(() => { _nmHeal = null; }, 60000); });
   return _nmHeal;
+}
+
+/*
+ * Dokunuşla sessiz onarım (4.66.12): izin verili ve bildirim bu cihazda açıktı ama abonelik düştüyse (iPhone yalnız bir dokunuşla
+ * yeniden abone olmaya izin verir), kişinin uygulamada yaptığı ilk dokunuşta / tuşta abonelik sessizce yenilenir. Bu sırada
+ * “Bildirimleriniz kapalı” uyarısı gösterilmez; yenilenemezse uyarı yine çıkar.
+ */
+let _nmTapHeal = null;
+function pushTapHealArmed() { return !!_nmTapHeal; }
+function _nmArmTapHeal(reg, keyBytes) {
+  if (_nmTapHeal) return;
+  const h = () => {
+    document.removeEventListener('pointerup', h, true);
+    document.removeEventListener('keydown', h, true);
+    // subscribe ilk bekleme: dokunuşun verdiği izin süresi içinde kalsın
+    reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes }).then(async (sub) => {
+      _nmTapHeal = null;
+      await _nmPushSend(sub);
+      _nmPushMark(sub.endpoint);
+      const n = document.getElementById('pushNag'); if (n) n.remove();
+    }).catch(() => { _nmTapHeal = null; if (typeof pushNagMount === 'function') pushNagMount(); });
+  };
+  _nmTapHeal = h;
+  document.addEventListener('pointerup', h, true);
+  document.addEventListener('keydown', h, true);
 }
 
 /** Bildirimleri açar. true: açıldı, false: izin penceresi kapatıldı. Reddedilirse/hata olursa Error fırlatır. */

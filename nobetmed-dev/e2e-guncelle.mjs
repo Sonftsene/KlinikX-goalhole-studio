@@ -41,7 +41,8 @@ async function login(p, email, pw) {
 }
 /** Yeni sürümün service worker'ı sayfayı devralıp (controllerchange) kendiliğinden yenileyene dek bekle; ardından sayfa 1 sn sabit kalmalı */
 async function swSettled(p) {
-  await p.waitForFunction((v) => { const c = navigator.serviceWorker && navigator.serviceWorker.controller; return !c || c.scriptURL.indexOf('v=' + encodeURIComponent(v)) >= 0; }, NEXT, { timeout: 20000 }).catch(() => {});
+  // Servis çalışanı her sürümde aynı adresle (sw.js) kaydedilir (4.66.12): yeni sürüm kurulup devralana kadar bekle
+  await p.waitForFunction(async () => { if (!navigator.serviceWorker) return true; const r = await navigator.serviceWorker.getRegistration(); return !r || (!r.installing && !r.waiting); }, null, { timeout: 20000, polling: 300 }).catch(() => {});
   for (let i = 0; i < 10; i++) {
     await p.waitForFunction(() => typeof S !== 'undefined' && S.me).catch(() => {});
     const ok = await p.evaluate(() => { window.__nmSettle = 1; return true; }).catch(() => false);
@@ -72,6 +73,8 @@ function makePackage() {
   execFileSync('bash', ['-c', `cd "${SITE}" && tar cf - --exclude=./data --exclude=./uploads --exclude=./config.php . | (cd "${dir}" && tar xf -)`]);
   const bf = path.join(dir, 'inc/bootstrap.php');
   fs.writeFileSync(bf, fs.readFileSync(bf, 'utf8').replace(`const NM_VERSION = '${CUR}';`, `const NM_VERSION = '${NEXT}';`));
+  const swf = path.join(dir, 'sw.js'); // gerçek paket gibi: servis çalışanının sürümü de (sabit adres, içerik değişir)
+  fs.writeFileSync(swf, fs.readFileSync(swf, 'utf8').replace(`const SW_BUILD = '${CUR}';`, `const SW_BUILD = '${NEXT}';`));
   fs.writeFileSync(path.join(dir, 'assets/guncelleme-deneme.txt'), 'yeni dosya\n');
   const zip = path.join(tmp, 'dupcii-hostinger.zip');
   execFileSync('bash', ['-c', `cd "${dir}" && zip -q -r "${zip}" .`]);

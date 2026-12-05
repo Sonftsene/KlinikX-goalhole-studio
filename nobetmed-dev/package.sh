@@ -15,6 +15,10 @@ small="${KUCULT:-0}"
 excl=(--exclude=./data --exclude=./uploads --exclude=./config.php --exclude=./.gitignore)
 [ "$small" = 1 ] && excl+=(--exclude=./KURULUM.md)
 (cd "$here/../nobetmed" && tar cf - "${excl[@]}" .) | (cd "$tmp" && tar xf -)
+# sw.js içindeki sürüm NM_VERSION ile aynı olmalı (servis çalışanı sabit adresle kaydedilir; içerik değişmezse yeni sürüm kurulmaz)
+nmv="$(grep -oE "NM_VERSION = '[^']+'" "$tmp/inc/bootstrap.php" | grep -oE "'[^']+'" | tr -d "'")"
+swv="$(grep -oE "SW_BUILD = '[^']+'" "$tmp/sw.js" | grep -oE "'[^']+'" | tr -d "'")"
+if [ "$nmv" != "$swv" ]; then echo "HATA: sw.js SW_BUILD ($swv) ile NM_VERSION ($nmv) farklı" >&2; exit 1; fi
 if [ "$small" = 1 ]; then
   # PHP: php -w (PHP'nin kendi ayrıştırıcısı). "?>" geçen (HTML karışık) dosyalara ve config.sample.php'ye dokunulmaz.
   if command -v php > /dev/null; then
