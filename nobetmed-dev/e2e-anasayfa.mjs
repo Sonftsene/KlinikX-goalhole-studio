@@ -76,7 +76,12 @@ try {
   await M.p.locator('#pushNag').waitFor({ state: 'detached' });
   await M.p.evaluate(() => pushNagMount()); await M.p.waitForTimeout(300);
   if (await M.p.locator('#pushNag').count()) fail('“Daha sonra” denince aynı gün yeniden çıktı');
-  await M.p.evaluate(() => { localStorage.setItem('nm-push-nag', '2000-01-01'); pushNagMount(); }); // ertesi gün
+  // “Daha sonra” hesaba da yazıldı (4.66.10): tarayıcı belleği silinse de bugün yeniden çıkmaz
+  await M.p.waitForTimeout(500);
+  const nagDay = await M.p.evaluate(async () => { localStorage.removeItem('nm-push-nag'); S.my_prefs = (await api('boot')).my_prefs; pushNagMount(); return S.my_prefs.ui.nag_day; });
+  await M.p.waitForTimeout(400);
+  if (await M.p.locator('#pushNag').count()) fail('tarayıcı belleği silinince “Daha sonra” unutuldu, uyarı aynı gün yeniden çıktı (' + nagDay + ')');
+  await M.p.evaluate(() => { localStorage.setItem('nm-push-nag', '2000-01-01'); S.my_prefs.ui.nag_day = '2000-01-01'; pushNagMount(); }); // ertesi gün
   await M.p.locator('#pushNag').waitFor({ timeout: 5000 }).catch(() => fail('ertesi gün yeniden hatırlatılmadı'));
   // Ayarlar: günlük hatırlatmayı kapat
   await M.p.goto(BASE + '#/profil/bildirim');
@@ -85,7 +90,7 @@ try {
   await M.p.locator('[data-change=push-nag]').uncheck({ force: true });
   await M.p.getByText('Bildirim hatırlatması kapatıldı').first().waitFor();
   await homeReady(M.p); await fake();
-  await M.p.evaluate(() => { localStorage.setItem('nm-push-nag', '2000-01-01'); pushNagMount(); }); await M.p.waitForTimeout(400);
+  await M.p.evaluate(() => { localStorage.setItem('nm-push-nag', '2000-01-01'); S.my_prefs.ui.nag_day = '2000-01-01'; pushNagMount(); }); await M.p.waitForTimeout(400);
   if (await M.p.locator('#pushNag').count()) fail('ayarlardan kapatıldığı hâlde uyarı çıktı');
   const saved = await M.p.evaluate(() => api('boot').then((r) => r.my_prefs.ui.push_nag));
   if (saved !== false) fail('hatırlatma tercihi sunucuya kaydedilmedi: ' + saved);

@@ -72,7 +72,13 @@ try {
   await T1b.p.reload(); await T1b.p.locator('#view').waitFor(); await T1b.p.waitForTimeout(1800);
   if (await T1b.p.locator('#themeTip').count()) fail('tema bilgisi ikinci kez gösterildi');
   if (await theme(T1b.p) !== 'dark') fail('bilgi gösterilince kişinin koyu seçimi değişti');
-  step('koyu tema hesaba kaydoldu; ikinci cihazda koyu açıldı, “gündüz temasına buradan geçebilirsiniz” bilgisi bir kez çıktı, seçim değişmedi');
+  // 4.66.10: bilgi hesapta “görüldü”; üçüncü cihazda (boş tarayıcı belleği) yeniden çıkmaz
+  const T1c = await ctx('tema1-ucuncu-cihaz');
+  await login(T1c.p, `tema1-${stamp}@test.com`, 'TemaSifre1234');
+  await T1c.p.waitForTimeout(2000);
+  if (await T1c.p.locator('#themeTip').count()) fail('tema bilgisi başka cihazda (bellek boşken) yeniden çıktı');
+  await T1c.c.close();
+  step('koyu tema hesaba kaydoldu; ikinci cihazda koyu açıldı, “gündüz temasına buradan geçebilirsiniz” bilgisi bir kez çıktı (üçüncü cihazda yeniden çıkmadı), seçim değişmedi');
 
   // ---- 3) Önceden seçim yapanlara dokunulmaz ----
   // a) Cihazda “koyu” kayıtlı (eski sürümden): koyu kalır

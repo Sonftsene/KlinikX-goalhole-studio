@@ -28,6 +28,10 @@ function prefs_clean_ui(array $in): array
     if (in_array($in['density'] ?? '', ['cozy', 'compact'], true)) $o['density'] = $in['density'];
     if (isset($in['oled'])) $o['oled'] = (bool)$in['oled'];
     if (isset($in['push_nag'])) $o['push_nag'] = (bool)$in['push_nag'];
+    // Bir kez gösterilenler (tanıtım, koyu tema bilgisi, kurulum kutusu) ve “Daha sonra” denen bildirim hatırlatmasının günü: hesapta
+    // tutulur; cihazın tarayıcı belleği silinse (iPhone Safari, yeniden ana ekrana ekleme) de yeniden çıkmaz (4.66.10)
+    if (isset($in['seen']) && is_array($in['seen'])) $o['seen'] = array_map(fn() => true, array_intersect_key($in['seen'], array_flip(['tour', 'themetip', 'setup'])));
+    if (isset($in['nag_day']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$in['nag_day'])) $o['nag_day'] = (string)$in['nag_day'];
     if (array_key_exists('meal', $in) && in_array($in['meal'], ['', 'all', 'shift', 'off'], true)) $o['meal'] = $in['meal'];
     if (isset($in['contact']) && is_array($in['contact'])) $o['contact'] = ['phone' => !empty($in['contact']['phone']), 'email' => !empty($in['contact']['email'])];
     // Ana sayfa kısayolları: yerleşik anahtarlar ya da uygulama içi sayfa (p:#/...), sıralı, en çok 12
@@ -110,7 +114,9 @@ function a_me_prefs_save(): void
     $val = arr('value');
     $u = one('SELECT ui_prefs, pay_rates, remind_prefs FROM users WHERE id = ?', [(int)$me['id']]) ?: [];
     if ($kind === 'ui') {
-        $merged = prefs_clean_ui(array_merge(prefs_json($u['ui_prefs'] ?? null), $val));
+        $oldUi = prefs_json($u['ui_prefs'] ?? null);
+        if (isset($val['seen']) && is_array($val['seen']) && isset($oldUi['seen']) && is_array($oldUi['seen'])) $val['seen'] = $oldUi['seen'] + $val['seen']; // birikir
+        $merged = prefs_clean_ui(array_merge($oldUi, $val));
         q('UPDATE users SET ui_prefs = ? WHERE id = ?', [json_encode($merged, JSON_UNESCAPED_UNICODE), $me['id']]);
     } elseif ($kind === 'pay') {
         q('UPDATE users SET pay_rates = ? WHERE id = ?', [json_encode(prefs_clean_pay($val), JSON_UNESCAPED_UNICODE), $me['id']]);

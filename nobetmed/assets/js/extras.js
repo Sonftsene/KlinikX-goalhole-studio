@@ -999,7 +999,11 @@ ACT.nmode = async (el) => {
 };
 /* ---------------- Bildirimler kapalıysa ana sayfada uyarı (günde bir kez; ayarlardan kapatılır) ---------------- */
 function pushNagOn() { const u = S.my_prefs && S.my_prefs.ui; return !(u && u.push_nag === false); }
-function pushNagToday() { try { return localStorage.getItem('nm-push-nag') === ymd(new Date()); } catch (e) { return false; } }
+function pushNagToday() {
+  const t = ymd(new Date()), u = S.my_prefs && S.my_prefs.ui;
+  if (u && u.nag_day === t) return true;
+  try { return localStorage.getItem('nm-push-nag') === t; } catch (e) { return false; }
+}
 async function pushNagMount() {
   const old = $('#pushNag'); if (old) old.remove();
   if (!S.me || !S.settings.push_ready || typeof pushState !== 'function' || window.NM_DEMO_API || !pushNagOn() || pushNagToday()) return;
@@ -1015,6 +1019,7 @@ async function pushNagMount() {
 }
 ACT['push-nag-later'] = () => {
   try { localStorage.setItem('nm-push-nag', ymd(new Date())); } catch (e) { /* */ }
+  if (S.me) { S.my_prefs = S.my_prefs || { ui: {} }; S.my_prefs.ui = Object.assign({}, S.my_prefs.ui, { nag_day: ymd(new Date()) }); api('me.prefs.save', { kind: 'ui', value: { nag_day: ymd(new Date()) } }).catch(() => {}); }
   const b = $('#pushNag'); if (b) b.remove();
   toast('Yarın yeniden hatırlatılır · Hesabım › Bildirimler’den kapatabilirsiniz');
 };
@@ -1508,11 +1513,15 @@ function reviewBadge(d) {
 function maybeShowTour() {
   if (!S.me) return;
   const k = 'nm-tour-' + S.me.id;
-  try { if (localStorage.getItem('nm-tour') || localStorage.getItem(k)) return; } catch (e) { return; }
+  const mark = () => { try { localStorage.setItem(k, '1'); } catch (e) { /* */ } if (typeof uiSeenMark === 'function') uiSeenMark('tour'); };
+  // Görüldüyse (bu cihazda ya da hesapta) ya da hesap yeni değilse gösterilmez; cihazda görülmüş bilgisi hesaba da yazılır
+  let local = false;
+  try { local = !!(localStorage.getItem('nm-tour') || localStorage.getItem(k)); } catch (e) { return; }
+  if (local || (typeof uiSeen === 'function' && (uiSeen('tour') || uiAccountOld(14)))) { mark(); return; }
   setTimeout(() => {
     // Kullanıcı bu arada başka sayfaya geçtiyse tanıtımı bir sonraki ana sayfa açılışına bırak
     if (currentRoute()[0] !== undefined || modalStack.length) return;
-    try { localStorage.setItem(k, '1'); } catch (e) { /* */ }
+    mark();
     showTour();
   }, 500);
 }
@@ -1554,7 +1563,8 @@ ACT['tour'] = () => showTour();
 /* Yönetici: kurulum kontrol listesi                                    */
 /* =================================================================== */
 async function mountSetupBox(box) {
-  try { if (localStorage.getItem('nm-setup-hide')) return; } catch (e) { /* */ }
+  try { if (localStorage.getItem('nm-setup-hide')) { if (typeof uiSeenMark === 'function') uiSeenMark('setup'); return; } } catch (e) { /* */ }
+  if (typeof uiSeen === 'function' && uiSeen('setup')) return;
   let st;
   try { st = (await api('setup.status')).status; } catch (e) { return; }
   const team = st.roster_people ? st.matched >= Math.ceil(st.roster_people * 0.6) : st.users > 3;
@@ -1573,7 +1583,7 @@ async function mountSetupBox(box) {
     <div class="setup-list">${items.filter(([ok]) => !ok).map(([ok, t, d, href]) => html`<a class="setup-row ${ok ? 'ok' : ''}" href="${href || '#'}" ${href ? '' : raw('data-act="noop"')}>
       <span class="su-ck">${icon(ok ? 'check' : 'chevR', 'sm')}</span><span class="grow" style="min-width:0"><b>${t}</b>${ok ? '' : html`<span>${d}</span>`}</span></a>`)}</div></div>`);
 }
-ACT['setup-hide'] = (el) => { try { localStorage.setItem('nm-setup-hide', '1'); } catch (e) { /* */ } const c = el.closest('#setupBox'); if (c) setHTML(c, ''); };
+ACT['setup-hide'] = (el) => { try { localStorage.setItem('nm-setup-hide', '1'); } catch (e) { /* */ } if (typeof uiSeenMark === 'function') uiSeenMark('setup'); const c = el.closest('#setupBox'); if (c) setHTML(c, ''); };
 ACT.noop = () => {};
 
 /* =================================================================== */

@@ -30,7 +30,9 @@ function nmx_link_out(array $x): array
 {
     return ['last4' => (string)($x['l4'] ?? ''), 'created_at' => $x['at'] ?? null, 'created_by' => $x['by_name'] ?? null,
         'last_at' => $x['last_at'] ?? null, 'last_ok' => isset($x['last_ok']) ? (bool)$x['last_ok'] : null, 'last_msg' => $x['last_msg'] ?? null,
-        'service' => $x['service'] ?? null, 'count' => (int)($x['count'] ?? 0)];
+        'service' => $x['service'] ?? null, 'count' => (int)($x['count'] ?? 0),
+        'back' => !empty($x['bk_url']) ? ['url' => $x['bk_url'], 'last4' => (string)($x['bk_l4'] ?? ''), 'last_at' => $x['bk_last_at'] ?? null,
+            'last_ok' => isset($x['bk_last_ok']) ? (bool)$x['bk_last_ok'] : null, 'last_msg' => $x['bk_last_msg'] ?? null] : null, 'back_default' => NMX_BACK_DEFAULT];
 }
 
 /** Bağlantı kurulabilecek liste: nöbet listesi, Google'a bağlı değil */
@@ -61,7 +63,7 @@ function a_nmx_create(): void
     $l = nmx_links();
     $old = $l[(string)$rid] ?? [];
     $l[(string)$rid] = ['h' => hash('sha256', $tok), 'l4' => substr($tok, -4), 'by' => (int)$me['id'], 'by_name' => $me['name'], 'at' => now()]
-        + array_intersect_key($old, array_flip(['last_at', 'last_ok', 'last_msg', 'service', 'count']));
+        + array_intersect_key($old, array_flip(['last_at', 'last_ok', 'last_msg', 'service', 'count', 'em', 'bk_url', 'bk_key', 'bk_l4', 'bk_at', 'bk_last_at', 'bk_last_ok', 'bk_last_msg']));
     nmx_links_put($l);
     audit($me, 'settings.save', 'NöbetMatik bağlantısı', $r['name'] . ($old ? ' · anahtar yenilendi' : ' · oluşturuldu'));
     out(['url' => nmx_url(), 'token' => $tok, 'link' => nmx_link_out($l[(string)$rid])]);
@@ -177,7 +179,9 @@ function a_nmx_push(): void
         $bound = nmx_bind_emails($_POST['people'] ?? '', (int)$me['id']);
         $msg = rm_label($period) . ' listesi dupcii’ye aktarıldı: ' . $people . ' kişi, ' . $n . ' nöbet kaydı (“' . $r['name'] . '”' . ($primary ? '' : ', sıradaki ay') . ').' . ($bound ? ' ' . $bound . ' kişi e-postasıyla hesabına bağlandı.' : '');
         foreach (array_slice((array)($px['warnings'] ?? []), 0, 2) as $w) if (!preg_match('/sayfa adından/u', (string)$w)) $msg .= ' Not: ' . $w;
-        $done(true, $msg, ['service' => $service, 'count' => (int)(nmx_links()[(string)$rid]['count'] ?? 0) + 1]);
+        // NöbetMatik e-posta gönderiyorsa (kişi eşleşmesi açık) geri bildirimlerde de e-posta gider
+        $em = (bool)preg_match('/"email"\s*:\s*"[^"]+@/', (string)($_POST['people'] ?? ''));
+        $done(true, $msg, ['service' => $service, 'count' => (int)(nmx_links()[(string)$rid]['count'] ?? 0) + 1, 'em' => $em]);
         audit($me, 'roster.upload', $r['name'], 'NöbetMatik' . ($service !== '' ? ' (' . $service . ')' : '') . ' · ' . rm_label($period) . ' · ' . $n . ' kayıt');
         $res(200, ['ok' => true, 'message' => $msg, 'changed' => true, 'saved' => $n, 'people' => $people, 'period' => $period]);
     } catch (Throwable $e) {
@@ -213,10 +217,200 @@ function nmx_bind_emails($raw, int $byId): int
     return $n;
 }
 
+/* ================================================================== */
+/* Geri yön (4.66.10): dupcii'de kabul edilen / iptal edilen değişim ve devirler NöbetMatik'e                                  */
+/*   POST {NöbetMatik adresi}  Authorization: Bearer {NöbetMatik anahtarı}  Content-Type: application/json                     */
+/*   {"action":"accepted|cancelled","externalId","kind":"swap|give","period":"YYYY-AA","from":{"name","email?"},             */
+/*    "to":{"name","email?"},"fromDay","toDay|null","fromDate","toDate|null","fromCode","toCode|null","part":"all|day|night"} */
+/* Gönderilemeyen bildirim zamanlanmış görevde yeniden denenir; aynı bildirim (externalId + action) bir kez gider.            */
+/* ================================================================== */
+const NMX_BACK_DEFAULT = 'https://uzmanhemsire.com.tr/api.php?action=ext_swap';
+
+function nmx_key(): string
+{
+    return hash('sha256', 'nmx|' . (function_exists('nm_multi') && nm_multi() ? m_setting('secret') : '') . '|' . (defined('DB_PASS') ? DB_PASS : '') . '|' . NM_ROOT, true);
+}
+function nmx_enc(string $v): string { $iv = random_bytes(12); $c = openssl_encrypt($v, 'aes-256-gcm', nmx_key(), OPENSSL_RAW_DATA, $iv, $tag); return base64_encode($iv . $tag . $c); }
+function nmx_dec(string $v): string
+{
+    $b = base64_decode($v, true);
+    if ($b === false || strlen($b) < 29) return '';
+    $p = openssl_decrypt(substr($b, 28), 'aes-256-gcm', nmx_key(), OPENSSL_RAW_DATA, substr($b, 0, 12), substr($b, 12, 16));
+    return $p === false ? '' : $p;
+}
+
+/** Sitenin kendisi yerel geliştirme adresindeyse (localhost) yerel alıcıya izin verilir; gerçek sitede yalnız https ve dış internet */
+function nmx_dev_site(): bool
+{
+    $h = strtolower((string)parse_url(base_url(), PHP_URL_HOST));
+    return in_array($h, ['localhost', '127.0.0.1'], true);
+}
+/** Adres denetimi: https (yerelde http), iç ağ adresi yok. Dönen: [hata | null, sabitlenen IP] */
+function nmx_check_url(string $url): array
+{
+    $u = parse_url($url);
+    if (!$u || empty($u['host']) || !in_array($u['scheme'] ?? '', ['https', 'http'], true)) return ['Geçerli bir adres girin (https://…).', null];
+    $host = strtolower((string)$u['host']);
+    $dev = nmx_dev_site() && in_array($host, ['localhost', '127.0.0.1'], true);
+    if (($u['scheme'] ?? '') !== 'https' && !$dev) return ['Adres https:// ile başlamalı.', null];
+    if ($dev) return [null, '127.0.0.1'];
+    $ip = filter_var($host, FILTER_VALIDATE_IP) ? $host : (gethostbyname($host) ?: '');
+    if ($ip === '' || $ip === $host && !filter_var($host, FILTER_VALIDATE_IP)) return ['Adres bulunamadı (' . $host . ').', null];
+    if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) return ['İç ağ adreslerine gönderim yapılmaz.', null];
+    return [null, $ip];
+}
+
+/** Tek gönderim. Dönen: [ok, http kodu, mesaj] */
+function nmx_post(array $link, array $body): array
+{
+    $url = (string)($link['bk_url'] ?? ''); $key = nmx_dec((string)($link['bk_key'] ?? ''));
+    if ($url === '' || $key === '') return [false, 0, 'NöbetMatik adresi ya da anahtarı girilmemiş.'];
+    if (!function_exists('curl_init')) return [false, 0, 'Sunucuda bağlantı modülü (cURL) yok.'];
+    [$bad, $ip] = nmx_check_url($url);
+    if ($bad) return [false, 0, $bad];
+    $u = parse_url($url);
+    $port = (int)($u['port'] ?? (($u['scheme'] ?? '') === 'https' ? 443 : 80));
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode($body, JSON_UNESCAPED_UNICODE), CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 12, CURLOPT_FOLLOWLOCATION => false, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS | CURLPROTO_HTTP,
+        CURLOPT_RESOLVE => [strtolower((string)$u['host']) . ':' . $port . ':' . $ip], // DNS yeniden bağlama olmasın: denetlenen IP'ye
+        CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Accept: application/json', 'Authorization: Bearer ' . $key, 'User-Agent: dupcii/' . NM_VERSION, 'Expect:']]);
+    $raw = curl_exec($ch);
+    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $cerr = curl_error($ch);
+    curl_close($ch);
+    if ($raw === false) return [false, 0, 'NöbetMatik’e bağlanılamadı' . ($cerr ? ' (' . mb_substr($cerr, 0, 80) . ')' : '') . '.'];
+    $j = json_decode((string)$raw, true);
+    $msg = is_array($j) ? (string)($j['message'] ?? $j['error'] ?? '') : '';
+    if ($code >= 200 && $code < 300) return [true, $code, $msg ?: 'Alındı'];
+    if ($code === 401 || $code === 403) return [false, $code, 'NöbetMatik anahtarı kabul edilmedi' . ($msg ? ': ' . $msg : '.')];
+    return [false, $code, ($msg ?: 'NöbetMatik yanıtı ' . $code) . '.'];
+}
+
+function nmx_person(string $name, ?int $uid, bool $email): array
+{
+    $o = ['name' => $name];
+    if ($email && $uid && ($e = (string)(val('SELECT email FROM users WHERE id = ?', [$uid]) ?? '')) !== '') $o['email'] = $e;
+    return $o;
+}
+/** Değişim kaydı → NöbetMatik bildirimi */
+function nmx_swap_body(array $q, string $action, bool $email): array
+{
+    $fd = (string)$q['from_date']; $td = (string)($q['to_date'] ?? '');
+    $period = substr($fd, 0, 7);
+    $part = swap_part($q['part'] ?? null);
+    $tk = function_exists('nm_tenant') ? (string)(nm_tenant()['tkey'] ?? '') : '';
+    return ['action' => $action, 'externalId' => 'dupcii-' . ($tk !== '' ? $tk . '-' : '') . (int)$q['id'], 'kind' => $q['kind'] === 'swap' ? 'swap' : 'give',
+        'period' => $period, 'from' => nmx_person((string)$q['from_name'], (int)$q['from_user'] ?: null, $email), 'to' => nmx_person((string)$q['to_name'], (int)($q['to_user'] ?? 0) ?: null, $email),
+        'fromDay' => (int)substr($fd, 8, 2), 'toDay' => $td !== '' && substr($td, 0, 7) === $period ? (int)substr($td, 8, 2) : null,
+        'fromDate' => $fd, 'toDate' => $td !== '' ? $td : null, 'fromCode' => (string)$q['from_code'], 'toCode' => $q['to_code'] !== null ? (string)$q['to_code'] : null,
+        'part' => $part !== '' ? $part : 'all', 'source' => 'dupcii'];
+}
+
+/**
+ * Gönderilecekleri gönder. Yalnız geri yönü kurulmuş listeler, yalnız bağlantı kurulduktan sonra karar verilen değişimler.
+ * accepted / applied → “accepted”; daha önce “accepted” gitmiş ve sonra iptal edilmiş → “cancelled”. Dönen: gönderilen sayısı
+ */
+function nmx_outbox(int $limit = 30): int
+{
+    $links = array_filter(nmx_links(), fn($x) => is_array($x) && !empty($x['bk_url']) && !empty($x['bk_key']));
+    if (!$links) return 0;
+    $sent = json_decode((string)setting('nmx_sent', ''), true);
+    $sent = is_array($sent) ? $sent : [];
+    $n = 0; $tried = 0; $dirty = false;
+    foreach ($links as $rid => $L) {
+        $since = (string)($L['bk_at'] ?? now());
+        $rows = all("SELECT * FROM swap_requests WHERE (roster_id = ? OR to_roster_id = ?) AND status IN ('accepted', 'applied', 'cancelled') AND decided_at >= ? ORDER BY id LIMIT 200", [(int)$rid, (int)$rid, $since]);
+        foreach ($rows as $q) {
+            $id = (string)(int)$q['id'];
+            $prev = $sent[$id]['a'] ?? '';
+            $want = $q['status'] === 'cancelled' ? ($prev === 'accepted' ? 'cancelled' : '') : 'accepted';
+            if ($want === '' || $want === $prev) continue;
+            $f = (int)($sent[$id]['f'] ?? 0);
+            if ($f && time() - (int)($sent[$id]['t'] ?? 0) < min(6 * 3600, 60 * (2 ** min($f, 8)))) continue; // başarısızsa artan bekleme
+            if (++$tried > $limit) break 2;
+            [$ok, $code, $msg] = nmx_post($L, nmx_swap_body($q, $want, !empty($L['em'])));
+            $dirty = true;
+            $sent[$id] = $ok ? ['a' => $want, 't' => time()] : ['a' => $prev, 'f' => $f + 1, 't' => time(), 'e' => mb_substr($msg, 0, 160)];
+            $l = nmx_links();
+            if (isset($l[(string)$rid])) { $l[(string)$rid] = array_merge($l[(string)$rid], ['bk_last_at' => now(), 'bk_last_ok' => $ok, 'bk_last_msg' => mb_substr(($want === 'cancelled' ? 'İptal' : 'Değişim') . ' · ' . $q['from_name'] . ' – ' . $q['to_name'] . ': ' . $msg, 0, 300)]); nmx_links_put($l); }
+            if ($ok) $n++;
+        }
+    }
+    if ($dirty) {
+        // Eski kayıtlar budanır (60 gün)
+        if (count($sent) > 2000) $sent = array_slice($sent, -1500, null, true);
+        set_setting('nmx_sent', json_encode((object)$sent));
+    }
+    return $n;
+}
+
+/** Değişimle ilgili bir işlemden sonra (yanıt gittikten sonra) hemen gönder */
+function nmx_kick(): void
+{
+    static $reg = false;
+    if ($reg) return;
+    $reg = true;
+    register_shutdown_function(function () {
+        if (function_exists('nm_after_response')) nm_after_response();
+        try { nmx_outbox(10); } catch (Throwable $e) { error_log('[dupcii] NöbetMatik geri bildirim: ' . $e->getMessage()); }
+    });
+}
+
+function a_nmx_back_save(): void
+{
+    $me = need_publisher();
+    $rid = (int)i('id');
+    $r = nmx_roster($rid);
+    $l = nmx_links();
+    if (!isset($l[(string)$rid])) fail('Önce bu liste için NöbetMatik bağlantısını oluşturun.');
+    $L = $l[(string)$rid];
+    if (b('clear')) {
+        unset($L['bk_url'], $L['bk_key'], $L['bk_l4'], $L['bk_at'], $L['bk_last_at'], $L['bk_last_ok'], $L['bk_last_msg']);
+        audit($me, 'settings.save', 'NöbetMatik geri bildirim', $r['name'] . ' · kapatıldı');
+    } else {
+        $url = trim(s('url', 300)) ?: NMX_BACK_DEFAULT;
+        [$bad] = nmx_check_url($url);
+        if ($bad) fail($bad);
+        $key = trim(s('key', 300));
+        if ($key === '' && empty($L['bk_key'])) fail('NöbetMatik’in verdiği anahtarı girin.');
+        if ($key !== '' && (strlen($key) < 16 || preg_match('/\s/', $key))) fail('Anahtar geçersiz görünüyor (en az 16 karakter, boşluksuz).');
+        $L['bk_url'] = $url;
+        if ($key !== '') { $L['bk_key'] = nmx_enc($key); $L['bk_l4'] = substr($key, -4); }
+        if (empty($L['bk_at'])) $L['bk_at'] = now(); // yalnız bundan sonraki değişimler gider
+        audit($me, 'settings.save', 'NöbetMatik geri bildirim', $r['name'] . ' · ' . (string)parse_url($url, PHP_URL_HOST));
+    }
+    $l[(string)$rid] = $L;
+    nmx_links_put($l);
+    out(['url' => nmx_url(), 'link' => nmx_link_out($L)]);
+}
+
+/** Deneme bildirimi: NöbetMatik'e “ping” */
+function a_nmx_back_test(): void
+{
+    need_publisher();
+    $rid = (int)i('id');
+    nmx_roster($rid);
+    $L = nmx_links()[(string)$rid] ?? null;
+    if (!$L || empty($L['bk_url'])) fail('Önce NöbetMatik adresini ve anahtarını kaydedin.');
+    [$ok, $code, $msg] = nmx_post($L, ['action' => 'ping', 'source' => 'dupcii', 'at' => date('c')]);
+    $l = nmx_links();
+    $l[(string)$rid] = array_merge($l[(string)$rid], ['bk_last_at' => now(), 'bk_last_ok' => $ok, 'bk_last_msg' => 'Deneme: ' . $msg]);
+    nmx_links_put($l);
+    out(['ok_send' => $ok, 'code' => $code, 'message' => $msg, 'link' => nmx_link_out($l[(string)$rid])]);
+}
+
 $GLOBALS['NM_GET']['nmx.push'] = 'a_nmx_push';
+$GLOBALS['NM_JOBS']['nmx_outbox'] = function () { return nmx_outbox(30) ?: null; };
+// Değişim / devir / ekstra nöbet / ilan işlemlerinden ve liste güncellemesinden (listeye işlendi) sonra hemen dene
+if (preg_match('/^(swap\.|extra\.|market\.|listing\.|callout\.|rosters\.(shifts|upload)|plan\.)/', (string)($_GET['action'] ?? '')) && PHP_SAPI !== 'cli') {
+    foreach (nmx_links() as $x) if (is_array($x) && !empty($x['bk_key'])) { nmx_kick(); break; }
+}
 
 return [
     'rosters.nmx.get' => 'a_nmx_get',
     'rosters.nmx.create' => 'a_nmx_create',
     'rosters.nmx.delete' => 'a_nmx_delete',
+    'rosters.nmx.back' => 'a_nmx_back_save',
+    'rosters.nmx.test' => 'a_nmx_back_test',
 ];

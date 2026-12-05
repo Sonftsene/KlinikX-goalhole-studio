@@ -305,6 +305,16 @@ await P.p.screenshot({ path: path.join(OUT, 'f-tour.png') });
 await P.p.click('[data-tour=next]'); await P.p.click('[data-tour=next]');
 await P.p.click('[data-tour=done]');
 await P.p.locator('.tour').waitFor({ state: 'detached' });
+// 4.66.10: tanıtım hesapta “görüldü”; tarayıcı belleği silinip yeniden açılınca (ör. iPhone Safari) yeniden çıkmaz
+{
+  await P.p.waitForTimeout(500);
+  await P.p.evaluate(() => { localStorage.clear(); });
+  await P.p.goto(BASE + '#/'); await P.p.reload();
+  await P.p.waitForFunction(() => typeof S !== 'undefined' && S.me);
+  await P.p.waitForTimeout(1500);
+  if (await P.p.locator('.tour').count()) fail('tarayıcı belleği silinince tanıtım yeniden çıktı');
+  else console.log('✓ tanıtım hesapta “görüldü”: tarayıcı belleği silinince yeniden çıkmadı');
+}
 // Davetle gelen kişi e-postasını değiştirir (yanlış şifre reddedilir)
 await P.p.goto(BASE + '#/profil/eposta');
 await P.p.fill('[data-form=me-email] [name=email]', 'davetli2@test.com');

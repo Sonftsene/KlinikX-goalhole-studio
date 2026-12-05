@@ -7,10 +7,13 @@
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
+import http from 'node:http';
+import { execFileSync } from 'node:child_process';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const BASE = process.argv[2] || 'http://localhost:8240/';
 const OUT = process.argv[3] || '.';
+const SITE = process.argv[4] || '';
 const errors = [];
 const step = (s) => console.log('✓', s);
 const fail = (s) => { errors.push(s); console.log('✗', s); };
@@ -30,7 +33,9 @@ const NM = [
   ['08-13', '08:00-13:00', '8 13', 'shift', 5], ['08-15', '08:00-15:00', '8 15', 'shift', 7],
   ['IZIN', 'Y.İ', 'Yİ', 'leave', 0], ['RAPOR', 'R', 'Rp', 'leave', 0], ['EVLILIK', 'EV', 'EV.İ', 'leave', 0], ['OLUM', 'Ö', 'Ö', 'leave', 0], ['SUT', 'SÜ', 'SÜ', 'leave', 0],
 ];
-const STAFF = [['Deneme Hemşire Bir', 'HEMŞİRE'], ['Deneme Hemşire İki', 'HEMŞİRE'], ['Deneme Hekim Üç', 'HEKİM'], ['Deneme Personel Dört', 'PERSONEL']];
+// Her çalıştırmada farklı soyad (aynı sitede yeniden çalışınca önceki ad bağlarıyla çakışmasın)
+const TAG = String(Date.now()).slice(-5).split('').map((d) => 'ABCDEFGHJK'[+d]).join('');
+const STAFF = [[`Deneme Hemşire Bir${TAG}`, 'HEMŞİRE'], [`Deneme Hemşire İki${TAG}`, 'HEMŞİRE'], [`Deneme Hekim Üç${TAG}`, 'HEKİM'], [`Deneme Personel Dört${TAG}`, 'PERSONEL']];
 const exp = STAFF.map(([n], i) => {
   const cells = {};
   for (let d = 1; d <= DIM; d++) { const k = (d + i * 5) % (NM.length + 3); if (k < NM.length) cells[d] = NM[k]; }
@@ -210,6 +215,65 @@ try {
   if (old.status !== 401) fail('yenilenen anahtardan sonra eski anahtar çalıştı: ' + old.status);
   await A.screenshot({ path: path.join(OUT, 'nobetmatik-son.png') });
   step('aynı dosya tekrar gelince “değişiklik yok”, yeni sürüm yok; pencerede son gönderim görünüyor; anahtar bir kez gösteriliyor, yenilenince eskisi geçersiz');
+
+  // ---- 6) Geri yön (4.66.10): dupcii'de kabul edilen devir / değişim ve iptali NöbetMatik'e bildirilir ----
+  // Sahte NöbetMatik alıcısı (yerel); dupcii yerelde çalıştığı için yerel adrese izin verir (gerçek sitede yalnız https / dış ağ)
+  const got6 = [];
+  const KEY6 = 'nm-geri-anahtar-' + stamp + '-abcdef';
+  const srv = http.createServer((req, res) => {
+    let b = ''; req.on('data', (c) => { b += c; }); req.on('end', () => {
+      const auth = req.headers.authorization || '';
+      if (auth !== 'Bearer ' + KEY6) { res.writeHead(401, { 'Content-Type': 'application/json' }); res.end('{"error":"anahtar"}'); return; }
+      let j = null; try { j = JSON.parse(b); } catch (e) { /* */ }
+      got6.push(j); res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ message: 'NöbetMatik aldı: ' + (j && j.action) }));
+    });
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const backUrl = `http://127.0.0.1:${srv.address().port}/api.php?action=ext_swap`;
+  if (!(await A.locator('[data-nmx-backbox]').count())) { await A.reload(); await A.locator('#rsInfo').waitFor(); await A.click('[data-act=rs-menu]'); await A.click('.menu [data-mi=nmx]'); }
+  await A.locator('[data-nmx-backbox] summary').click();
+  await A.fill('#nmxBkUrl', 'http://10.0.0.5/ext_swap'); await A.fill('#nmxBkKey', KEY6);
+  await A.click('[data-nmx-bksave]');
+  await A.getByText('https:// ile başlamalı').first().waitFor({ timeout: 5000 }).catch(() => fail('iç ağ / http adresi reddedilmedi'));
+  await A.fill('#nmxBkUrl', backUrl); await A.fill('#nmxBkKey', KEY6);
+  await A.click('[data-nmx-bksave]');
+  await A.locator('[data-nmx-bktest]').waitFor({ timeout: 8000 });
+  await A.click('[data-nmx-bktest]');
+  await A.getByText('deneme bildirimini aldı').first().waitFor({ timeout: 8000 }).catch(() => fail('deneme bildirimi gitmedi'));
+  if (!got6.some((x) => x && x.action === 'ping')) fail('alıcıya “ping” gelmedi');
+  // Kabul edilmiş devir (sunucu tarafında doğrudan; kuralları e2e-market / e2e-ekstra denetliyor)
+  const fd = `${ym}-05`;
+  const sid = SITE ? String(execFileSync('php', ['-r', `chdir($argv[1]); require 'inc/bootstrap.php';
+    $rid = (int)val("SELECT id FROM rosters WHERE name = 'NöbetMatik bağlı' ORDER BY id DESC LIMIT 1");
+    if (!$rid) { echo 'ERR'; exit; }
+    q("INSERT INTO swap_requests (roster_id, kind, from_user, from_name, from_date, from_code, to_user, to_name, to_date, to_code, status, note, created_at, decided_at) VALUES (?, 'give', ?, ?, ?, '8 16:30', ?, ?, NULL, NULL, 'accepted', NULL, ?, ?)",
+      [$rid, (int)$argv[2], $argv[3], $argv[4], (int)$argv[2], $argv[5], now(), now()]);
+    echo insert_id();`, SITE, String(uid), exp[0].name, fd, exp[1].name])).trim() : '';
+  if (!/^\d+$/.test(sid)) fail('deneme değişimi eklenemedi (komut satırı birimi farklı olabilir): ' + sid);
+  else {
+    await A.evaluate(() => api('swap.list')); // değişimle ilgili bir istek: yanıttan sonra gönderilir
+    for (let i = 0; i < 20 && !got6.some((x) => x && x.action === 'accepted'); i++) await A.waitForTimeout(300);
+    const acc = got6.find((x) => x && x.action === 'accepted');
+    if (!acc) fail('kabul edilen devir NöbetMatik’e bildirilmedi');
+    else {
+      if (acc.kind !== 'give' || acc.period !== ym || acc.fromDay !== 5 || acc.toDay !== null || acc.part !== 'all' || acc.from.name !== exp[0].name || acc.to.name !== exp[1].name || !/^dupcii-.*\d+$/.test(acc.externalId)) fail('bildirim biçimi: ' + JSON.stringify(acc));
+      if (!acc.to.email || acc.to.email !== mail) fail('kişi eşleşmesi açıkken e-posta gitmedi: ' + JSON.stringify(acc.to));
+    }
+    await A.evaluate(() => api('swap.list')); await A.waitForTimeout(600);
+    if (got6.filter((x) => x && x.action === 'accepted').length !== 1) fail('aynı değişim iki kez bildirildi');
+    execFileSync('php', ['-r', `chdir($argv[1]); require 'inc/bootstrap.php'; q("UPDATE swap_requests SET status = 'cancelled', decided_at = ? WHERE id = ?", [now(), (int)$argv[2]]);`, SITE, sid]);
+    await A.evaluate(() => api('swap.list'));
+    for (let i = 0; i < 20 && !got6.some((x) => x && x.action === 'cancelled'); i++) await A.waitForTimeout(300);
+    const can = got6.find((x) => x && x.action === 'cancelled');
+    if (!can || can.externalId !== (acc || {}).externalId) fail('iptal NöbetMatik’e bildirilmedi: ' + JSON.stringify(can));
+    await A.reload(); await A.locator('#rsInfo').waitFor(); await A.click('[data-act=rs-menu]'); await A.click('.menu [data-mi=nmx]');
+    await A.locator('[data-nmx-backlast]').waitFor({ timeout: 8000 }).catch(() => {});
+    const bl = await A.locator('[data-nmx-backlast]').innerText().catch(() => '');
+    if (!/İptal/.test(bl)) fail('pencerede son geri bildirim görünmüyor: ' + bl);
+    await A.screenshot({ path: path.join(OUT, 'nobetmatik-geri.png') });
+    if (!errors.length) step(`geri yön: kabul edilen devir NöbetMatik’e gitti (${acc.kind}, ${acc.period} gün ${acc.fromDay}, ${acc.from.name} → ${acc.to.name}, e-posta ile), bir kez; iptali de gitti; iç ağ / http adresi reddedildi; “Deneme gönder” çalıştı`);
+  }
+  srv.close();
   await A.evaluate((id) => api('rosters.delete', { id }), rid2).catch(() => {});
   await A.evaluate((id) => api('admin.user.delete', { id }), uid).catch(() => {});
 } catch (e) {

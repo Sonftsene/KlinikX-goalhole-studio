@@ -61,6 +61,23 @@ function applyUi(p) {
   if ('oled' in p) { if (p.oled) d.setAttribute('data-oled', '1'); else d.removeAttribute('data-oled'); lsSet('nm-oled', p.oled ? '1' : null); }
 }
 
+/* Bir kez gösterilenler hesapta (4.66.10): tarayıcı belleği silinse de (iPhone Safari, yeniden ana ekrana ekleme) yeniden çıkmaz */
+function uiSeen(k) {
+  const u = S.my_prefs && S.my_prefs.ui;
+  return !!(u && u.seen && u.seen[k]);
+}
+function uiSeenMark(k) {
+  if (!S.me || uiSeen(k)) return;
+  S.my_prefs = S.my_prefs || { ui: {}, pay: {}, remind: null };
+  S.my_prefs.ui = Object.assign({}, S.my_prefs.ui, { seen: Object.assign({}, (S.my_prefs.ui || {}).seen, { [k]: true }) });
+  api('me.prefs.save', { kind: 'ui', value: { seen: { [k]: true } } }).catch(() => { /* çevrimdışı: cihazda kalır */ });
+}
+/** Hesap eski mi (ilk kullanımda gösterilenler yalnız yeni hesaplara; hesapta kayıt yokken cihaz belleği silinmiş eski kullanıcıya çıkmasın) */
+function uiAccountOld(days = 3) {
+  const c = S.me && S.me.created_at ? Date.parse(String(S.me.created_at).replace(' ', 'T')) : NaN;
+  return Number.isFinite(c) && Date.now() - c > days * 86400e3;
+}
+
 let _uiPending = {}, _uiTimer = 0;
 /** Değişikliği uygula + hesabına kaydet (diğer cihazlarında da aynı görünsün) */
 function prefsRemember(patch) {
@@ -139,8 +156,9 @@ ACT.theme = () => { prefsRemember({ theme: isDark() ? 'light' : 'dark' }); theme
  * Tema düğmesi gizlenmişse (Ana sayfa düzeni) Hesabım › Görünüm gösterilir.
  */
 function themeTip() {
-  if (!S.me || !isDark() || lsGet('nm-theme-tip') || $('#themeTip')) return;
-  lsSet('nm-theme-tip', '1');
+  if (!S.me || !isDark() || $('#themeTip')) return;
+  if (lsGet('nm-theme-tip') || uiSeen('themetip')) { uiSeenMark('themetip'); lsSet('nm-theme-tip', '1'); return; }
+  lsSet('nm-theme-tip', '1'); uiSeenMark('themetip');
   const btn = $('#themeBtn');
   const shown = btn && btn.offsetParent !== null;
   const el = document.createElement('div');

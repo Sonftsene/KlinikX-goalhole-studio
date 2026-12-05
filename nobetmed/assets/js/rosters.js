@@ -451,6 +451,16 @@ async function nmxOpen(r) {
           : html`<div class="field"><label>dupcii anahtarı</label><div class="small">•••• ${L.last4} <span class="tiny muted">· ${L.created_at ? fmtDateTime(L.created_at) : ''}${L.created_by ? ' · ' + L.created_by : ''}</span></div></div>`}
         <div class="card card-pad small" data-nmx-last>${L.last_at ? html`<b>Son gönderim:</b> ${fmtDateTime(L.last_at)}${L.service ? html` · ${L.service}` : ''}<div class="${L.last_ok ? '' : 'text-danger'}" style="margin-top:4px">${L.last_ok ? icon('checkCircle', 'sm') : icon('alert', 'sm')} ${L.last_msg || ''}</div>` : html`<span class="muted">Henüz gönderim yok.</span>`}</div>
         <div class="small"><b>NöbetMatik’te:</b> Kurum/Kural › <b>🔗 dupcii bağlantısı</b> › ilgili servis için “dupcii adresi” ve “dupcii anahtarı”nı yapıştırın. Sonra Çizelge’de “⇪ dupcii'ye aktar”.</div>
+        <details class="card card-pad" data-nmx-backbox ${L.back ? raw('open') : ''}><summary class="small" style="cursor:pointer"><b>Geri bildirim: dupcii → NöbetMatik</b> ${L.back ? html`<span class="badge">açık</span>` : html`<span class="tiny muted">kapalı</span>`}</summary>
+          <div class="stack" style="gap:10px;margin-top:10px">
+            <p class="tiny muted">Bu listede dupcii’de <b>kabul edilen nöbet değişimleri ve devirler</b> (ekstra nöbet devri dahil) NöbetMatik’e hemen bildirilir; iptal edilirse iptali de gider. Bunun için NöbetMatik’in bu servis için verdiği anahtarı girin.</p>
+            <div class="field"><label for="nmxBkUrl">NöbetMatik adresi</label><input class="input mono" id="nmxBkUrl" style="font-size:12px" value="${L.back ? L.back.url : L.back_default}"></div>
+            <div class="field"><label for="nmxBkKey">NöbetMatik anahtarı</label><input class="input mono" id="nmxBkKey" type="password" autocomplete="off" style="font-size:12px" placeholder="${L.back && L.back.last4 ? '•••• ' + L.back.last4 + ' (değiştirmek için yenisini yazın)' : 'NöbetMatik’in verdiği anahtar'}"></div>
+            ${L.back && L.back.last_at ? html`<div class="small ${L.back.last_ok ? '' : 'text-danger'}" data-nmx-backlast>${L.back.last_ok ? icon('checkCircle', 'sm') : icon('alert', 'sm')} ${fmtDateTime(L.back.last_at)} · ${L.back.last_msg || ''}</div>` : ''}
+            <div class="row wrap" style="gap:8px;justify-content:space-between">
+              ${L.back ? html`<button type="button" class="btn ghost sm" data-nmx-bkoff>Kapat</button>` : html`<span></span>`}
+              <span class="row" style="gap:8px">${L.back ? html`<button type="button" class="btn sm" data-nmx-bktest>Deneme gönder</button>` : ''}<button type="button" class="btn sm primary" data-nmx-bksave>${icon('check', 'sm')}<span>Kaydet</span></button></span></div>
+          </div></details>
         <div class="row wrap" style="gap:8px;justify-content:space-between">
           <button type="button" class="btn ghost sm" data-nmx-del>${icon('trash', 'sm')}<span>Bağlantıyı kaldır</span></button>
           <button type="button" class="btn sm" data-nmx-new>${icon('key', 'sm')}<span>Anahtarı yenile</span></button></div>`
@@ -462,6 +472,16 @@ async function nmxOpen(r) {
       if (d.link && !(await confirmDialog({ title: 'Anahtar yenilensin mi?', text: 'Eski anahtar hemen geçersiz olur; NöbetMatik’e yeni anahtarı girmeniz gerekir.', ok: 'Yenile' }))) return;
       try { const x = await api('rosters.nmx.create', { id: r.id }); d = { url: x.url, link: x.link }; draw(x.token); } catch (e) { toast(e.message, 'err'); }
     }));
+    const on = (sel, fn) => { const b = box().querySelector(sel); if (b) b.addEventListener('click', () => busy(b, fn)); };
+    on('[data-nmx-bksave]', async () => {
+      try { const x = await api('rosters.nmx.back', { id: r.id, url: box().querySelector('#nmxBkUrl').value.trim(), key: box().querySelector('#nmxBkKey').value.trim() }); d.link = x.link; draw(token); toast('Geri bildirim kaydedildi'); } catch (e) { toast(e.message, 'err'); }
+    });
+    on('[data-nmx-bktest]', async () => {
+      try { const x = await api('rosters.nmx.test', { id: r.id }); d.link = x.link; draw(token); toast(x.ok_send ? 'NöbetMatik deneme bildirimini aldı' : x.message, x.ok_send ? 'ok' : 'err'); } catch (e) { toast(e.message, 'err'); }
+    });
+    on('[data-nmx-bkoff]', async () => {
+      try { const x = await api('rosters.nmx.back', { id: r.id, clear: true }); d.link = x.link; draw(token); toast('Geri bildirim kapatıldı'); } catch (e) { toast(e.message, 'err'); }
+    });
     const db = box().querySelector('[data-nmx-del]');
     if (db) db.addEventListener('click', async () => {
       if (!(await confirmDialog({ title: 'Bağlantı kaldırılsın mı?', text: 'NöbetMatik’ten bu listeye gönderim artık kabul edilmez. Listedeki nöbetlere dokunulmaz.', ok: 'Kaldır', danger: true }))) return;
