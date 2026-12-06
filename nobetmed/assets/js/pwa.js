@@ -131,9 +131,13 @@ function _nmSameKey(sub, keyBytes) {
 function _nmPushMark(endpoint) { try { if (endpoint) { localStorage.setItem('nm-push-ep', endpoint); localStorage.removeItem('nm-push-off'); } else { localStorage.removeItem('nm-push-ep'); localStorage.setItem('nm-push-off', '1'); } } catch (e) { /* */ } }
 function _nmPushWasOn() {
   try {
+    // Kişi bildirimi bu cihazda kendisi kapattıysa (pushDisable) dokunma
     if (localStorage.getItem('nm-push-off') === '1') return false;
+    // İzin verili: kişi bu cihazda bildirimi açmış demektir. Abonelik yoksa düşmüştür (güncelleme, tarayıcı temizliği,
+    // eski sürümden kalan eksik kayıt) → sessizce yeniden bağla. Eskiden yalnız yerel kayıt (nm-push-ep) varsa onarılıyordu;
+    // kayıt yoksa “bağlantı kopmuş” uyarısı çıkıyordu (4.66.15).
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') return true;
     if (localStorage.getItem('nm-push-ep')) return true;
-    // Bu cihazda henüz kayıt yoksa (eski sürümden geçiş): sunucuya en son bu tür cihazdan "açık" bildirildiyse
     const p = typeof S !== 'undefined' && S.me && S.me.push_prev;
     return !!(p && p.state === 'on' && typeof nbPlatform === 'function' && p.platform === nbPlatform());
   } catch (e) { return false; }
@@ -161,8 +165,17 @@ function pushHeal() {
     if (!key) return false;
     const kb = urlBase64ToUint8Array(key);
     let sub;
-    try { sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: kb }); }
-    catch (e) { _nmArmTapHeal(reg, kb); return false; } // iPhone: dokunuş olmadan izin vermez → ilk dokunuşta
+    const sub1 = () => reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: kb });
+    try { sub = await sub1(); }
+    catch (e) {
+      // Servis çalışanı o an değişiyor olabilir ya da push servisi anlık hata verdi: hazır olunca bir kez daha dene
+      try {
+        await Promise.race([navigator.serviceWorker.ready, new Promise((r) => setTimeout(r, 5000))]);
+        await new Promise((r) => setTimeout(r, 1500));
+        if (await reg.pushManager.getSubscription()) return false;
+        sub = await sub1();
+      } catch (e2) { _nmArmTapHeal(reg, kb); return false; } // iPhone: dokunuş olmadan izin vermez → ilk dokunuşta
+    }
     await _nmPushSend(sub);
     _nmPushMark(sub.endpoint);
     return true;

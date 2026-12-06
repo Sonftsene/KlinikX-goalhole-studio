@@ -183,6 +183,13 @@ try {
     const devs3 = (await call(hp, 'notif.devices')).items.length;
     if (devs3 !== devs2 + 1) fail(`dokunuşla yenilenen abonelik sunucuya kaydedilmedi: ${devs2} → ${devs3}`);
     await hp.evaluate(() => localStorage.removeItem('t-gesture'));
+    // d) İzin verili ama cihazda hiç iz yok (eski sürümden kalan / temizlenmiş kayıt) → yine sessizce bağlanır, uyarı çıkmaz (4.66.15)
+    await hp.evaluate(() => pushDisable());
+    await hp.evaluate(() => { localStorage.removeItem('nm-push-ep'); localStorage.removeItem('nm-push-off'); localStorage.removeItem('nm-push-nag'); window.__subCalls = 0; });
+    await hp.reload(); await hp.waitForFunction(() => typeof S !== 'undefined' && S.me);
+    await hp.waitForFunction(() => window.__subCalls >= 1, null, { timeout: 12000 }).catch(() => fail('izin verili, iz yokken abonelik kendiliğinden yenilenmedi'));
+    await hp.waitForTimeout(1500);
+    if (await hp.locator('#pushNag').count()) fail('izin verili, iz yokken “Bildirimleriniz kapalı” uyarısı çıktı');
     await hp.evaluate(() => pushDisable()); // sonraki testler (e2e-bildirim) kişinin cihaz listesini boş bekler
     step(`bildirim onarımı: güncellemede düşen abonelik izin sormadan geri geldi (cihaz ${devs0} → ${devs1}), uyarı çıkmadı; kişi kendisi kapatınca açılmadı ve uyarı göründü; iPhone gibi dokunuş isteyen cihazda uyarı çıkmadan ilk dokunuşta yenilendi`);
   }
