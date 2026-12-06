@@ -1,11 +1,12 @@
 /* dupcii — service worker (çevrimdışı kabuk + şifreli push bildirimleri) */
 'use strict';
 
-// Sürüm bu dosyanın içinde (inc/bootstrap.php NM_VERSION ile aynı; paketleyici denetler). Servis çalışanı her sürümde AYNI adresle
-// (sw.js) kaydedilir: adres değişince iPhone'da bildirim aboneliği düşebiliyordu (4.66.12). Dosya değişince tarayıcı yeni sürümü
-// kendisi kurar; yeni sürümde eski önbellekler silinir, kabuk yeniden indirilir.
-const SW_BUILD = '4.66.13';
-const VERSION = 'v' + SW_BUILD;
+// Bu dosya uygulama sürümüyle (NM_VERSION) DEĞİŞMEZ (4.66.14). Servis çalışanı sabit adresle (sw.js) kaydedilir ve tarayıcı yalnız
+// bu dosyanın baytları değişince yeniden kurar; her yeniden kurulumda iPhone'da bildirim aboneliği düşüp izin yeniden
+// isteniyordu. Uygulama dosyaları (?v=sürüm) önbellekte sürüm sürüm yenilenir (assetStrategy + WARM). SW_CODE yalnız BU
+// DOSYANIN mantığı değiştiğinde artırılır (paketleyici sürümle aynı olmasını değil, var olmasını denetler).
+const SW_CODE = '1';
+const VERSION = 'c' + SW_CODE;
 self.__NM_SW_VERSION = VERSION;
 
 /** Önceden önbelleğe alınan uygulama kabuğu (sw.js'e göre göreli). */
@@ -30,7 +31,7 @@ const SHELL_ASSETS = [
 const JS_FILES = ['core', 'auth', 'posts', 'viewer', 'rosters', 'admin', 'main', 'shiftparse', 'extras', 'taraf', 'placement', 'requests', 'market', 'ekstra', 'qrgiris', 'prefs', 'sistem', 'abonelik', 'basvuru', 'destek', 'guncelle', 'yasal', 'saglik', 'paylas', 'yetki', 'hastane', 'mesaj', 'mesaj2', 'mesaj3', 'mesaj4', 'arama', 'kisi', 'bildirim', 'plan', 'resmi', 'kura', 'yemek', 'pwa', 'tasima'];
 const PRECACHE = SHELL_ASSETS.concat(JS_FILES.map((n) => 'assets/js/' + n + '.js'));
 
-const SHELL_CACHE = 'nm-shell-' + VERSION;
+const SHELL_CACHE = 'nm-shell-' + VERSION; // sürümden bağımsız: güncellemede kabuk silinmez, dosyalar ?v= ile yenilenir
 const VENDOR_CACHE = 'nm-vendor-1'; // assets/vendor/*.js (~1 MB'lık kitaplıklar); kitaplık güncellenince artırın
 const FILES_CACHE = 'nm-files';
 const FONT_CACHE = 'nm-fonts';
@@ -71,9 +72,30 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('message', (event) => {
   const d = event.data || {};
   if (d.type === 'SKIP_WAITING') self.skipWaiting();
+  // Sayfa açılınca: yeni uygulama sürümünün kabuk dosyalarını (?v=sürüm) arka planda önbelleğe al (çevrimdışı açılış için)
+  if (d.type === 'WARM' && typeof d.v === 'string' && /^[\w.-]{1,32}$/.test(d.v)) event.waitUntil(warmShell(d.v).catch(() => {}));
   // Yalnızca yerel testler için: gerçek push servisi olmadan 'push' akışını çalıştırır
   if (d.type === 'TEST_PUSH' && self.location.hostname === '127.0.0.1') event.waitUntil(handlePush());
 });
+
+let warmed = '';
+async function warmShell(v) {
+  if (warmed === v) return;
+  warmed = v;
+  const cache = await caches.open(SHELL_CACHE);
+  for (const p of PRECACHE) {
+    if (p === './' || p === 'manifest.webmanifest' || /\.png$/.test(p)) continue; // sürümsüz istenir
+    const u = abs(p) + '?v=' + encodeURIComponent(v);
+    if (await cache.match(u)) continue;
+    try {
+      const res = await fetch(new Request(u, { credentials: 'same-origin' }));
+      if (!res.ok || res.type !== 'basic') continue;
+      await cache.put(u, res);
+      const siblings = await cache.keys(u, { ignoreSearch: true });
+      await Promise.all(siblings.filter((k) => k.url !== u && new URL(k.url).search !== '').map((k) => cache.delete(k)));
+    } catch (e) { warmed = ''; return; } // çevrimdışı: sonraki açılışta yeniden
+  }
+}
 
 /* ---------------- İstek yönlendirme ---------------- */
 self.addEventListener('fetch', (event) => {

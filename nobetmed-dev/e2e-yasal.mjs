@@ -56,7 +56,7 @@ const fetchText = async (u) => { const r = await fetch(BASE + u, { redirect: 'ma
 const MAIL_KEYS = ['mail_on', 'mail_from', 'mail_from_name', 'mail_host', 'mail_port', 'mail_secure', 'mail_user', 'mail_pass'];
 const mailOrig = JSON.parse(php(`nm_tenant_use(nm_tenant_default()); $o = []; foreach (${JSON.stringify(MAIL_KEYS).replace(/"/g, "'")} as $k) $o[$k] = setting($k); echo json_encode($o);`));
 const setMail = (kv) => php(`nm_tenant_use(nm_tenant_default()); foreach (json_decode(base64_decode('${Buffer.from(JSON.stringify(kv)).toString('base64')}'), true) as $k => $v) set_setting($k, (string)$v);`);
-const lgReset = () => php(`$r = include '${path.join(SITE, 'inc/mod_yasal.php')}'; $k = []; foreach (array_merge(LG_INFO_KEYS, array_map(fn($x) => 't_' . $x, array_keys(LG_PAGES))) as $x) $k[$x] = ''; lg_put($k);`);
+const lgReset = () => php(`$r = include '${path.join(SITE, 'inc/mod_yasal.php')}'; $k = []; foreach (array_merge(LG_INFO_KEYS, array_map(fn($x) => 't_' . $x, array_keys(LG_PAGES))) as $x) $k[$x] = ''; $k['kvkk_ver'] = ''; $k['kvkk_legacy'] = ''; lg_put($k);`);
 
 const OWNER = 'Örnek Yazılım Hizmetleri Ltd. Şti.';
 try {
@@ -165,6 +165,17 @@ try {
   await E.p.reload(); await E.p.waitForFunction(() => typeof S !== 'undefined' && S.me);
   if (await E.p.evaluate(() => S.legal && S.legal.ack)) fail('okundu kaydedilmedi');
   if (!/^409/.test(await apiErr(E.p, 'me.kvkk.ack', { ver: 'eski' }))) fail('eski sürüm okundu sayıldı');
+  // Metne dokunmayan kayıt, tarih değişimi ve eski sürümden geçiş yeniden sordurmaz (her güncellemede soruluyordu)
+  const notAsked = async (why) => { await E.p.reload(); await E.p.waitForFunction(() => typeof S !== 'undefined' && S.me); if (await E.p.evaluate(() => S.legal && S.legal.ack)) fail('yeniden soruldu: ' + why); };
+  await apiCall(ED.p, pre + '.save', { hero: 'Başlık değişti' });
+  await notAsked('aydınlatma metnine dokunmayan kayıt');
+  await apiCall(ED.p, pre + '.save', { texts: { kvkk: d.texts.kvkk.custom ? d.texts.kvkk.text : d.texts.kvkk.tpl } });
+  await notAsked('aynı metnin yeniden kaydı');
+  php(`require '${path.join(SITE, 'inc/mod_yasal.php')}'; lg_put(['updated' => '2020-01-02']);`);
+  await notAsked('metin tarihi değişti');
+  php(`require '${path.join(SITE, 'inc/mod_yasal.php')}'; ${MULTI ? 'nm_tenant_use(nm_tenant_default()); ' : ''}lg_put(['kvkk_ver' => '', 'kvkk_legacy' => '']); q("UPDATE users SET kvkk_ack = 'eskiozet123|2020-01-01 10:00:00' WHERE kvkk_ack IS NOT NULL");`);
+  await notAsked('eski sürümden geçiş (önceki onay korunmalı)');
+  if (!/^409/.test(await apiErr(E.p, 'me.kvkk.ack', { ver: 'eski' }))) fail('geçişten sonra eski sürüm okundu sayıldı');
   // Metin değişince yeniden sorulur
   await apiCall(ED.p, pre + '.save', { texts: { kvkk: d.texts.kvkk.tpl + '\n\nEk madde: test.' } });
   await E.p.reload(); await E.p.waitForFunction(() => typeof S !== 'undefined' && S.me);

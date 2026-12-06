@@ -84,7 +84,35 @@ function lg_html(string $txt): string
 }
 
 /** Aydınlatma metni sürümü: yayımlanan metin değişince değişir */
-function lg_kvkk_ver(): string { return substr(sha1(lg_text('kvkk')), 0, 12); }
+/**
+ * Aydınlatma metninin sürümü SAKLANIR (lg_kvkk_ver ayarı); hesaplanmaz. Yalnız yönetici metni gerçekten değiştirip kaydettiğinde
+ * yenilenir (a_legal_save). Eskiden sürüm doldurulmuş metnin özetiydi: tarih ({TARIH}; boşsa "bugün"), site adresi ({SITE}) ya da
+ * yeni sürümle gelen taslak değişince herkes yeniden "Okudum" demek zorunda kalıyordu. İlk çağrıda eski özet saklanır ve
+ * "kvkk_legacy" açılır: daha önce herhangi bir sürümü onaylamış kişiye metin gerçekten değişene kadar yeniden sorulmaz.
+ */
+function lg_kvkk_ver(): string
+{
+    $v = lg_get('kvkk_ver');
+    if ($v !== '') return $v;
+    $v = substr(sha1(lg_text('kvkk')), 0, 12); // eşzamanlı ilk çağrılar aynı değeri üretir
+    $kv = ['kvkk_ver' => $v, 'kvkk_legacy' => '1'];
+    if (lg_get('updated') === '') $kv['updated'] = date('Y-m-d'); // {TARIH} artık her gün değişmez
+    try { lg_put($kv); } catch (Throwable $e) {}
+    return $v;
+}
+/** Kişi geçerli aydınlatma metnini onaylamış mı */
+function lg_acked(?array $me): bool
+{
+    $a = (string)($me['kvkk_ack'] ?? '');
+    if ($a === '') return false;
+    if (strtok($a, '|') === lg_kvkk_ver()) return true;
+    return lg_get('kvkk_legacy') === '1';
+}
+/** Metnin içerik parmak izi: tarih ve site adresi hariç (yalnız kaydetme anında, aynı kodla önce/sonra karşılaştırmak için) */
+function lg_fp(string $slug): string
+{
+    return sha1(strtr(lg_raw($slug), ['{TARIH}' => '{TARIH}', '{SITE}' => '{SITE}'] + lg_vars()));
+}
 
 /** Eksik künye alanları (yayımlamadan önce uyarı) */
 function lg_missing(): array
@@ -176,8 +204,7 @@ function lg_boot(?array $me): array
         if (!lg_on()) return $o;
         $o['legal'] = ['on' => true, 'pages' => LG_PAGES];
         if ($me && empty($me['sa_virtual']) && lg_get('notice') === '1') {
-            $v = lg_kvkk_ver();
-            if (strtok((string)($me['kvkk_ack'] ?? ''), '|') !== $v) $o['legal']['ack'] = $v;
+            if (!lg_acked($me)) $o['legal']['ack'] = lg_kvkk_ver();
         }
         return $o;
     } catch (Throwable $e) { return []; }
@@ -321,7 +348,8 @@ function lg_editor_out(): array
     $texts = [];
     foreach (LG_PAGES as $k => $t) $texts[$k] = ['title' => $t, 'custom' => lg_get('t_' . $k) !== '', 'text' => lg_raw($k), 'tpl' => LG_TPL[$k]];
     return ['info' => $info, 'texts' => $texts, 'missing' => lg_missing(), 'site' => lg_site(), 'kvkk_ver' => lg_kvkk_ver(),
-        'acks' => nm_multi() ? null : (int)val('SELECT COUNT(*) FROM users WHERE kvkk_ack LIKE ?', [lg_kvkk_ver() . '|%'])];
+        'acks' => nm_multi() ? null : (lg_get('kvkk_legacy') === '1' ? (int)val("SELECT COUNT(*) FROM users WHERE kvkk_ack IS NOT NULL AND kvkk_ack <> ''")
+            : (int)val('SELECT COUNT(*) FROM users WHERE kvkk_ack LIKE ?', [lg_kvkk_ver() . '|%']))];
 }
 function a_legal_get(): void { lg_need_editor(); out(lg_editor_out()); }
 function a_legal_save(): void
@@ -340,11 +368,20 @@ function a_legal_save(): void
         $v = trim(str_replace("\r", '', mb_substr($texts[$k], 0, 40000)));
         $n['t_' . $k] = ($v === trim(LG_TPL[$k])) ? '' : $v; // taslakla aynıysa özel metin tutulmaz (taslak güncellenince o gelir)
     }
-    $before = lg_kvkk_ver();
-    $n['updated'] = date('Y-m-d');
+    lg_kvkk_ver(); // eski kurulumda sürümü önce sakla
+    $fp0 = [];
+    foreach (LG_PAGES as $k => $t) $fp0[$k] = lg_fp($k);
     lg_put($n);
+    // Tarih yalnız bir metnin içeriği gerçekten değişince; aydınlatma metni sürümü yalnız o metin değişince yenilenir
+    $chg = [];
+    foreach (LG_PAGES as $k => $t) if (lg_fp($k) !== $fp0[$k]) $chg[] = $k;
+    $kv = [];
+    if ($chg) $kv['updated'] = date('Y-m-d');
+    $kvkkChanged = in_array('kvkk', $chg, true);
+    if ($kvkkChanged) { $kv['kvkk_ver'] = substr(sha1(lg_fp('kvkk') . '|' . microtime(true)), 0, 12); $kv['kvkk_legacy'] = '0'; }
+    if ($kv) lg_put($kv);
     if (($n['on'] ?? '') === '1' && lg_missing()) { /* yayımlamaya izin verilir; panelde eksikler uyarılır */ }
-    $detail = 'yayın=' . lg_get('on', '0') . ', bildirim=' . lg_get('notice', '0') . (lg_kvkk_ver() !== $before ? ', aydınlatma metni değişti' : '');
+    $detail = 'yayın=' . lg_get('on', '0') . ', bildirim=' . lg_get('notice', '0') . ($kvkkChanged ? ', aydınlatma metni değişti' : '');
     if (nm_multi()) sa_audit($ed, 'legal.save', 'Site ve yasal metinler', $detail); else audit($ed, 'legal.save', 'Yasal metinler', $detail);
     out(lg_editor_out());
 }

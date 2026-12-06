@@ -15,10 +15,10 @@ small="${KUCULT:-0}"
 excl=(--exclude=./data --exclude=./uploads --exclude=./config.php --exclude=./.gitignore)
 [ "$small" = 1 ] && excl+=(--exclude=./KURULUM.md)
 (cd "$here/../nobetmed" && tar cf - "${excl[@]}" .) | (cd "$tmp" && tar xf -)
-# sw.js içindeki sürüm NM_VERSION ile aynı olmalı (servis çalışanı sabit adresle kaydedilir; içerik değişmezse yeni sürüm kurulmaz)
-nmv="$(grep -oE "NM_VERSION = '[^']+'" "$tmp/inc/bootstrap.php" | grep -oE "'[^']+'" | tr -d "'")"
-swv="$(grep -oE "SW_BUILD = '[^']+'" "$tmp/sw.js" | grep -oE "'[^']+'" | tr -d "'")"
-if [ "$nmv" != "$swv" ]; then echo "HATA: sw.js SW_BUILD ($swv) ile NM_VERSION ($nmv) farklı" >&2; exit 1; fi
+# sw.js uygulama sürümüyle DEĞİŞMEZ (4.66.14): her değişimde telefon servis çalışanını yeniden kurar ve iPhone'da bildirim aboneliği
+# düşebilir. İçinde NM_VERSION / SW_BUILD olmamalı; SW_CODE yalnız sw.js'in mantığı değişince elle artırılır.
+grep -qE "^const SW_CODE = '[0-9]+';" "$tmp/sw.js" || { echo "HATA: sw.js içinde SW_CODE yok" >&2; exit 1; }
+if grep -qE "SW_BUILD|NM_VERSION *=" "$tmp/sw.js"; then echo "HATA: sw.js uygulama sürümünü taşımamalı (SW_BUILD)" >&2; exit 1; fi
 if [ "$small" = 1 ]; then
   # PHP: php -w (PHP'nin kendi ayrıştırıcısı). "?>" geçen (HTML karışık) dosyalara ve config.sample.php'ye dokunulmaz.
   if command -v php > /dev/null; then

@@ -73,8 +73,7 @@ function makePackage() {
   execFileSync('bash', ['-c', `cd "${SITE}" && tar cf - --exclude=./data --exclude=./uploads --exclude=./config.php . | (cd "${dir}" && tar xf -)`]);
   const bf = path.join(dir, 'inc/bootstrap.php');
   fs.writeFileSync(bf, fs.readFileSync(bf, 'utf8').replace(`const NM_VERSION = '${CUR}';`, `const NM_VERSION = '${NEXT}';`));
-  const swf = path.join(dir, 'sw.js'); // gerçek paket gibi: servis çalışanının sürümü de (sabit adres, içerik değişir)
-  fs.writeFileSync(swf, fs.readFileSync(swf, 'utf8').replace(`const SW_BUILD = '${CUR}';`, `const SW_BUILD = '${NEXT}';`));
+  // sw.js gerçek pakette olduğu gibi değişmez (4.66.14): bildirim aboneliği güncellemede düşmesin
   fs.writeFileSync(path.join(dir, 'assets/guncelleme-deneme.txt'), 'yeni dosya\n');
   const zip = path.join(tmp, 'dupcii-hostinger.zip');
   execFileSync('bash', ['-c', `cd "${dir}" && zip -q -r "${zip}" .`]);

@@ -48,6 +48,9 @@ function registerSW() {
   // içeriği değişince tarayıcı tarafından kendiliğinden kurulur (updateViaCache: 'none' → her açılışta denetlenir).
   _nmSwReg = sw.register('sw.js', { scope: './', updateViaCache: 'none' }).then((reg) => {
     if (reg.waiting) activate(reg.waiting);
+    // sw.js sürümle değişmez (4.66.14): bu sürümün kabuk dosyalarını önbelleğe almasını iste (çevrimdışı açılış)
+    const warm = () => { try { const w = reg.active || sw.controller; if (w && typeof BOOT !== 'undefined' && BOOT.v) w.postMessage({ type: 'WARM', v: String(BOOT.v) }); } catch (e) { /* */ } };
+    if (document.readyState === 'complete') setTimeout(warm, 3000); else window.addEventListener('load', () => setTimeout(warm, 3000), { once: true });
     reg.addEventListener('updatefound', () => {
       const nw = reg.installing;
       if (!nw) return;
@@ -179,8 +182,7 @@ function pushTapHealArmed() { return !!_nmTapHeal; }
 function _nmArmTapHeal(reg, keyBytes) {
   if (_nmTapHeal) return;
   const h = () => {
-    document.removeEventListener('pointerup', h, true);
-    document.removeEventListener('keydown', h, true);
+    for (const t of ['click', 'touchend', 'keydown']) document.removeEventListener(t, h, true);
     // subscribe ilk bekleme: dokunuşun verdiği izin süresi içinde kalsın
     reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes }).then(async (sub) => {
       _nmTapHeal = null;
@@ -190,8 +192,8 @@ function _nmArmTapHeal(reg, keyBytes) {
     }).catch(() => { _nmTapHeal = null; if (typeof pushNagMount === 'function') pushNagMount(); });
   };
   _nmTapHeal = h;
-  document.addEventListener('pointerup', h, true);
-  document.addEventListener('keydown', h, true);
+  // Safari kullanıcı etkinleştirmesini click / touchend / keydown ile verir (pointerup ile vermeyebilir)
+  for (const t of ['click', 'touchend', 'keydown']) document.addEventListener(t, h, true);
 }
 
 /** Bildirimleri açar. true: açıldı, false: izin penceresi kapatıldı. Reddedilirse/hata olursa Error fırlatır. */

@@ -23,6 +23,7 @@ const BASE = `http://127.0.0.1:${PORT}/`;
 const SRC = path.resolve(__dirname, '../../nobetmed');
 const TMP = fs.mkdtempSync(path.join(process.env.NM_TMP || os.tmpdir(), 'nm-sw-'));
 const APP = path.join(TMP, 'app');
+const shellName = () => 'nm-shell-c' + /const SW_CODE = '(\d+)';/.exec(fs.readFileSync(path.join(APP, 'sw.js'), 'utf8'))[1];
 
 let fail = 0;
 function check(cond, msg) { console.log((cond ? 'OK   ' : 'HATA ') + msg); if (!cond) fail++; }
@@ -87,13 +88,13 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 
 
   // ---------- (a) kayıt + ön önbellek ----------
   await page.goto(BASE);
-  const reg = await page.evaluate(async () => {
+  const reg = await page.evaluate(async (SHELL) => {
     const r = await registerSW();
     await navigator.serviceWorker.ready;
     if (!navigator.serviceWorker.controller) await new Promise((res) => navigator.serviceWorker.addEventListener('controllerchange', res, { once: true }));
-    const keys = (await (await caches.open('nm-shell-v' + BOOT.v)).keys()).map((k) => k.url.replace(location.origin, ''));
+    const keys = (await (await caches.open(SHELL)).keys()).map((k) => k.url.replace(location.origin, ''));
     return { scope: r && r.scope, controlled: !!navigator.serviceWorker.controller, keys, names: await caches.keys() };
-  });
+  }, shellName());
   check(reg.scope === BASE, 'SW kapsamı uygulama kökü: ' + reg.scope);
   check(reg.controlled, 'sayfa SW tarafından kontrol ediliyor (clients.claim)');
   const expected = ['/', '/assets/app.css', '/assets/theme.js', '/assets/icon-mark.png', '/assets/icon-192.png', '/assets/badge-96.png', '/manifest.webmanifest',
@@ -113,7 +114,7 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 
   await page.waitForFunction(() => typeof api === 'function');
   await page.evaluate(() => registerSW()); // ana uygulamada main.js açılışta çağırır
   check(fromSW.has('/assets/js/core.js') && fromSW.has('/assets/app.css'), 'çevrimiçi yeniden yüklemede varlıklar SW üzerinden geldi');
-  const versioned = await page.evaluate(async () => (await (await caches.open('nm-shell-v' + BOOT.v)).keys()).filter((k) => k.url.includes('core.js')).map((k) => k.url.replace(location.origin, '')));
+  const versioned = await page.evaluate(async (SHELL) => (await (await caches.open(SHELL)).keys()).filter((k) => k.url.includes('core.js')).map((k) => k.url.replace(location.origin, '')), shellName());
   check(versioned.some((u) => /core\.js\?v=/.test(u)), 'sürümlü anahtar saklandı: ' + versioned.join(', '));
 
   // ---------- (c) dosya önbelleği ----------
@@ -245,22 +246,48 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 
   await page.evaluate(() => { const ch = new MessageEvent('message', { data: { type: 'NAVIGATE', url: location.origin + location.pathname + '#/nobet/3' } }); navigator.serviceWorker.dispatchEvent(ch); });
   check((await page.evaluate(() => location.hash)) === '#/nobet/3', 'NAVIGATE mesajı hash yönlendirmesi yaptı');
 
-  // ---------- (e) güncelleme: yeni sürüm → SKIP_WAITING → tek yenileme, eski önbellek silinir ----------
-  // Yeni sürüm (4.66.12+): sürüm sw.js içinde (SW_BUILD); adres hep aynı. Dosyadaki sürüm değişir, tarayıcı yeni SW'yi kurar
+  // ---------- (e) uygulama güncellemesi: sw.js DEĞİŞMEZ → servis çalışanı yeniden kurulmaz (bildirim aboneliği düşmez) ----------
   const oldV = await page.evaluate(() => BOOT.v);
-  const newV = oldV + '-yeni';
+  const appV = oldV + '-uyg';
+  const bootFile = path.join(APP, 'inc/bootstrap.php');
+  const bootSrc = fs.readFileSync(bootFile, 'utf8');
+  fs.writeFileSync(bootFile, bootSrc.replace(/const NM_VERSION = '[^']*';/, `const NM_VERSION = '${appV}';`));
+  const swBefore = await page.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); window.__nmUpd = 0; r.addEventListener('updatefound', () => { window.__nmUpd++; }); return r.active.scriptURL; });
+  await page.reload();
+  await page.waitForFunction((v) => typeof BOOT !== 'undefined' && BOOT.v === v && typeof api === 'function', appV);
+  const sameSW = await page.evaluate(async () => {
+    const r = await navigator.serviceWorker.getRegistration();
+    window.__nmUpd = 0; r.addEventListener('updatefound', () => { window.__nmUpd++; });
+    await r.update();
+    await new Promise((res) => setTimeout(res, 800));
+    return { url: r.active.scriptURL, upd: window.__nmUpd, installing: !!r.installing, waiting: !!r.waiting };
+  });
+  check(sameSW.url === swBefore && sameSW.upd === 0 && !sameSW.installing && !sameSW.waiting, 'uygulama sürümü değişti, servis çalışanı yeniden kurulmadı: ' + JSON.stringify(sameSW));
+  await page.evaluate(() => registerSW());
+  let warmKeys = [];
+  for (let i = 0; i < 60; i++) {
+    warmKeys = await page.evaluate(async (SHELL) => (await (await caches.open(SHELL)).keys()).map((k) => k.url.replace(location.origin, '')), shellName());
+    if (warmKeys.includes('/assets/js/pwa.js?v=' + encodeURIComponent(appV)) && warmKeys.includes('/assets/js/tasima.js?v=' + encodeURIComponent(appV))) break;
+    await sleep(200);
+  }
+  check(warmKeys.includes('/assets/js/tasima.js?v=' + encodeURIComponent(appV)), 'yeni sürümün kabuk dosyaları arka planda önbelleğe alındı (WARM)');
+  check(!warmKeys.some((k) => /core\.js\?v=/.test(k) && !k.endsWith('?v=' + encodeURIComponent(appV))), 'eski sürümlü kopyalar silindi');
+
+  // ---------- (e2) sw.js'in kendisi değişince (SW_CODE): SKIP_WAITING → tek yenileme, eski kabuk önbelleği silinir ----------
+  const oldShell = shellName();
   const swFile = path.join(APP, 'sw.js');
-  fs.writeFileSync(swFile, fs.readFileSync(swFile, 'utf8').replace(/const SW_BUILD = '[^']*';/, `const SW_BUILD = '${newV}';`));
+  fs.writeFileSync(swFile, fs.readFileSync(swFile, 'utf8').replace(/const SW_CODE = '(\d+)';/, (m, n) => `const SW_CODE = '${+n + 1}';`));
+  const newShell = shellName();
   let loads = 0;
   page.on('load', () => { loads++; });
   await page.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); await r.update(); });
   for (let i = 0; i < 100 && loads === 0; i++) await sleep(100);
   await sleep(1500);
   await page.waitForFunction(() => typeof api === 'function');
-  await page.evaluate((v) => { BOOT.v = v; return registerSW(); }, newV);
+  await page.evaluate(() => registerSW());
   const after = await page.evaluate(async () => ({ names: await caches.keys(), v: (await navigator.serviceWorker.getRegistration()).active.scriptURL }));
-  check(loads === 1, 'yeni sürümde sayfa bir kez yenilendi (' + loads + ')');
-  check(after.names.includes('nm-shell-v' + newV) && !after.names.includes('nm-shell-v' + oldV), 'eski kabuk önbelleği silindi: ' + after.names.join(', '));
+  check(loads === 1, 'sw.js değişince sayfa bir kez yenilendi (' + loads + ')');
+  check(after.names.includes(newShell) && !after.names.includes(oldShell), 'eski kabuk önbelleği silindi: ' + after.names.join(', '));
   // nm-files: oturum açık değilken uygulama kişisel dosya önbelleğini bilerek temizler (test sayfası girişsiz)
   check(after.names.includes('nm-vendor-1'), 'vendor önbelleği sürüm değişiminde korundu');
 
