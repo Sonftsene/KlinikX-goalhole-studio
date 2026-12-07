@@ -1598,3 +1598,8 @@ Bildirim izni verili ama cihazda eski sürümden kalma kayıt eksikse, kopan ba�
 - Artık yeni biçim saklanan kopyadan doğru üretilemiyorsa (ör. yatak numarasından baş harflere) liste bozulmaz: önceki biçim görünmeye devam eder, uygulama tablonun hemen yeniden gönderilmesini ister ve yeni biçim taze veriyle (1–2 dakika) uygulanır.
 - Daha sıkı biçime geçiş (ör. baş harflerden yatak numarasına) hemen uygulanır.
 - Bunun için Google'daki kodun yeni sürümü (SURUM 3) gerekir: Ayarlar › Google E-Tablolar'daki kodu kopyalayıp script.google.com'daki kodun tamamıyla değiştirin ve kaydedin (bir kez). Eski kod kullanılıyorsa uygulama bunu tablonun altında belirtir; o zaman tabloda herhangi bir hücreyi değiştirip geri almak da yeter.
+
+## 109. Hasta listesinde ad biçimi değişikliği anında uygulanır (4.66.17)
+Ad biçimi (yatak numarası, baş harfler, ad + soyadın baş harfi) değiştirildiğinde artık yeni veri beklenmez; liste hemen yeni biçimle yeniden hazırlanır. Bunun için sunucudaki korumalı kopya, gösterilen biçim ne olursa olsun “ad + soyadın baş harfi” (Ayşe Nur Y.) biçiminde tutulur: tam ad yine hiçbir yerde saklanmaz, uygulamada ve indirilen dosyada yalnız seçtiğiniz biçim görünür.
+- Bu sürüme geçişte eski kopyalar bir kez tablodan yenilenir (Google'daki kod yeni sürümse 1–2 dakika içinde kendiliğinden; eski kodda tabloda bir değişiklik olunca). Ondan sonra her biçim değişikliği anında uygulanır.
+- Yalnız “Kısaltılmasın” seçeneği tam ad gerektirdiği için tablodan bir sonraki veriyle uygulanır.

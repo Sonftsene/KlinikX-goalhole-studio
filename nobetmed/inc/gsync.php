@@ -184,18 +184,37 @@ function gs_status(int $sid, string $msg, bool $ok = true): void
  */
 function gs_ingest(array $src, string $file, string $title = '', bool $force = false, ?int $onlyRoster = null): array
 {
+    $rawTmp = null;
+    try { return gs_ingest_do($src, $file, $title, $force, $onlyRoster, $rawTmp); }
+    finally { if ($rawTmp !== null && is_file($rawTmp)) @unlink($rawTmp); }
+}
+function gs_ingest_do(array $src, string $file, string $title, bool $force, ?int $onlyRoster, ?string &$rawTmp): array
+{
     $sid = (int)$src['id'];
     $hash = gs_content_hash($file);
     gs_src_set($sid, ['seen' => now()]);
-    if (!$force && $hash !== '' && $hash === (string)$src['hash']) {
+    // Taze veri istenmişse ya da saklanan kopyanın biçimi bilinmiyorsa (4.66.17 öncesi) aynı içerik de işlenir: kopya yenilenir
+    $refresh = setting('gs_force_' . $sid) === '1' || gs_raw_mode($sid) === '';
+    if (!$force && !$refresh && $hash !== '' && $hash === (string)$src['hash']) {
         @unlink($file);
         return ['changed' => false, 'message' => 'Değişiklik yok'];
     }
+    if ($refresh) set_setting('gs_force_' . $sid, ''); // işleme hata verse de her dakika yeniden istenmesin (durum yazısı kalır)
     if (!gs_load_parser()) { @unlink($file); gs_status($sid, 'Sunucuda Excel okuyucu eksik (inc/xlsx.php).', false); return ['changed' => false, 'error' => 'Excel okuyucu eksik']; }
     // Kişisel veri: belirtilen sütunlardaki adlar dosya sunucuya kaydedilmeden önce kısaltılır (ör. Ayşe Yılmaz -> Ayşe Y.)
     $masked = 0;
-    if (($src['mask_mode'] ?? 'none') !== 'none') {
-        try { $masked = gs_mask_xlsx($file, gs_mask_headers($src), (string)$src['mask_mode']); }
+    $mode = (string)($src['mask_mode'] ?? 'none');
+    // Saklanan kopya (ayar değişince yeniden işlemek için) yatak / baş harf biçiminde de "Ad + soyadın baş harfi" biçiminde
+    // kısaltılır: tam ad yine hiç saklanmaz, ama biçim değişince yeni veri beklemeden hemen uygulanabilir (Ayşe Nur Y. →
+    // A. N. Y. / Yatak 1). Eskiden kopya gösterilen biçimdeydi: "Yatak 1" yeniden kısaltılınca "Y. 1." oluyordu (4.66.17).
+    $rawMode = $mode === 'none' ? 'none' : 'surname';
+    if ($rawMode !== $mode) {
+        $rawTmp = gs_tmp();
+        try { if (!@copy($file, $rawTmp)) throw new RuntimeException('kopya'); gs_mask_xlsx($rawTmp, gs_mask_headers($src), 'surname'); }
+        catch (Throwable $e) { @unlink($rawTmp); $rawTmp = null; $rawMode = $mode; } // olmazsa kopya gösterilen biçimde kalır
+    }
+    if ($mode !== 'none') {
+        try { $masked = gs_mask_xlsx($file, gs_mask_headers($src), $mode); }
         catch (Throwable $e) { @unlink($file); gs_status($sid, 'Ad kısaltma yapılamadı; güvenlik için tablo kaydedilmedi: ' . $e->getMessage(), false); return ['changed' => false, 'error' => 'Ad kısaltma yapılamadı']; }
     }
     try {
@@ -216,7 +235,11 @@ function gs_ingest(array $src, string $file, string $title = '', bool $force = f
     }
     // Ayar değişince yeniden işlenebilsin diye (kısaltılmış) tam kopya korumalı data/ klasöründe tutulur; ad koruması
     // doğrulandıktan SONRA yazılır, reddedilen dosyanın kopyası kalmaz (4.66.13)
-    if ($raw !== $file) { @copy($file, $raw); set_setting('gs_raw_mode_' . $sid, (string)($src['mask_mode'] ?? 'none')); }
+    if ($raw !== $file) {
+        if ($rawTmp !== null) { if (!@rename($rawTmp, $raw)) { @copy($file, $raw); $rawMode = $mode; } $rawTmp = null; }
+        else @copy($file, $raw);
+        set_setting('gs_raw_mode_' . $sid, $rawMode);
+    }
     set_setting('gs_force_' . $sid, ''); // istenen taze veri geldi / işlendi
     if ($keep) {
         try { gs_strip_xlsx($file, $keep); }
@@ -551,7 +574,9 @@ function a_gsync_tables(): void
     $push = setting('gs_mode', 'push') === 'push';
     $srcs = $push ? gs_sources() : [];
     // force: değişmemiş olsa da hemen gönderilecek tablolar (ad biçimi değişti; SURUM 3 kodu okur)
-    $force = array_values(array_map(fn($x) => $x['sheet_id'], array_filter($srcs, fn($x) => setting('gs_force_' . (int)$x['id']) === '1')));
+    // + saklanan kopyası eski biçimde olanlar (güncellemeden sonra bir kez): ad biçimi değişince beklemeden uygulanabilsin
+    $force = array_values(array_map(fn($x) => $x['sheet_id'], array_filter($srcs, fn($x) => setting('gs_force_' . (int)$x['id']) === '1'
+        || ((int)$x['att_id'] > 0 && gs_raw_mode((int)$x['id']) === ''))));
     echo json_encode(['ok' => true, 'tables' => array_column($srcs, 'sheet_id'), 'force' => $force]);
 }
 
@@ -649,7 +674,7 @@ function gs_job(): ?string
     }
     if (setting('gs_mode', 'push') !== 'pull') return null;
     $out = [];
-    foreach (gs_sources() as $src) { $r = gs_pull($src); $out[] = $src['name'] . ': ' . ($r['message'] ?? ($r['error'] ?? '')); }
+    foreach (gs_sources() as $src) { $r = gs_pull($src, (int)$src['att_id'] > 0 && gs_raw_mode((int)$src['id']) === ''); $out[] = $src['name'] . ': ' . ($r['message'] ?? ($r['error'] ?? '')); }
     return $out ? implode(' · ', $out) : null;
 }
 
