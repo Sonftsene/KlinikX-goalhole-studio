@@ -682,8 +682,31 @@ await expectText(m, 'Yatak 2');
 if (await m.locator('.xv-scroll', { hasText: 'Mehmet' }).count()) fail('hasta adı görünüyor');
 if ((await m.locator('.hub-tabs').count()) || (await m.locator('.xv-tabs button').count()) !== 2) fail('hasta listesi görünümü');
 if (await m.locator('#rsTabs button', { hasText: '3. Basamak' }).count()) fail('hasta listesi sayfasında nöbet listeleri sekmesi var');
-// Görünen sekmeler: yalnızca A BLOK; B BLOK içeriği kaydedilen dosyada hiç olmamalı
+// Ad biçimi değişimi (4.66.16): "Yatak" seçildikten sonra baş harflere geçilince saklanan "Yatak 1" yeniden kısaltılıp "Y. 1."
+// oluyordu. Artık yeni biçim taze veri gelince uygulanır (kod "force" listesinden hemen gönderir), o zamana dek "Yatak 1" kalır.
 const hsId = (await apiCall(a, 'gsync.get')).gs.sources.find((x) => x.sheet_id === HS).id;
+const showRoster = async () => { await m.goto(BASE + '#/nobet/' + hr.id); await m.reload(); await m.locator('.xv-scroll').waitFor(); return m.locator('.xv-scroll').first().innerText(); };
+const mk1 = await apiCall(a, 'gsync.source.mask', { id: hsId, cols: 'Hastanın Adı Soyadı', mode: 'initials' });
+if (!mk1.result || !mk1.result.pending || !mk1.gs.sources.find((x) => x.id === hsId).pending) fail('biçim değişimi taze veri beklemeli: ' + JSON.stringify(mk1.result));
+const tl2 = await (await fetch(BASE + 'api.php?action=gsync.tables', { headers: { 'X-Sync-Token': gs.token, 'X-Script': '3' } })).json();
+if (!tl2.force || !tl2.force.includes(HS)) fail('tablo listesinde "hemen gönder" yok: ' + JSON.stringify(tl2));
+let shown = await showRoster();
+if (/Y\. ?1|Y\. ?2/.test(shown) || !/Yatak 1/.test(shown)) fail('taze veri gelmeden "Yatak 1" bozuldu: ' + shown.slice(0, 200));
+const hp2 = await fetch(BASE + 'api.php?action=gsync.push', { method: 'POST', headers: { 'X-Sync-Token': gs.token, 'X-Sheet': HS, 'Content-Type': 'application/octet-stream' }, body: Buffer.from(hasta, 'base64') });
+if (hp2.status !== 200) fail('taze veri gönderimi: ' + hp2.status);
+shown = await showRoster();
+if (!/M\. A\. K\./.test(shown) || !/Z\. K\./.test(shown) || /Yatak 1|Mehmet/.test(shown)) fail('taze veriyle baş harfler uygulanmadı: ' + shown.slice(0, 200));
+const gs3 = (await apiCall(a, 'gsync.get')).gs;
+const tl3 = await (await fetch(BASE + 'api.php?action=gsync.tables', { headers: { 'X-Sync-Token': gs.token } })).json();
+if (gs3.sources.find((x) => x.id === hsId).pending || (tl3.force || []).length) fail('taze veriden sonra bekleme kalktı mı');
+// Daha sıkı biçime (yatak) geçiş saklanan kopyadan hemen yapılır
+const mk2 = await apiCall(a, 'gsync.source.mask', { id: hsId, cols: 'Hastanın Adı Soyadı', mode: 'bed' });
+if (mk2.result && mk2.result.pending) fail('yatak numarasına geçiş beklememeli');
+shown = await showRoster();
+if (!/Yatak 1/.test(shown) || !/Yatak 2/.test(shown) || /M\. A\. K\./.test(shown)) fail('yatak numarasına geri dönülmedi: ' + shown.slice(0, 200));
+if ((await apiCall(m, 'rosters.list')).rosters.find((r) => r.id === hr.id).versions !== 1) fail('eski (daha açık) sürümler silinmedi');
+step('hasta listesi ad biçimi: Yatak → baş harf değişiminde “Y. 1.” bozulması yok; taze veri gelince M. A. K. uygulandı, kod “hemen gönder” listesiyle istedi; Yatak’a geri dönüş anında');
+// Görünen sekmeler: yalnızca A BLOK; B BLOK içeriği kaydedilen dosyada hiç olmamalı
 const tabsRes = await apiCall(a, 'gsync.source.tabs', { id: hsId, tabs: ['A BLOK'] });
 const hsAfter = tabsRes.gs.sources.find((x) => x.id === hsId);
 if (JSON.stringify(hsAfter.show_tabs) !== '["A BLOK"]' || hsAfter.tab_names.length !== 3) fail('sekme seçimi: ' + JSON.stringify(hsAfter));

@@ -39,7 +39,7 @@ var AYAR = {
   anahtar: '${g.token}'
 };
 
-var SURUM = 2;
+var SURUM = 3;
 
 function kur() {
   try {
@@ -56,8 +56,10 @@ function esitle(zorla) {
   var r = UrlFetchApp.fetch(AYAR.liste, { headers: { 'X-Sync-Token': AYAR.anahtar, 'X-Script': String(SURUM) }, muteHttpExceptions: true });
   if (r.getResponseCode() !== 200) throw new Error('dupcii tablo listesi alınamadı: ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 200));
   var hatalar = [];
-  (JSON.parse(r.getContentText()).tables || []).forEach(function (id) {
-    try { gonder(id, zorla === true); } catch (e) {
+  var j = JSON.parse(r.getContentText());
+  var hemen = j.force || []; // uygulamada ayar değişti (ör. ad biçimi): değişmemiş olsa da gönder
+  (j.tables || []).forEach(function (id) {
+    try { gonder(id, zorla === true || hemen.indexOf(id) >= 0); } catch (e) {
       hatalar.push(e.message);
       // Hatayı uygulamaya da bildir (Ayarlar > Nöbet > Tablolar'da görünür)
       try { UrlFetchApp.fetch(AYAR.adres, { method: 'post', contentType: 'text/plain', payload: 'hata', muteHttpExceptions: true,
@@ -120,6 +122,7 @@ function gsSourceHtml(src, g) {
         <div class="tiny faint ellipsis"><a href="${sheetUrl(src.sheet_id)}" target="_blank" rel="noopener">${src.title || 'Tabloyu aç'}</a>${src.seen ? ' · son veri ' + fmtRel(src.seen) : ''}${src.changed ? ' · son değişiklik ' + fmtRel(src.changed) : ''}</div></div>
       <div class="row" style="gap:4px"><button type="button" class="btn sm" data-act="gs-pull" data-sid="${src.id}" title="${g.mode === 'pull' ? 'Şimdi eşitle' : 'Son veriyi yeniden işle'}">${icon('history', 'sm')}</button><button type="button" class="btn sm ghost" data-act="gs-del" data-sid="${src.id}" aria-label="Kaldır">${icon('trash', 'sm')}</button></div></div>
     ${src.status ? html`<div class="small ${src.status_ok ? 'muted' : 'err-text'}">${src.status}</div>` : ''}
+    ${src.pending && g.mode === 'push' && (g.script_v || 1) < 3 ? html`<div class="gs-wait small">${icon('alert', 'sm')}<span><b>Yeni ad biçimi için tablonun yeniden gelmesi gerekiyor.</b> Google’daki kod eski sürüm olduğu için tablo değişmeden göndermiyor. Aşağıdaki kodu kopyalayıp script.google.com’daki kodun <b>tamamıyla değiştirin</b> ve kaydedin (bir kez; sonra kendiliğinden olur) ya da tabloda herhangi bir hücreyi değiştirip geri alın.</span></div>` : ''}
     ${!src.seen && g.mode === 'push' ? html`<div class="gs-wait small">${icon('info', 'sm')}<span>${!g.tables_at
       ? html`<b>Google’daki kod eski sürüm ya da hiç çalışmadı.</b> Eski kod yalnızca ilk tabloyu gönderir. Aşağıdaki kodu kopyalayıp script.google.com’daki kodun <b>tamamıyla değiştirin</b>, kaydedin ve <b>esitle</b>’yi bir kez çalıştırın.`
       : html`Kod ${fmtRel(g.tables_at)} çalıştı ama bu tablo gelmedi. Tablonun, kodu çalıştıran Google hesabıyla paylaşıldığından emin olun; script.google.com › <b>Yürütmeler</b> bölümünde hata yazısına bakın.`}</span></div>` : ''}
@@ -208,7 +211,7 @@ ACT['gs-mask'] = (el) => {
     try {
       const r = await api('gsync.source.mask', { id: src.id, cols: $('#gmCols', m.el).value, mode: $('#gmMode', m.el).value });
       GS.data = r.gs; m.close(); drawGsync(); refreshRosters();
-      toast('Kaydedildi; liste yeniden işlendi, eski sürümler silindi');
+      toast(r.result && r.result.pending ? 'Kaydedildi; yeni biçim tablodan bir sonraki veri gelince uygulanacak' : 'Kaydedildi; liste yeniden işlendi, eski sürümler silindi');
     } catch (err) { toast(err.message, 'err'); }
   }));
 };

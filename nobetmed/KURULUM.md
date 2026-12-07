@@ -1592,3 +1592,9 @@ Her sürüm güncellemesinden sonra herkese aydınlatma metni yeniden gösterili
 
 ## 107. “Bildirimleriniz kapalı · bağlantı kopmuş” uyarısı (4.66.15)
 Bildirim izni verili ama cihazda eski sürümden kalma kayıt eksikse, kopan bağlantı kendiliğinden onarılmıyor, uyarı çıkıyordu. Artık izin verili olan ve kişinin bu cihazda kendisi kapatmadığı her durumda bağlantı izin sormadan, sessizce yeniden kurulur; ilk deneme o an başarısız olursa bir kez daha denenir, iPhone'da kişinin ilk dokunuşunda yenilenir.
+
+## 108. Hasta listesinde ad biçimi değiştirilince karışma (4.66.16)
+“Yatak numarası” seçildikten sonra “baş harfler” ya da “ad + soyadın baş harfi” seçilince listede “Y. 1.” gibi bozuk değerler çıkıyordu. Sebep: hasta adları KVKK gereği sunucuya hiç tam olarak kaydedilmez; saklanan kopyada artık “Yatak 1” yazar ve yeni biçim bu yazıya uygulanıyordu.
+- Artık yeni biçim saklanan kopyadan doğru üretilemiyorsa (ör. yatak numarasından baş harflere) liste bozulmaz: önceki biçim görünmeye devam eder, uygulama tablonun hemen yeniden gönderilmesini ister ve yeni biçim taze veriyle (1–2 dakika) uygulanır.
+- Daha sıkı biçime geçiş (ör. baş harflerden yatak numarasına) hemen uygulanır.
+- Bunun için Google'daki kodun yeni sürümü (SURUM 3) gerekir: Ayarlar › Google E-Tablolar'daki kodu kopyalayıp script.google.com'daki kodun tamamıyla değiştirin ve kaydedin (bir kez). Eski kod kullanılıyorsa uygulama bunu tablonun altında belirtir; o zaman tabloda herhangi bir hücreyi değiştirip geri almak da yeter.

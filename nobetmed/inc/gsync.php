@@ -216,7 +216,8 @@ function gs_ingest(array $src, string $file, string $title = '', bool $force = f
     }
     // Ayar değişince yeniden işlenebilsin diye (kısaltılmış) tam kopya korumalı data/ klasöründe tutulur; ad koruması
     // doğrulandıktan SONRA yazılır, reddedilen dosyanın kopyası kalmaz (4.66.13)
-    if ($raw !== $file) @copy($file, $raw);
+    if ($raw !== $file) { @copy($file, $raw); set_setting('gs_raw_mode_' . $sid, (string)($src['mask_mode'] ?? 'none')); }
+    set_setting('gs_force_' . $sid, ''); // istenen taze veri geldi / işlendi
     if ($keep) {
         try { gs_strip_xlsx($file, $keep); }
         catch (Throwable $e) { @unlink($file); gs_status($sid, 'Sekmeler ayıklanamadı; güvenlik için tablo kaydedilmedi: ' . $e->getMessage(), false); return ['changed' => false, 'error' => 'Sekmeler ayıklanamadı']; }
@@ -547,7 +548,11 @@ function a_gsync_tables(): void
     set_setting('gs_tables_at', now()); // güncel kod çalışıyor (tanı için)
     $sv = (string)max(1, min(99, (int)($_SERVER['HTTP_X_SCRIPT'] ?? 1)));
     if (setting('gs_script_v') !== $sv) set_setting('gs_script_v', $sv); // eski kod (5 dakikada bir) uyarısı için
-    echo json_encode(['ok' => true, 'tables' => setting('gs_mode', 'push') === 'push' ? array_column(gs_sources(), 'sheet_id') : []]);
+    $push = setting('gs_mode', 'push') === 'push';
+    $srcs = $push ? gs_sources() : [];
+    // force: değişmemiş olsa da hemen gönderilecek tablolar (ad biçimi değişti; SURUM 3 kodu okur)
+    $force = array_values(array_map(fn($x) => $x['sheet_id'], array_filter($srcs, fn($x) => setting('gs_force_' . (int)$x['id']) === '1')));
+    echo json_encode(['ok' => true, 'tables' => array_column($srcs, 'sheet_id'), 'force' => $force]);
 }
 
 /** Apps Script'ten gelen istek (oturumsuz; X-Sync-Token ile doğrulanır; X-Sheet hangi tablo olduğunu söyler) */
@@ -648,10 +653,37 @@ function gs_job(): ?string
     return $out ? implode(' · ', $out) : null;
 }
 
+/**
+ * Saklanan kopya hangi ad biçimiyle kısaltılmıştı ('' = bilinmiyor; 4.66.16 öncesi). Tam ad saklanmadığı için kopya ancak
+ * aynı ya da daha sıkı bir biçime çevrilebilir: "Yatak 1" yeniden kısaltılınca "Y. 1." oluyordu (ayarlar karışıyordu).
+ */
+function gs_raw_mode(int $sid): string { return (string)setting('gs_raw_mode_' . $sid, ''); }
+function gs_mask_compat(string $from, string $to): bool
+{
+    if ($from === 'none' || $from === $to || $to === 'bed') return true;
+    return $from === 'surname' && $to === 'initials';
+}
+/** Yeni biçim saklanan kopyadan üretilemiyorsa: tablodan taze veri iste (çekme modunda hemen indirir) */
+function gs_need_fresh(array $src): array
+{
+    $sid = (int)$src['id'];
+    set_setting('gs_force_' . $sid, '1');
+    if (setting('gs_mode', 'push') === 'pull') {
+        $r = gs_pull($src, true);
+        if (empty($r['error'])) return $r;
+    }
+    $msg = 'Yeni ad biçimi, tablodan bir sonraki veri geldiğinde uygulanacak (1–2 dakika). O zamana kadar önceki biçim görünür.';
+    gs_status($sid, $msg);
+    return ['changed' => false, 'pending' => true, 'message' => $msg];
+}
+
 /** Bağlama sonrası (veya elle) bu tablodan son gelen dosyayı yeniden işle */
 function gs_reprocess(array $src, ?int $onlyRoster = null): ?array
 {
     $file = gs_raw_path((int)$src['id']);
+    $from = is_file($file) ? gs_raw_mode((int)$src['id']) : '';
+    // Saklanan kopya başka (daha sıkı) bir biçimle kısaltılmışsa yeniden kısaltma bozuk sonuç verir: taze veri beklenir
+    if ($from !== '' && !gs_mask_compat($from, (string)($src['mask_mode'] ?? 'none'))) return gs_need_fresh($src);
     if (!is_file($file)) {
         $att = $src['att_id'] ? one('SELECT stored_name FROM attachments WHERE id = ?', [(int)$src['att_id']]) : null;
         if (!$att) return null;

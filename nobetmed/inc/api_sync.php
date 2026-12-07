@@ -30,6 +30,7 @@ function gs_admin_out(): array
             $st = (string)$s['status'];
             return ['id' => (int)$s['id'], 'name' => $s['name'], 'purpose' => $s['purpose'], 'sheet_id' => $s['sheet_id'], 'title' => $s['title'],
                 'seen' => $s['seen'], 'changed' => $s['changed'], 'status' => ltrim($st, '!'), 'status_ok' => $st === '' || $st[0] !== '!', 'fallback' => (bool)$s['fallback'],
+                'pending' => setting('gs_force_' . (int)$s['id']) === '1',
                 'kinds' => $s['purpose'] === 'nobet' ? gs_kinds($s) : [], 'mask_mode' => $s['mask_mode'] ?? 'none', 'mask_cols' => (string)($s['mask_cols'] ?? ''), 'show_tabs' => (($k = gs_keep_for($s, array_map(fn($t) => (string)$t['name'], json_decode((string)($s['tabs'] ?? '[]'), true) ?: []))) && $k !== ['<yok>']) ? $k : ($k === ['<yok>'] ? [] : null),
                 'tab_names' => array_values(array_map(fn($t) => (string)$t['name'], json_decode((string)($s['tabs'] ?? '[]'), true) ?: [])),
                 'rosters' => array_values(array_map(fn($r) => (int)$r['id'], array_filter($rosters, fn($r) => (int)$r['src_on'] === 1 && (int)$r['src_source'] === (int)$s['id'])))];
@@ -96,12 +97,24 @@ function a_gsync_source_mask(): void
     $mode = in_array(s('mode', 10), ['bed', 'surname', 'initials', 'none'], true) ? s('mode', 10) : 'bed';
     $cols = implode("\n", array_slice(array_filter(array_map('trim', preg_split('/[,;\n]+/u', s('cols', 600)) ?: []), fn($x) => $x !== ''), 0, 10));
     if ($mode !== 'none' && $cols === '') fail('Kısaltılacak sütunun başlığını yazın (ör. Hastanın Adı Soyadı).');
-    gs_src_set((int)$src['id'], ['mask_mode' => $mode, 'mask_cols' => $cols ?: null, 'hash' => null]);
-    // Önceki sürümlerde tam adlar olabilir: bu tablonun eski sürümlerini sil, son veriyi yeni ayarla yeniden işle
-    $old = [];
-    foreach (all('SELECT f.id, f.attachment_id FROM roster_files f JOIN rosters r ON r.id = f.roster_id WHERE r.src_source = ?', [$src['id']]) as $f) { $old[] = (int)$f['attachment_id']; q('DELETE FROM roster_files WHERE id = ?', [$f['id']]); }
-    $res = gs_reprocess(gs_source((int)$src['id']));
-    foreach (array_unique($old) as $a) gs_delete_attachment_if_unused($a);
+    $sid = (int)$src['id'];
+    $prev = (string)($src['mask_mode'] ?? 'none');
+    gs_src_set($sid, ['mask_mode' => $mode, 'mask_cols' => $cols ?: null, 'hash' => null]);
+    $nsrc = gs_source($sid);
+    // Saklanan kopya hangi biçimle kısaltıldı (bilinmiyorsa önceki ayar; o da "Kısaltılmasın" değilse güvenli taraf: bilinmiyor)
+    $from = gs_raw_mode($sid);
+    if ($from === '' && $prev === 'none') $from = 'none';
+    $res = null;
+    if ($from !== '' && gs_mask_compat($from, $mode)) {
+        // Önceki sürümlerde daha açık adlar olabilir: bu tablonun eski sürümlerini sil, son veriyi yeni ayarla yeniden işle
+        $old = [];
+        foreach (all('SELECT f.id, f.attachment_id FROM roster_files f JOIN rosters r ON r.id = f.roster_id WHERE r.src_source = ?', [$sid]) as $f) { $old[] = (int)$f['attachment_id']; q('DELETE FROM roster_files WHERE id = ?', [$f['id']]); }
+        $res = gs_reprocess($nsrc);
+        foreach (array_unique($old) as $a) gs_delete_attachment_if_unused($a);
+    } else {
+        // Yeni biçim saklanan (daha sıkı kısaltılmış) kopyadan üretilemez: görünen sürüm korunur (zaten daha sıkı), taze veri istenir
+        $res = gs_need_fresh($nsrc);
+    }
     audit($me, 'settings.save', 'Ad kısaltma: ' . $src['name'], $mode . ($cols ? ' · ' . str_replace("\n", ', ', $cols) : ''));
     out(['gs' => gs_admin_out(), 'result' => $res]);
 }
