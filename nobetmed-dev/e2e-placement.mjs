@@ -489,6 +489,65 @@ if (aud && aud.items && !['placement.save', 'placement.team'].every((k) => aud.i
 await apiCall(a, 'rules.excluded.save', { name: 'DENİZ ŞAHİN', on: false });
 step('masaüstü (koyu tema) ekran görüntüsü, işlem günlüğü');
 
+// 15) Liste değişince kayıtlı yerleşim kendiliğinden güncellenir (4.66.18): 13. gün Ayşe listeden çıktı (izin/ofl.), yerine
+//     aynı taraftan Can geldi (değişim) → Ayşe'nin yeri; Burak'ın nöbeti 24 → 08-16 (aynı blok, yeni saat); 2. basamağa yeni kişi
+//     Merve → otomatik dağıtım. Elle yapılmış diğer yerleşimlere dokunulmaz. Sonra liste eski hâline döner, yerleşim de döner.
+const mkBook = (p1, p2x) => a.evaluate(async ([ym0, ym1, MN, P0, P1, P2, P20]) => {
+  await loadVendor('exceljs');
+  const wb = new ExcelJS.Workbook();
+  const tab = (name, y, m, people) => {
+    const ws = wb.addWorksheet(name);
+    ws.getCell(5, 4).value = 'AYLIK NÖBET ÜCRET ÇİZELGESİ';
+    ws.getCell(7, 20).value = 'AİT OLDUĞU DÖNEM'; ws.getCell(7, 26).value = y; ws.getCell(7, 27).value = m;
+    const days = new Date(y, m, 0).getDate();
+    ws.getCell(9, 2).value = 'PERSONEL LİSTESİ'; ws.getCell(9, 3).value = 'ÜNVANI';
+    for (let d = 1; d <= days; d++) { ws.getCell(9, 3 + d).value = d; ws.getCell(10, 3 + d).value = ['Paz.', 'Pzt.', 'Sal.', 'Çar.', 'Per.', 'Cum.', 'Cmt.'][new Date(y, m - 1, d).getDay()]; }
+    Object.entries(people).forEach(([nm, codes], i) => { ws.getCell(11 + i, 1).value = i + 1; ws.getCell(11 + i, 2).value = nm.toLocaleUpperCase('tr'); ws.getCell(11 + i, 3).value = 'HEMŞİRE'; Object.entries(codes).forEach(([d, c]) => { ws.getCell(11 + i, 3 + +d).value = c; }); });
+    ws.getCell(11 + Object.keys(people).length + 1, 3).value = 'Topl Saat';
+  };
+  tab(MN[ym0.m - 1], ym0.y, ym0.m, { 'Selin Arslan': { 3: '8 8' } });
+  tab(MN[ym0.m - 1] + ' 2.BASAMAK', ym0.y, ym0.m, P20);
+  tab(MN[ym0.m - 1] + ' 3, BASAMAK', ym0.y, ym0.m, P0);
+  tab(MN[ym1.m - 1] + ' 3.BASAMAK', ym1.y, ym1.m, P1);
+  tab(MN[ym1.m - 1] + ' 2.BASAMAK', ym1.y, ym1.m, P2);
+  const buf = await wb.xlsx.writeBuffer();
+  let bin = ''; new Uint8Array(buf).forEach((x) => { bin += String.fromCharCode(x); });
+  return btoa(bin);
+}, [ym0, ym1, MN, P0, p1, p2x, P20]);
+const pushBook = async (b) => { const r = await fetch(BASE + 'api.php?action=gsync.push', { method: 'POST', headers: { 'X-Sync-Token': gs.token, 'Content-Type': 'application/octet-stream', 'X-Title': encodeURIComponent('YOĞUN BAKIM') }, body: Buffer.from(b, 'base64') }); if (r.status !== 200) fail('liste gönderilemedi: ' + r.status); };
+const segOf = (saved, re) => saved.filter((x) => re.test(x.name) && x.status !== 'removed').map((x) => x.unit + ':' + x.period + ':' + x.status).sort().join('+');
+const before13 = (await apiCall(a, 'placement.day', { date: D })).saved;
+const ayseSeg = segOf(before13, /AYŞE/);
+const elifSeg0 = segOf(before13, /ELİF/);
+const kemalSeg0 = segOf(before13, /KEMAL/);
+const burakUnit = before13.find((x) => /BURAK/.test(x.name)).unit;
+if (!ayseSeg || !elifSeg0) fail('13. gün kayıtlı yerleşim yok: ' + JSON.stringify(before13.map((x) => x.name)));
+const P1b = JSON.parse(JSON.stringify(P1));
+delete P1b['Ayşe Kaya'][13]; // listeden çıktı (ofl. / izin)
+P1b['Burak Demir'][13] = '8 16'; // saat değişti
+P1b['Can Öztürk'] = { 13: '8 8' }; // değişimle gelen
+const P2b = JSON.parse(JSON.stringify(P2));
+P2b['Merve Kaplan'][13] = '8 8'; // yeni nöbetçi (karşılığında ayrılan yok)
+await pushBook(await mkBook(P1b, P2b));
+let d13 = await apiCall(a, 'placement.day', { date: D });
+const can = segOf(d13.saved, /CAN/);
+if (segOf(d13.saved, /AYŞE/)) fail('listeden çıkan Ayşe yerleşimde kaldı');
+if (can !== ayseSeg.replace(/:off/g, ':work')) fail(`Can, Ayşe'nin yerini almadı: Can ${can} / Ayşe ${ayseSeg}`);
+if (segOf(d13.saved, /BURAK/) !== `${burakUnit}:day:work`) fail('Burak aynı blokta yeni saatiyle kalmadı: ' + segOf(d13.saved, /BURAK/));
+const merve = segOf(d13.saved, /MERVE/);
+if (!merve || !/:24:work$/.test(merve)) fail('yeni nöbetçi Merve otomatik yerleşmedi: ' + merve);
+if (segOf(d13.saved, /ELİF/) !== elifSeg0 || segOf(d13.saved, /KEMAL/) !== kemalSeg0) fail('değişmeyen kişilerin elle yerleşimi bozuldu');
+if (d13.stale.length) fail('güncellemeden sonra uyarı kaldı: ' + JSON.stringify(d13.stale));
+const aud2 = await apiCall(DK.p, 'audit.list', {}).catch(() => null);
+if (aud2 && aud2.items && !aud2.items.some((x) => x.action === 'placement.sync' && x.target === D)) fail('işlem günlüğünde kendiliğinden güncelleme yok');
+// Geri: liste eski hâline döner → Ayşe Can'ın yerine, Burak 24 saat, Merve çıkar
+await pushBook(await mkBook(P1, P2));
+d13 = await apiCall(a, 'placement.day', { date: D });
+if (segOf(d13.saved, /CAN|MERVE/)) fail('listeden çıkanlar kaldı: ' + segOf(d13.saved, /CAN|MERVE/));
+if (segOf(d13.saved, /AYŞE/) !== ayseSeg.replace(/:off/g, ':work') || segOf(d13.saved, /BURAK/) !== `${burakUnit}:24:work`) fail('liste geri dönünce yerleşim dönmedi: ' + segOf(d13.saved, /AYŞE|BURAK/));
+if (d13.stale.length) fail('geri dönüşte uyarı kaldı: ' + JSON.stringify(d13.stale));
+step(`liste değişince yerleşim kendiliğinden: Ayşe çıktı → yerine gelen Can aynı bloğa (${can}), Burak 24→08-16 aynı blokta, yeni Merve otomatik (${merve}); diğerleri korundu, işlem günlüğünde; liste geri dönünce yerleşim de döndü`);
+
 await browser.close();
 if (errors.length) { console.log('\nHATALAR:\n' + errors.join('\n')); process.exit(1); }
 console.log('\nBLOK YERLEŞİMİ TESTLERİ GEÇTİ');

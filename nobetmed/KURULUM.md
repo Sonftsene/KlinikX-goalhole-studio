@@ -1603,3 +1603,13 @@ Bildirim izni verili ama cihazda eski sürümden kalma kayıt eksikse, kopan ba�
 Ad biçimi (yatak numarası, baş harfler, ad + soyadın baş harfi) değiştirildiğinde artık yeni veri beklenmez; liste hemen yeni biçimle yeniden hazırlanır. Bunun için sunucudaki korumalı kopya, gösterilen biçim ne olursa olsun “ad + soyadın baş harfi” (Ayşe Nur Y.) biçiminde tutulur: tam ad yine hiçbir yerde saklanmaz, uygulamada ve indirilen dosyada yalnız seçtiğiniz biçim görünür.
 - Bu sürüme geçişte eski kopyalar bir kez tablodan yenilenir (Google'daki kod yeni sürümse 1–2 dakika içinde kendiliğinden; eski kodda tabloda bir değişiklik olunca). Ondan sonra her biçim değişikliği anında uygulanır.
 - Yalnız “Kısaltılmasın” seçeneği tam ad gerektirdiği için tablodan bir sonraki veriyle uygulanır.
+
+## 110. Liste değişince blok yerleşimi kendiliğinden güncellenir (4.66.18)
+Nöbet listesinde değişiklik olunca (değişim / devir, oflama, izin, listeden çıkma, yeni kişi, nöbet saatinin değişmesi) bugünden sonraki kayıtlı blok yerleşimleri artık kendiliğinden güncellenir; “artık listede nöbetçi değil / yerleştirilmedi” uyarısıyla elle düzeltme gerekmez.
+- Listeden çıkan kişi yerleşimden çıkarılır.
+- Onun yerine aynı taraftan, aynı saatlerde gelen kişi (değişim / devir) onun bloğuna yerleşir.
+- Karşılığı olmayan yeni nöbetçi otomatik dağıtımla (gereken sayılar, en az geçen, kura) yerleşir.
+- Nöbet saati değişen kişi aynı blokta yeni saatiyle kalır.
+- Listede yokken çağrılan ya da “nöbete gelecek” kişi listeye girerse nöbetçi sayılır.
+- Diğer kişilerin elle yapılmış yerleşimine dokunulmaz. Geçmiş günler değişmez (sayımlar korunur).
+- Bugün ya da yarın yeni yerleşen kişiye bildirim gider; her değişiklik işlem günlüğüne “yerleşim kendiliğinden güncellendi” olarak yazılır. Taraf sayıları (geçişler) yeni yerleşime göre hesaplanır.

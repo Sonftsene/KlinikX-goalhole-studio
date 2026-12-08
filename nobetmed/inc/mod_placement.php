@@ -112,7 +112,7 @@ function pl_excluded(string $name): bool
 function pl_tl(int $rid, string $from, string $to): array
 {
     static $c = [];
-    $k = $rid . '|' . $from . '|' . $to;
+    $k = ($GLOBALS['PL_GEN'] ?? 0) . '|' . $rid . '|' . $from . '|' . $to;
     if (!isset($c[$k])) {
         $tl = $rid ? swap_timeline($rid, $from, $to) : [];
         foreach ($tl as $key => $p) if (pl_excluded((string)$p['name'])) unset($tl[$key]);
@@ -786,6 +786,7 @@ function pl_day_payload(string $date, array $me): array
 function a_placement_day(): void
 {
     $me = need_user();
+    pl_reconcile_all();
     out(pl_day_payload(pl_date_in(), $me));
 }
 
@@ -1167,12 +1168,202 @@ function a_placement_adjust_delete(): void
     out([]);
 }
 
+/* =================================================================== */
+/* Liste değişince kayıtlı yerleşimi kendiliğinden güncelleme (4.66.18)  */
+/* =================================================================== */
+
+/**
+ * Kayıtlı yerleşimi etkileyen liste verisinin imzası (gün bağımsız): liste sürümleri, değişim / devirler, taraf ayarı,
+ * Sorumlular ekibi, nöbet dışı kişiler. Değişince bugünden sonraki kayıtlı günler listeyle uzlaştırılır.
+ */
+function pl_rec_sig(): string
+{
+    $parts = [];
+    foreach (['sides', 'pl_team', 'duty_excluded'] as $k) $parts[] = (string)setting($k, '');
+    foreach (all('SELECT id, parsed_file_id, period FROM rosters ORDER BY id') as $r) $parts[] = implode(':', array_map('strval', $r));
+    $parts[] = implode(':', array_map('strval', one('SELECT COUNT(*) AS n, MAX(id) AS m, MAX(decided_at) AS d, MAX(applied_at) AS a FROM swap_requests') ?: []));
+    $parts[] = implode(':', array_map('strval', one('SELECT COUNT(*) AS n, MAX(id) AS m FROM users WHERE no_duty = 1') ?: []));
+    return substr(hash('sha256', implode('|', $parts)), 0, 20);
+}
+
+/** Parçaların kapsadığı dönemler (gündüz / gece), sıralı */
+function pl_cover(array $segs): array
+{
+    $o = [];
+    foreach ($segs as $s) foreach (pl_per_list((string)$s['period']) as $p) $o[$p] = true;
+    $o = array_keys($o);
+    sort($o);
+    return $o;
+}
+
+/**
+ * Bir günün kayıtlı yerleşimini listenin son hâliyle uzlaştırır (kayıt yoksa dokunmaz):
+ *  - listede artık nöbetçi olmayan (değişim / devir, oflama, izin, listeden çıkma) kişinin satırları silinir;
+ *  - yeni nöbetçi, ayrılan aynı taraftaki ve aynı saatlerdeki kişinin yerini alır (değişim / devir); yoksa otomatik dağıtımla
+ *    (en az geçen, kura) yerleşir — elle yapılmış diğer yerleşimlere dokunulmaz;
+ *  - nöbet saatleri değişen kişi aynı blokta yeni saatleriyle kalır;
+ *  - listede yokken çağrılan / nöbete gelecek kişi listeye girdiyse nöbetçi sayılır.
+ * Dönen: yapılan değişiklikler (boşsa değişiklik yok).
+ */
+function pl_reconcile(string $date): array
+{
+    if (!pl_layout_ok()) return [];
+    $run = function () use ($date): array {
+        $saved = all('SELECT * FROM placements WHERE date = ? ORDER BY id', [$date]);
+        if (!$saved) return [];
+        $people = pl_day_people($date);
+        $prev = [];
+        foreach ($saved as $r) {
+            $k = swap_key((string)$r['name']);
+            $prev[$k]['rows'][] = $r;
+            $prev[$k]['name'] = (string)$r['name'];
+            $prev[$k]['status'] = $prev[$k]['status'] ?? (string)($r['status'] ?? 'work');
+            if (in_array($r['status'] ?? 'work', ['work', 'off'], true)) $prev[$k]['segs'][] = ['unit' => (string)$r['unit'], 'period' => (string)$r['period'], 'status' => (string)($r['status'] ?? 'work')];
+        }
+        $match = function (string $k, string $name) use ($people): ?string { return isset($people[$k]) ? $k : pl_match_person($people, $name); };
+        $keep = [];      // anahtar => parçalar (dokunulmayan nöbetçiler)
+        $removed = [];   // nöbetten çıkarılmış (sayılmaz) ama hâlâ listede
+        $gone = [];      // listede artık nöbetçi değil: [anahtar => [name, side, segs]]
+        $delete = [];    // silinecek satır kimlikleri
+        $changes = [];
+        $add = [];       // anahtar => [segs, method, why]
+        $calledList = [];
+        foreach ($prev as $k => $p) {
+            $st = $p['status'];
+            $pk = $match($k, $p['name']);
+            if ($st === 'removed') {
+                if ($pk === null) { foreach ($p['rows'] as $r) $delete[] = (int)$r['id']; } else $removed[$pk] = true;
+                continue;
+            }
+            if ($st === 'called' || $st === 'standby') {
+                if ($pk === null) {
+                    if ($st === 'called') { $segs = array_map(fn($r) => ['unit' => (string)$r['unit'], 'period' => (string)$r['period'], 'status' => 'called'], $p['rows']); $calledList[] = ['name' => $p['name'], 'segs' => $segs]; }
+                    continue;
+                }
+                // Listede yokken çağrılan / nöbete gelecek kişi artık listede nöbetçi
+                foreach ($p['rows'] as $r) $delete[] = (int)$r['id'];
+                if ($st === 'called') {
+                    $segs = array_map(fn($r) => ['unit' => (string)$r['unit'], 'period' => (string)$r['period'], 'status' => 'work'], $p['rows']);
+                    if (pl_cover($segs) === pl_cover([['period' => $people[$pk]['shift']]])) { $add[$pk] = ['segs' => $segs, 'method' => 'elle', 'why' => 'Çağrılmıştı, listeye girdi']; $changes[] = $people[$pk]['name'] . ': listeye girdi (yeri korundu)'; }
+                }
+                continue;
+            }
+            // work / off: listede nöbetçi olan kişi
+            $segs = $p['segs'] ?? [];
+            if ($pk === null) {
+                foreach ($p['rows'] as $r) $delete[] = (int)$r['id'];
+                $gone[$k] = ['name' => $p['name'], 'side' => (string)$p['rows'][0]['side'], 'segs' => $segs];
+                continue;
+            }
+            // Nöbet kodu aynıysa (ya da parçalar yeni saatleri zaten kapsıyorsa) elle düzen korunur (ör. gündüz Sorumlular + gece blok)
+            $want = pl_cover([['period' => $people[$pk]['shift']]]);
+            $have = pl_cover($segs);
+            if ((string)$p['rows'][0]['code'] === (string)$people[$pk]['row']['code'] || $have === $want) { $keep[$pk] = $segs; continue; }
+            // Nöbet saatleri değişti: yeni saatlere düşen parçalar onları tam kapsıyorsa onlar kalır; tek bloktaysa aynı blokta
+            // yeni saatle; değilse yeniden dağıtılır
+            foreach ($p['rows'] as $r) $delete[] = (int)$r['id'];
+            $inside = array_values(array_filter($segs, fn($x) => !array_diff(pl_per_list((string)$x['period']), $want)));
+            $units = array_values(array_unique(array_column(array_filter($segs, fn($x) => $x['status'] === 'work'), 'unit')));
+            if ($inside && pl_cover($inside) === $want) {
+                $add[$pk] = ['segs' => $inside, 'method' => (string)$p['rows'][0]['method'], 'why' => 'Nöbet saati değişti'];
+                $changes[] = $people[$pk]['name'] . ': nöbet saati değişti';
+            } elseif (count($units) === 1) {
+                $add[$pk] = ['segs' => [['unit' => $units[0], 'period' => $people[$pk]['shift'], 'status' => 'work']], 'method' => (string)$p['rows'][0]['method'], 'why' => 'Nöbet saati değişti'];
+                $changes[] = $people[$pk]['name'] . ': nöbet saati değişti (' . pl_unit_label($units[0]) . ')';
+            } else $changes[] = $people[$pk]['name'] . ': nöbet saati değişti';
+        }
+        // Yerleşmemiş nöbetçiler: önce ayrılanın yerini al (değişim / devir), kalanlar otomatik dağıtım
+        $new = array_diff_key($people, $keep, $removed, $add);
+        foreach ($new as $k => $p) {
+            foreach ($gone as $gk => $g) {
+                if ($g['side'] !== $p['side'] || !$g['segs'] || pl_cover($g['segs']) !== pl_cover([['period' => $p['shift']]])) continue;
+                $segs = array_map(fn($x) => ['unit' => $x['unit'], 'period' => $x['period'], 'status' => 'work'], $g['segs']);
+                $add[$k] = ['segs' => $segs, 'method' => 'elle', 'why' => $g['name'] . ' yerine (liste değişikliği)'];
+                $changes[] = $p['name'] . ': ' . $g['name'] . ' yerine ' . implode(' / ', array_map(fn($x) => pl_unit_label($x['unit']), $segs));
+                unset($gone[$gk], $new[$k]);
+                break;
+            }
+        }
+        foreach ($gone as $g) $changes[] = $g['name'] . ': artık listede nöbetçi değil, çıkarıldı';
+        if ($new) {
+            $n = pl_needs($date);
+            $pool = array_diff_key($people, $removed);
+            $res = pl_auto($date, $pool, $n['needs'], $n['any'], $keep + array_map(fn($a) => $a['segs'], $add), $calledList);
+            foreach ($new as $k => $p) {
+                $it = $res['items'][$k] ?? null;
+                if (!$it) continue;
+                $add[$k] = ['segs' => $it['segs'], 'method' => $it['method'], 'why' => trim('Listeye eklendi, otomatik yerleşti' . ($it['why'] !== '' ? ' · ' . $it['why'] : '')), 'pool' => $it['draw'] !== null ? $res['draws'][$it['draw']] : null];
+                $changes[] = $p['name'] . ': listeye eklendi → ' . implode(' / ', array_map(fn($x) => pl_unit_label($x['unit']), $it['segs'])) . ($it['method'] === 'kura' ? ' (kura)' : '');
+            }
+        }
+        if (!$delete && !$add) return [];
+        if ($delete) q('DELETE FROM placements WHERE id IN (' . implode(',', array_map('intval', array_unique($delete))) . ')');
+        $users = pl_users();
+        $placed = [];
+        foreach ($add as $k => $a) {
+            $p = $people[$k];
+            $u = swap_user_for($p['name'], $users);
+            foreach ($a['segs'] as $sg) {
+                $counted = pl_counts_cross($p['side'], $sg['unit'], $sg['period'], $sg['status']) ? 1 : 0;
+                q('INSERT INTO placements (date, name, user_id, roster_id, side, unit, code, period, method, counted, pool, created_by, created_at, meta, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                    [$date, $p['name'], $u ? (int)$u['id'] : null, $p['roster_id'], $p['side'], $sg['unit'], (string)$p['row']['code'], $sg['period'], $a['method'], $counted,
+                        !empty($a['pool']) ? json_encode($a['pool'], JSON_UNESCAPED_UNICODE) : null, null, now(), json_encode(['why' => $a['why'], 'auto_sync' => true], JSON_UNESCAPED_UNICODE), $sg['status']]);
+                $placed[] = ['user' => $u, 'name' => $p['name'], 'side' => $p['side'], 'seg' => $sg, 'counted' => $counted];
+            }
+        }
+        return ['changes' => $changes, 'placed' => $placed];
+    };
+    $res = function_exists('mk_tx') ? mk_tx($run) : $run();
+    if (!$res) return [];
+    pl_records_reset();
+    audit(null, 'placement.sync', $date, mb_substr('Liste değişti, yerleşim kendiliğinden güncellendi: ' . implode(' · ', $res['changes']), 0, 900));
+    // Bugün / yarın karşı tarafa yerleşen yeni kişiye haber
+    $today = date('Y-m-d', time() - 8 * 3600);
+    if ($date === $today || $date === date('Y-m-d', strtotime($today . ' +1 day'))) {
+        $u2s = pl_unit_side();
+        $done = [];
+        foreach ($res['placed'] as $r) {
+            $sg = $r['seg'];
+            if (!$r['user'] || $sg['status'] !== 'work' || isset($done[$r['user']['id']])) continue;
+            $done[$r['user']['id']] = true;
+            $lbl = pl_unit_label($sg['unit']);
+            notify_users([$r['user']], 'side', ($date === $today ? 'Bugün ' : 'Yarın ') . $lbl . '’ta çalışacaksın',
+                'Listedeki değişiklikle blok yerleşimi güncellendi · ' . ['day' => '08-16', 'night' => '16-08', '24' => '24 saat'][$sg['period']]
+                . ($sg['unit'] !== PL_TEAM && ($u2s[$sg['unit']] ?? '') !== $r['side'] ? ' · karşı tarafa geçiş' : ''), '#/taraf/' . $date, null);
+        }
+    }
+    return $res['changes'];
+}
+
+/** Liste verisi değiştiyse bugünden sonraki kayıtlı günleri uzlaştırır (açılışta, Taraf sayfasında ve zamanlanmış görevde) */
+function pl_reconcile_all(bool $force = false): ?string
+{
+    static $ran = false;
+    if ($ran && !$force) return null;
+    $ran = true;
+    try {
+        if (!pl_layout_ok()) return null;
+        $sig = pl_rec_sig();
+        if (!$force && setting('pl_rec_sig') === $sig) return null;
+        $from = date('Y-m-d', time() - 8 * 3600); // nöbet günü 08:00’de başlar
+        $out = [];
+        foreach (array_column(all('SELECT DISTINCT date FROM placements WHERE date >= ? ORDER BY date', [$from]), 'date') as $d) {
+            $ch = pl_reconcile((string)$d);
+            if ($ch) $out[] = $d . ': ' . count($ch) . ' değişiklik';
+        }
+        set_setting('pl_rec_sig', $sig);
+        return $out ? 'Blok yerleşimi listeye göre güncellendi · ' . implode(', ', $out) : null;
+    } catch (Throwable $e) { error_log('[dupcii] yerleşim uzlaştırma: ' . $e->getMessage()); return null; }
+}
+$GLOBALS['NM_JOBS']['placement_sync'] = function (bool $force) { return pl_reconcile_all(); };
+
 /** Ana sayfa kartı: bugünün kayıtlı yerleşimi (son hâl) */
 function a_placement_today(): void
 {
     $me = need_user();
     $sides = pl_layout();
     if (!pl_layout_ok()) out(['sides' => []]);
+    pl_reconcile_all();
     $date = date('Y-m-d', time() - 8 * 3600); // nöbet günü 08:00’de başlar: gece 03:00’te hâlâ dünün yerleşimi geçerli (4.62.4)
     $rec = pl_records(null, $date);
     $saved = array_values(array_filter(array_map(fn($s) => pl_saved_out($s, false) + ['cross_total' => (int)($rec[swap_key((string)$s['name'])]['total'] ?? 0)], pl_saved($date)), fn($s) => $s['status'] !== 'removed'));
@@ -1190,6 +1381,7 @@ function a_placement_today(): void
 function pl_my_blocks(array $me): array
 {
     pl_tail_cleanup();
+    pl_reconcile_all();
     $from = date('Y-m-d', strtotime('-40 days'));
     $to = date('Y-m-d', strtotime('+40 days'));
     $out = [];
