@@ -272,3 +272,34 @@ body:has(#chMsgs) .topbar, body:has(#chMsgs) .bottom-nav { -webkit-backdrop-filt
 }
 /* Sohbet listesi filtresi: seçili sekme sohbet temasının renginde (koyu temada da) */
 :root[data-theme] .ch-home .ch-filters button.on { background: var(--chg); color: #fff; box-shadow: none; }
+
+/* ---------- 5.9.2: sekmeler hafif hap düğmeler (alt satıra geçme kuralı korunur, hiçbiri gizlenmez) ---------- */
+.hub-tabs.hub-tabs, .seg.kx-tabs.kx-tabs { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; background: transparent; border: 0; border-radius: 0; box-shadow: none; max-width: none; }
+.hub-tabs.hub-tabs a, .seg.kx-tabs.kx-tabs a { flex: 0 0 auto; height: 36px; padding: 0 15px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--text-2);
+  background: var(--glass); border: 1px solid var(--glass-line); box-shadow: 0 4px 12px -8px rgba(46, 52, 98, .35); }
+.hub-tabs.hub-tabs a.on, .seg.kx-tabs.kx-tabs a.on, :root[data-theme="dark"] .hub-tabs.hub-tabs a.on, :root[data-theme="dark"] .seg.kx-tabs.kx-tabs a.on {
+  background: var(--text); color: var(--bg); border-color: transparent; box-shadow: 0 8px 16px -10px rgba(21, 26, 45, .6); }
+.hub-tabs.hub-tabs a:hover:not(.on), .seg.kx-tabs.kx-tabs a:hover:not(.on) { color: var(--text); border-color: color-mix(in srgb, var(--brand) 30%, var(--glass-line)); }
+
+/* ---------- Klinik telefonda: kart içinde kart yok — dış kutu saydam, gruplar kart ---------- */
+@media (max-width: 900px) {
+  .kx-grid.kxb > .kx-calc.card { background: transparent; border: 0; box-shadow: none; padding: 0; }
+}
+
+/* ---------- Kısayollar: simgeler aynı hizada (etiket 1 ya da 2 satır olsa da) ---------- */
+.hero-chips.big { align-items: start; }
+.hero-chips.big .hchip.hc-tile { justify-content: flex-start; }
+
+/* ---------- Ana sayfa: kartlar alttaki bölümlerle aynı genişlikte; geniş ekranda nöbet + özet yan yana ---------- */
+.hero.hero { padding: 0 0 4px; }
+@media (min-width: 1100px) {
+  .hero.hero { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); column-gap: 16px; align-items: stretch; }
+  .hero.hero > * { grid-column: 1 / -1; }
+  .hero.hero > .hero-shift { grid-column: 1; margin-top: 0; }
+  .hero.hero > .hero-sum { grid-column: 2; margin-top: 0; }
+  .hero.hero > .hero-shift:has(+ .hero-sum:empty) { grid-column: 1 / -1; }
+  .hero.hero > .hero-sum .hsum-rows { max-width: none; }
+  .hero-head { margin-bottom: 14px; }
+  .hc-card { margin-top: 16px; padding: 16px 18px 18px; background: var(--glass); border: 1px solid var(--glass-line); box-shadow: var(--glass-shadow); border-radius: 22px; }
+  .hero-chips.big:not(.hs-cols) { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
+}

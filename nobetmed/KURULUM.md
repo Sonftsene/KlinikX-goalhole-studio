@@ -1827,3 +1827,13 @@ Sitenin görünümü yenilendi; açık ve koyu temada aynı düzen:
 
   - Test: e2e-klinik, e2e-sohbet-gorunum, e2e-tema, e2e-prefs, audit-mobil.
 
+## 124. Cam görünüm ince ayar (5.9.2)
+
+- **Sekmeler** (Nöbet, Klinik Araçlar vb.): gri kutu yerine ayrı ayrı hap düğmeler; seçili olan koyu. Sığmayınca yine alt satıra geçer, hiçbiri gizlenmez.
+- **Klinik Araçlar telefonda:** Doz Hesaplama'da dış kutu kaldırıldı; kart içinde kart görünmez, gruplar (İlaç seçin, Hasta, Doz…) tek kat kart.
+- **Kısayollar:** simgeler aynı hizada (etiket bir ya da iki satır olsa da).
+- **Masaüstü ana sayfa:** nöbet kartı ve aylık özet yan yana; kısayollar bir kartın içinde; ana sayfadaki tüm bölümler aynı genişlikte.
+- Not: telefonda alt menüde görünen düğmeler "Ana sayfa düzeni" ayarına bağlıdır (Yönetim › Ayarlar › Genel). Gizlenen düğme alt menüde çıkmaz.
+
+  - Test: e2e-klinik, e2e-tema, e2e-prefs, e2e-tasarim, e2e-duzen, e2e-anasayfa, audit-mobil.
+
