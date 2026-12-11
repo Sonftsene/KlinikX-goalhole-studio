@@ -1628,3 +1628,22 @@ Nöbet listesinde değişiklik olunca (değişim / devir, oflama, izin, listeden
 - Kişi o ayın listesinde yoksa ya da liste o günü kapsamıyorsa (ör. yalnız ayın ilk yarısı yüklendiyse) istek beklemede kalır.
 - O gün nöbeti olan isteğe dokunulmaz (sorumlu karar verir).
 - Denetim İstekler sayfaları açılınca ve zamanlanmış görevde (5 dakikada bir) yapılır; işlem günlüğüne “Listede karşılanan istekler onaylandı” olarak yazılır.
+
+
+## 112. Klinik Araçlar: Doz Hesaplama (5.0.0)
+Menüde yeni bir **KLİNİK** bölümü ve ana sayfada tek bir **“Klinik Araçlar”** kartı (arama + araçlar) gelir. İlk araç **Doz Hesaplama**: tek doz (çekilecek mL, ampul, uygulama noktası, uygulama hızı), kilo bazlı günlük doz, seyreltme, pompa hızı (dozdan mL/saat ve tersi) ve infüzyon süresi. Hesaplar telefonda / tarayıcıda yapılır; hasta bilgisi ve girilen değerler sunucuya gönderilmez, saklanmaz.
+
+**Başlangıçta kapalıdır.** Sistem yöneticisi açar: Sistem yönetimi › **Klinik** › “Tüm birimlerde aç / kapat”, ya da Birimler sekmesinde hastane / birim “Modüller” penceresi. Hastane penceresinde artık “Genele uy” seçeneği vardır. Birimde kullanım yetkisi diğer modüller gibi Yetkiler sekmesinden ve birim rollerinden ayarlanır. Ücretli üyelik kararı verilene kadar Klinik Araçlar abonelik paketine bağlı değildir.
+
+**İlaç listesi üç düzeydedir:** Genel (tüm hastaneler), Hastane, Birim. Her kayıtta kaynağı yazar.
+- **Genel** içeriği yalnız sistem yöneticisi ekler (Klinik › “Genel içerik”, ya da birime girip Klinik Araçlar'da düzey seçerek).
+- **Hastane** içeriğini sistem yöneticisi ve onun seçtiği birimler (ör. eczane, eğitim birimi) ekler: Klinik › “Kim içerik ekler ve onay” › hastane seçin › birimleri işaretleyin.
+- **Birim** içeriğini kimin ekleyeceği genel → hastane → birim düzeyinde seçilir: yalnız sistem yöneticisi | birim yöneticisi (varsayılan) | birim yöneticisi ve yayıncı. Özel olan geçerlidir.
+- Alt düzey bir üst kaydı **kurum değişikliği** olarak değiştirebilir (ör. hastane eczanesinin hazırlaması). Kişi en yakın düzeyi görür, üst değer yanında yazar. Değişiklik kaldırılınca üst değer geri gelir.
+- **Onay:** varsayılan olarak hastane ve birim eklemeleri / değişiklikleri sistem yöneticisi onaylayınca yayınlanır (Klinik › Onay bekleyen değişiklikler; önce / sonra değerleri gösterilir). Ret nedeni öneriyi gönderen birime görünür. Onay düzey bazında kapatılabilir.
+- Her yayın sürüm olarak saklanır: “Değişiklik geçmişi” kim, hangi birim, ne zaman, kim onayladı gösterir.
+- Kayıtta isteğe bağlı doz aralığı varsa, hesaplanan doz aralığın dışındaysa kırmızı uyarı çıkar.
+
+**Kullanım istatistikleri (yalnız sistem yöneticisi):** Klinik › Kullanım istatistikleri. Son 7 / 30 / 90 gün ya da 1 yıl, araç bazında; tüm hastaneler → hastane → birim → kişi düzeyine inilir: açılış, hesaplama, kullanan kişi ve birim sayısı, son kullanım, günlük grafik. Yalnız “aracı açtı” ve “Hesapla'ya bastı” sayılır; girilen değerler sayılmaz. Sistem yöneticisinin birimdeki kullanımı sayılmaz.
+
+Sonraki aşamalar: Hesaplayıcılar (skorlar), Karar Rehberi, Akademi, Kan Gazı.

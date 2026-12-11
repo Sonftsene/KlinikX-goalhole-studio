@@ -25,7 +25,34 @@ const NM_MODULES = [
     // Temel özellik (modül olarak kapatılmaz): yalnız rol yetkisi — Yönetir: yayımlar · Kullanır: öneri gönderir (onaya düşer) · Kapalı: ekleyemez (4.62.0)
     'icerik' => ['İçerik ekleme', 'Duyuru ve içerik ekleme. Yönetir: doğrudan yayımlar · Kullanır: öneri gönderir, onaya düşer · Kapalı: ekleyemez. Üyelerde başlangıçta kapalı.', null],
     'ucret' => ['Fazla mesai ücreti', 'Kişinin kendi ücretini girip tahmini tutarı görmesi (yalnız kendisi görür)', 'nobet'],
+    // Klinik Araçlar (5.0): başlangıçta kapalı; sistem yöneticisi genel / hastane / birim düzeyinde açar
+    'doz' => ['Doz Hesaplama', 'Klinik Araçlar: ilaç hazırlama, seyreltme, infüzyon ve pompa hızı hesabı; genel / hastane / birim ilaç listesi', null],
 ];
+
+/** Yerleşik olarak kapalı başlayan modüller (çok birimli kurulumda sistem yöneticisi açar) */
+const NM_MODULES_OFF = ['doz'];
+/** Abonelik paketinden bağımsız modüller: ücretli üyelik kararı verilene kadar Klinik Araçlar pakete bağlı değil */
+const NM_MODULES_FREE = ['doz'];
+
+/** Modülün yerleşik durumu (hiç ayar yokken) */
+function nm_mod_builtin(string $m): bool
+{
+    return !(nm_multi() && in_array($m, NM_MODULES_OFF, true));
+}
+
+/** Bir birim için modül durumu (genel > hastane > birim; abonelik ve bağlı modül hariç) */
+function nm_mods_for(array $t): array
+{
+    $c = [];
+    foreach (array_keys(NM_MODULES) as $k) $c[$k] = nm_mod_builtin($k);
+    if (!nm_multi()) return $c;
+    try {
+        foreach (m_all("SELECT module, on_ FROM module_cfg WHERE scope = 'g' AND sid = 0") as $r) if (isset($c[$r['module']])) $c[$r['module']] = (int)$r['on_'] === 1;
+        foreach (m_all("SELECT module, on_ FROM module_cfg WHERE scope = 'h' AND sid = ?", [(int)($t['hospital_id'] ?? 0)]) as $r) if (isset($c[$r['module']])) $c[$r['module']] = (int)$r['on_'] === 1;
+        foreach (m_all("SELECT module, on_ FROM module_cfg WHERE scope = 't' AND sid = ?", [(int)($t['id'] ?? 0)]) as $r) if (isset($c[$r['module']])) $c[$r['module']] = (int)$r['on_'] === 1;
+    } catch (Throwable $e) { /* merkez okunamadıysa yerleşik değerler */ }
+    return $c;
+}
 
 /** Eylem → modül (önek eşleşmesi; en uzun önek kazanır) */
 const NM_ACTION_MODULE = [
@@ -61,18 +88,11 @@ function nm_mods(): array
 {
     static $c = null;
     if ($c !== null) return $c;
-    $c = array_fill_keys(array_keys(NM_MODULES), true);
-    if (nm_multi()) {
-        $t = nm_tenant();
-        try {
-            foreach (m_all("SELECT module, on_ FROM module_cfg WHERE scope = 'h' AND sid = ?", [(int)$t['hospital_id']]) as $r) if (isset($c[$r['module']])) $c[$r['module']] = (int)$r['on_'] === 1;
-            foreach (m_all("SELECT module, on_ FROM module_cfg WHERE scope = 't' AND sid = ?", [(int)$t['id']]) as $r) if (isset($c[$r['module']])) $c[$r['module']] = (int)$r['on_'] === 1;
-        } catch (Throwable $e) { /* merkez okunamadıysa hepsi açık */ }
-    }
+    $c = nm_mods_for(nm_multi() ? nm_tenant() : []);
     // Abonelik paketi (zorunluluk açıksa): pakette olmayan modüller kapalı
     if (function_exists('bl_state_cur')) {
         $bs = bl_state_cur();
-        if (is_array($bs['modules'] ?? null)) foreach ($c as $k => $v) if (!in_array($k, $bs['modules'], true)) $c[$k] = false;
+        if (is_array($bs['modules'] ?? null)) foreach ($c as $k => $v) if (!in_array($k, $bs['modules'], true) && !in_array($k, NM_MODULES_FREE, true)) $c[$k] = false;
     }
     foreach (NM_MODULES as $k => [, , $dep]) if ($dep && empty($c[$dep])) $c[$k] = false; // bağlı olduğu modül kapalıysa
     $c['icerik'] = true; // duyurular temel özellik: yalnız rol yetkisiyle sınırlanır
@@ -317,20 +337,17 @@ function a_roles_assign(): void
 function a_sa_modules_get(): void
 {
     need_sa();
-    $kind = s('kind', 10) === 'hospital' ? 'h' : 't';
-    $id = (int)(i('id') ?? 0);
-    $row = $kind === 'h' ? m_one('SELECT * FROM hospitals WHERE id = ?', [$id]) : m_one('SELECT * FROM tenants WHERE id = ?', [$id]);
-    if (!$row) fail('Bu kayıt silinmiş ya da değişmiş olabilir. Sayfayı yenileyin.', 404);
+    [$kind, $id, $row] = sa_modules_scope();
     $own = [];
     foreach (m_all('SELECT module, on_ FROM module_cfg WHERE scope = ? AND sid = ?', [$kind, $id]) as $r) $own[$r['module']] = (int)$r['on_'] === 1;
-    $hosp = [];
-    if ($kind === 't') foreach (m_all("SELECT module, on_ FROM module_cfg WHERE scope = 'h' AND sid = ?", [(int)$row['hospital_id']]) as $r) $hosp[$r['module']] = (int)$r['on_'] === 1;
+    // Üst düzeyin geçerli değeri: birim için hastane (o da genel), hastane için genel
+    $up = $kind === 't' ? nm_mods_for(['hospital_id' => (int)$row['hospital_id'], 'id' => 0]) : ($kind === 'h' ? nm_mods_for(['hospital_id' => 0, 'id' => 0]) : null);
     $o = [];
     foreach (NM_MODULES as $k => [$name, $desc, $dep]) {
         if ($k === 'icerik') continue; // modül değil, rol yetkisi
         $o[] = ['key' => $k, 'name' => $name, 'desc' => $desc, 'dep' => $dep,
-            'value' => array_key_exists($k, $own) ? ($own[$k] ? 'on' : 'off') : ($kind === 'h' ? 'on' : 'inherit'),
-            'hospital' => $kind === 't' ? ($hosp[$k] ?? true) : null];
+            'value' => array_key_exists($k, $own) ? ($own[$k] ? 'on' : 'off') : ($kind === 'g' ? (nm_mod_builtin($k) ? 'on' : 'off') : 'inherit'),
+            'hospital' => $up !== null ? ($up[$k] ?? true) : null];
     }
     out(['modules' => $o, 'core' => ['Duyurular ve belgeler', 'Okuma takibi', 'Bildirimler', 'Kullanıcılar ve davetler']]);
 }
@@ -339,21 +356,33 @@ function a_sa_modules_save(): void
 {
     $sa = need_sa();
     global $IN;
-    $kind = s('kind', 10) === 'hospital' ? 'h' : 't';
-    $id = (int)(i('id') ?? 0);
-    $row = $kind === 'h' ? m_one('SELECT * FROM hospitals WHERE id = ?', [$id]) : m_one('SELECT * FROM tenants WHERE id = ?', [$id]);
-    if (!$row) fail('Bu kayıt silinmiş ya da değişmiş olabilir. Sayfayı yenileyin.', 404);
+    [$kind, $id, $row] = sa_modules_scope();
     $vals = is_array($IN['modules'] ?? null) ? $IN['modules'] : [];
     $changed = [];
     foreach (array_keys(NM_MODULES) as $m) {
         $v = (string)($vals[$m] ?? '');
-        if ($v === 'inherit' || ($kind === 'h' && $v === 'on')) m_q('DELETE FROM module_cfg WHERE scope = ? AND sid = ? AND module = ?', [$kind, $id, $m]);
-        elseif ($v === 'on' || $v === 'off') m_q('INSERT OR REPLACE INTO module_cfg (scope, sid, module, on_) VALUES (?, ?, ?, ?)', [$kind, $id, $m, $v === 'on' ? 1 : 0]);
-        else continue;
-        $changed[] = NM_MODULES[$m][0] . ': ' . ['on' => 'açık', 'off' => 'kapalı', 'inherit' => 'hastaneye uy'][$v];
+        if (!in_array($v, ['on', 'off', 'inherit'], true)) continue;
+        $cur = m_val('SELECT on_ FROM module_cfg WHERE scope = ? AND sid = ? AND module = ?', [$kind, $id, $m]);
+        $curV = $cur === null || $cur === false ? ($kind === 'g' ? (nm_mod_builtin($m) ? 'on' : 'off') : 'inherit') : ((int)$cur === 1 ? 'on' : 'off');
+        // Genelde yerleşik değer kayıt tutmaz; hastane ve birimde açık / kapalı açıkça saklanır (genel ayar değişse de geçerli kalır)
+        if ($v === 'inherit' || ($kind === 'g' && ($v === 'on') === nm_mod_builtin($m))) m_q('DELETE FROM module_cfg WHERE scope = ? AND sid = ? AND module = ?', [$kind, $id, $m]);
+        else m_q('INSERT OR REPLACE INTO module_cfg (scope, sid, module, on_) VALUES (?, ?, ?, ?)', [$kind, $id, $m, $v === 'on' ? 1 : 0]);
+        if ($v !== $curV) $changed[] = NM_MODULES[$m][0] . ': ' . ['on' => 'açık', 'off' => 'kapalı', 'inherit' => $kind === 'h' ? 'genele uy' : 'hastaneye uy'][$v];
     }
-    sa_audit($sa, 'modules', ($kind === 'h' ? 'Hastane: ' : 'Birim: ') . $row['name'], implode(', ', $changed));
+    sa_audit($sa, 'modules', ['g' => 'Tüm birimler', 'h' => 'Hastane: ', 't' => 'Birim: '][$kind] . ($row['name'] ?? ''), $changed ? implode(', ', $changed) : 'değişiklik yok');
     out();
+}
+
+/** Modül ayarının kapsamı: all → genel | hospital → hastane | tenant → birim */
+function sa_modules_scope(): array
+{
+    $k = s('kind', 10);
+    $id = (int)(i('id') ?? 0);
+    if ($k === 'all') return ['g', 0, ['name' => '']];
+    $kind = $k === 'hospital' ? 'h' : 't';
+    $row = $kind === 'h' ? m_one('SELECT * FROM hospitals WHERE id = ?', [$id]) : m_one('SELECT * FROM tenants WHERE id = ?', [$id]);
+    if (!$row) fail('Bu kayıt silinmiş ya da değişmiş olabilir. Sayfayı yenileyin.', 404);
+    return [$kind, $id, $row];
 }
 
 /* ---------------- Sistem yöneticisi: yetki katmanları (4.64.0) ---------------- */
@@ -445,10 +474,7 @@ function a_sa_perms_people(): void
             $roles = [];
             foreach ($p->query('SELECT id, name, perms FROM roles')->fetchAll() as $r) $roles[(int)$r['id']] = ['name' => (string)$r['name'], 'perms' => json_decode((string)$r['perms'], true) ?: []];
             $rows = $p->query("SELECT id, name, email, role, role_id, status FROM users WHERE status IN ('active', 'pending', 'disabled') AND (role IN ('admin', 'editor') OR role_id IS NOT NULL) ORDER BY CASE role WHEN 'admin' THEN 0 WHEN 'editor' THEN 1 ELSE 2 END, name")->fetchAll();
-            $modOn = [];
-            foreach (array_keys(NM_MODULES) as $m) $modOn[$m] = true;
-            foreach (m_all("SELECT module, on_ FROM module_cfg WHERE scope = 'h' AND sid = ?", [(int)$t['hospital_id']]) as $r) if (isset($modOn[$r['module']])) $modOn[$r['module']] = (int)$r['on_'] === 1;
-            foreach (m_all("SELECT module, on_ FROM module_cfg WHERE scope = 't' AND sid = ?", [(int)$t['id']]) as $r) if (isset($modOn[$r['module']])) $modOn[$r['module']] = (int)$r['on_'] === 1;
+            $modOn = nm_mods_for($t);
             foreach (NM_MODULES as $k => [, , $dep]) if ($dep && empty($modOn[$dep])) $modOn[$k] = false;
             $modOn['icerik'] = true;
             foreach ($rows as $u) {
@@ -504,11 +530,12 @@ function nm_mod_why(string $m, array $u): ?string
                 if ($tv !== null && $tv !== false && (int)$tv === 0) return 'biriminizde kapalı (sistem yöneticisi ayarı)';
                 $hv = m_val("SELECT on_ FROM module_cfg WHERE scope = 'h' AND sid = ? AND module = ?", [(int)$t['hospital_id'], $m]);
                 if (($tv === null || $tv === false) && $hv !== null && $hv !== false && (int)$hv === 0) return 'hastanenizde kapalı (sistem yöneticisi ayarı)';
+                if (($tv === null || $tv === false) && ($hv === null || $hv === false)) return 'henüz açılmadı (sistem yöneticisi açar)';
             } catch (Throwable $e) { /* */ }
         }
         if (function_exists('bl_state_cur')) {
             $bs = bl_state_cur();
-            if (is_array($bs['modules'] ?? null) && !in_array($m, $bs['modules'], true)) return 'abonelik paketinizde yok';
+            if (is_array($bs['modules'] ?? null) && !in_array($m, $bs['modules'], true) && !in_array($m, NM_MODULES_FREE, true)) return 'abonelik paketinizde yok';
         }
         $dep = NM_MODULES[$m][2];
         if ($dep && !nm_mod_on($dep)) return '“' . NM_MODULES[$dep][0] . '” kapalı olduğu için';

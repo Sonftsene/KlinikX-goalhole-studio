@@ -65,10 +65,11 @@ function roleModal(ro) {
 async function sysModules(kind, id, title) {
   let r;
   try { r = await api('sa.modules.get', { kind, id }); } catch (e) { toast(e.message, 'err'); return; }
-  const opts = kind === 'hospital' ? [['on', 'Açık'], ['off', 'Kapalı']] : [['inherit', 'Hastaneye uy'], ['on', 'Açık'], ['off', 'Kapalı']];
+  const opts = kind === 'all' ? [['on', 'Açık'], ['off', 'Kapalı']] : [['inherit', kind === 'hospital' ? 'Genele uy' : 'Hastaneye uy'], ['on', 'Açık'], ['off', 'Kapalı']];
+  const upL = kind === 'hospital' ? 'Genel' : 'Hastane';
   const m = openModal({ title: `${title} · modüller`, size: 'wide', body: html`<div class="stack">
-      <p class="small muted">${kind === 'hospital' ? 'Hastanenin tüm birimleri için. Birim bazında ayrıca değiştirilebilir.' : 'Bu birim için. “Hastaneye uy” hastanenin ayarını kullanır.'} Kapalı modül menüde görünmez ve sunucuda da kapanır; veriler silinmez.</p>
-      <div class="role-grid">${r.modules.map((md) => html`<div class="role-row"><div class="grow"><div class="small"><b>${md.name}</b>${md.dep ? html` <span class="tiny faint">(Nöbet listelerine bağlı)</span>` : ''}</div><div class="tiny faint">${md.desc}${kind !== 'hospital' ? ' · Hastane: ' + (md.hospital ? 'açık' : 'kapalı') : ''}</div></div>
+      <p class="small muted">${kind === 'all' ? 'Tüm hastaneler ve birimler için. Hastane ve birim bazında ayrıca değiştirilebilir.' : kind === 'hospital' ? 'Hastanenin tüm birimleri için. Birim bazında ayrıca değiştirilebilir. “Genele uy” tüm birimler ayarını kullanır.' : 'Bu birim için. “Hastaneye uy” hastanenin ayarını kullanır.'} Kapalı modül menüde görünmez ve sunucuda da kapanır; veriler silinmez.</p>
+      <div class="role-grid">${r.modules.map((md) => html`<div class="role-row"><div class="grow"><div class="small"><b>${md.name}</b>${md.dep ? html` <span class="tiny faint">(Nöbet listelerine bağlı)</span>` : ''}</div><div class="tiny faint">${md.desc}${md.hospital !== null && md.hospital !== undefined ? ' · ' + upL + ': ' + (md.hospital ? 'açık' : 'kapalı') : ''}</div></div>
         <div class="seg role-seg" data-k="${md.key}">${opts.map(([v, l]) => html`<button type="button" class="${md.value === v ? 'on' : ''}" data-v="${v}">${l}</button>`)}</div></div>`)}</div>
       <p class="tiny faint">Her zaman açık: ${r.core.join(', ')}.</p></div>`,
   foot: html`<button class="btn" data-close>Vazgeç</button><button class="btn primary" id="sysModSave">Kaydet</button>` });

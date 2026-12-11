@@ -46,7 +46,7 @@ $boot = json_encode(['v' => $v, 'csrf' => $_SESSION['csrf'], 'share' => (string)
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="assets/app.css?v=<?= $v ?>">
-<?php foreach (['placement', 'requests', 'market', 'prefs', 'sohbet'] as $css): ?>
+<?php foreach (['placement', 'requests', 'market', 'prefs', 'sohbet', 'klinik'] as $css): ?>
   <link rel="stylesheet" href="assets/css/<?= $css ?>.css?v=<?= $v ?>">
 <?php endforeach; ?>
   <script id="nm-boot" type="application/json"><?= $boot ?></script>
@@ -55,7 +55,7 @@ $boot = json_encode(['v' => $v, 'csrf' => $_SESSION['csrf'], 'share' => (string)
 <body>
   <div id="app"><div class="boot-splash"><?php if ($bv('logo') === '' && $bv('logo_dark') === ''): ?><img class="boot-logo light" src="assets/logo-light.png" alt="dupcii"><img class="boot-logo dark" src="assets/logo-dark.png" alt="dupcii"><?php endif; ?><div class="spinner"></div></div></div>
   <noscript>Bu uygulama için JavaScript gereklidir.</noscript>
-<?php foreach (['core', 'auth', 'posts', 'viewer', 'rosters', 'admin', 'shiftparse', 'extras', 'taraf', 'placement', 'requests', 'market', 'ekstra', 'qrgiris', 'prefs', 'sistem', 'abonelik', 'pro', 'basvuru', 'destek', 'guncelle', 'yasal', 'saglik', 'paylas', 'yetki', 'hastane', 'mesaj', 'mesaj2', 'mesaj3', 'mesaj4', 'arama', 'kisi', 'bildirim', 'plan', 'resmi', 'fotoliste', 'kura', 'yemek', 'pwa', 'katman', 'tasima', 'main'] as $js): ?>
+<?php foreach (['core', 'auth', 'posts', 'viewer', 'rosters', 'admin', 'shiftparse', 'extras', 'taraf', 'placement', 'requests', 'market', 'ekstra', 'qrgiris', 'prefs', 'sistem', 'abonelik', 'pro', 'basvuru', 'destek', 'guncelle', 'yasal', 'saglik', 'paylas', 'yetki', 'hastane', 'mesaj', 'mesaj2', 'mesaj3', 'mesaj4', 'arama', 'kisi', 'bildirim', 'plan', 'resmi', 'fotoliste', 'kura', 'yemek', 'klinik', 'pwa', 'katman', 'tasima', 'main'] as $js): ?>
   <script src="assets/js/<?= $js ?>.js?v=<?= $v ?>"></script>
 <?php endforeach; ?>
 </body>

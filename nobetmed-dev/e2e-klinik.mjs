@@ -1,0 +1,292 @@
+// Klinik Araçlar (5.0.0) testi — uydurma verilerle.
+// e2e.mjs (+ isteğe bağlı e2e-tenant.mjs) SONRASI aynı sitede çalışır. Sistem yöneticisi hesabı yoksa yönetici (ayse) ile açılır.
+//   node e2e-klinik.mjs http://localhost:8240/ <çıktı klasörü> <site klasörü>
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const BASE = process.argv[2] || 'http://localhost:8240/';
+const OUT = process.argv[3] || '.';
+const SITE = process.argv[4];
+const errors = [];
+const browser = await chromium.launch(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : { args: ['--host-resolver-rules=MAP localhost 127.0.0.1'] });
+const step = (s) => console.log('✓', s);
+const fail = (s) => { errors.push(s); console.log('✗', s); };
+function watch(page, tag) {
+  page.on('pageerror', (e) => errors.push(`[${tag}] pageerror: ${e.message}`));
+  page.on('console', (m) => { if (m.type() === 'error' && !/fonts\.g|Failed to load resource|ERR_INTERNET_DISCONNECTED/.test(m.text())) errors.push(`[${tag}] console: ${m.text()}`); });
+}
+async function ctx(tag, mobile) {
+  const c = await browser.newContext(mobile ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: { width: 1360, height: 900 } });
+  await c.addInitScript(() => { try { localStorage.setItem('nm-tour', 'done'); } catch (e) { /* */ } });
+  const p = await c.newPage(); watch(p, tag); return { c, p };
+}
+const expectText = async (p, t, timeout = 8000) => { try { await p.getByText(t, { exact: false }).first().waitFor({ timeout }); } catch (e) { await p.screenshot({ path: path.join(OUT, 'FAIL-klinik.png') }); console.log('BODY:', (await p.locator('body').innerText()).slice(0, 1200)); throw e; } };
+async function login(p, email, pw) {
+  await p.goto(BASE);
+  await p.fill('[data-form=login] [name=email]', email);
+  await p.fill('[data-form=login] [name=password]', pw);
+  await p.click('[data-form=login] button[type=submit]');
+  await p.waitForFunction(() => typeof S !== 'undefined' && S.me);
+}
+const apiCall = (p, action, data = {}) => p.evaluate(([a, d]) => api(a, d), [action, data]);
+const apiErr = (p, action, data = {}) => apiCall(p, action, data).then(() => 'kabul', (e) => e.message);
+const noOverflow = async (p, tag) => { const w = await p.evaluate(() => document.documentElement.scrollWidth); if (w > 390) fail(`${tag}: telefonda yatay taşma ${w}px`); };
+const rebootS = (p) => p.evaluate(async () => { const r = await api('boot'); S.mods = r.mods; S.perm = r.perm; if (typeof renderNav === 'function') renderNav(); return { mods: r.mods, perm: r.perm }; });
+function totpAt(secret, st) {
+  const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = '';
+  for (const ch of secret) bits += abc.indexOf(ch).toString(2).padStart(5, '0');
+  const key = Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2)));
+  const ctr = Buffer.alloc(8); ctr.writeUInt32BE(st, 4);
+  const h = crypto.createHmac('sha1', key).update(ctr).digest();
+  const o = h[19] & 15;
+  return String(((h.readUInt32BE(o) & 0x7fffffff) % 1e6)).padStart(6, '0');
+}
+const phpJson = (code) => JSON.parse(execFileSync('php', ['-r', `define('NM_ROOT_X', 1); require '${path.join(SITE, 'inc/bootstrap.php').replace(/\\/g, '/')}'; ${code}`], { encoding: 'utf8' }));
+
+// ---- 0) Yönetici ve üye; sistem yöneticisi hesabı (yoksa aç) ----
+const A = await ctx('ayse');
+await login(A.p, 'ayse@test.com', 'Sifre1234');
+const E = await ctx('elif', true);
+await login(E.p, 'elif@test.com', 'YeniSifre99');
+let sa = phpJson(`$u = m_one('SELECT id, email, totp_secret FROM superadmins WHERE totp_on = 1'); echo json_encode($u ?: null);`);
+const SA_PW = 'SistemSifre123';
+if (!sa) {
+  const r = await apiCall(A.p, 'sa.create', { name: 'Deneme Sistem', email: 'sistem@test.com', password: SA_PW, current: 'Sifre1234' });
+  await apiCall(A.p, 'sa.create.confirm', { code: totpAt(r.secret, Math.floor(Date.now() / 30000)) });
+  sa = phpJson(`echo json_encode(m_one('SELECT id, email, totp_secret FROM superadmins WHERE totp_on = 1'));`);
+  step('sistem yöneticisi hesabı açıldı (test)');
+}
+const env = phpJson(`$t = nm_tenant_default(); $u = m_one('SELECT id FROM superadmins WHERE id = ?', [${sa.id}]); echo json_encode(['tid' => (int)$t['id'], 'hid' => (int)$t['hospital_id'], 'last' => (int)m_setting('totp_last_${sa.id}', '0')]);`);
+
+// ---- 1) Başlangıçta kapalı ----
+let b = await rebootS(A.p);
+if (b.mods.doz !== false) fail('doz başlangıçta açık: ' + b.mods.doz);
+if (!/kapalı/.test(await apiErr(A.p, 'kx.list', { tool: 'doz' }))) fail('kapalı araç sunucuda yanıt verdi');
+await A.p.goto(BASE + '#/');
+await A.p.waitForTimeout(400);
+if (await A.p.locator('.kx-home').count()) fail('kapalıyken ana sayfada kart var');
+if (await A.p.locator('#sidebar').getByText('Doz Hesaplama').count()) fail('kapalıyken menüde görünüyor');
+step('başlangıç: Doz Hesaplama kapalı (sunucu, menü, ana sayfa)');
+
+// ---- 2) Sistem yöneticisi: Klinik sekmesi, tüm birimlerde aç ----
+const SA = await ctx('sistem');
+await SA.p.goto(BASE);
+await apiCall(SA.p, 'sa.login', { email: sa.email, password: SA_PW });
+while (Math.floor(Date.now() / 30000) + 1 <= env.last) await new Promise((r) => setTimeout(r, 1000));
+await apiCall(SA.p, 'sa.totp', { code: totpAt(sa.totp_secret, Math.floor(Date.now() / 30000) + 1) });
+await SA.p.goto(BASE + '#/sistem/klinik');
+await SA.p.reload();
+await expectText(SA.p, 'Onay bekleyen değişiklikler');
+await expectText(SA.p, 'Genelde kapalı');
+await SA.p.click('[data-act=kxs-mods]');
+await SA.p.locator('.role-seg[data-k=doz]').waitFor();
+if (!(await SA.p.locator('.role-seg[data-k=doz] button.on[data-v=off]').count())) fail('genel modüllerde doz “Kapalı” görünmüyor');
+await SA.p.click('.role-seg[data-k=doz] button[data-v=on]');
+await SA.p.click('#sysModSave');
+await expectText(SA.p, 'Modüller kaydedildi');
+b = await rebootS(A.p);
+if (b.mods.doz !== true || b.perm.doz !== 'manage') fail('tüm birimlerde açınca: ' + JSON.stringify([b.mods.doz, b.perm.doz]));
+const eb = await rebootS(E.p);
+if (eb.perm.doz !== 'use') fail('üye yetkisi: ' + eb.perm.doz);
+// Hastane modül penceresi "Genele uy" gösterir
+const hm = await apiCall(SA.p, 'sa.modules.get', { kind: 'hospital', id: env.hid });
+const hd = hm.modules.find((m) => m.key === 'doz');
+if (hd.value !== 'inherit' || hd.hospital !== true) fail('hastane modülü: ' + JSON.stringify(hd));
+step('sistem yöneticisi Klinik sekmesinden tüm birimlerde açtı; hastane “Genele uy”, birimde yönetici Yönetir, üye Kullanır');
+
+// ---- 3) Genel içerik (panelden) ----
+const gen = { name: 'Noradrenalin', group: 'Vazoaktif', stock_amount: '4', stock_unit: 'mg', stock_vol: '4', mix_amount: '8', mix_unit: 'mg', mix_vol: '100', dose_format: 'mcgkgmin', dose_min: '0,01', dose_max: '1', route: 'Santral kateter', note: '' };
+const g1 = await apiCall(SA.p, 'sa.kx.save', { tool: 'doz', data: gen });
+if (!/birlikte/.test(await apiErr(SA.p, 'sa.kx.save', { tool: 'doz', data: Object.assign({}, gen, { mix_vol: '' }) }))) fail('hazırlama yarım girilince kabul edildi');
+if (!/uyumlu/.test(await apiErr(SA.p, 'sa.kx.save', { tool: 'doz', data: Object.assign({}, gen, { mix_unit: 'unit' }) }))) fail('birim uyumsuzluğu kabul edildi');
+if ((await apiErr(E.p, 'sa.kx.save', { tool: 'doz', data: gen })) === 'kabul') fail('üye genel içerik ekledi');
+let L = await apiCall(A.p, 'kx.list', { tool: 'doz' });
+if (L.items.length !== 1 || L.items[0].scope !== 'g' || L.items[0].can_edit) fail('birimde genel kayıt: ' + JSON.stringify(L.items.map((x) => [x.scope, x.can_edit])));
+if (JSON.stringify(L.add) !== '["t"]' || !L.approval) fail('yönetici ekleme düzeyi / onay: ' + JSON.stringify([L.add, L.approval]));
+const LE = await apiCall(E.p, 'kx.list', { tool: 'doz' });
+if (LE.add.length) fail('üye içerik ekleyebiliyor');
+if (!/yetki/.test(await apiErr(E.p, 'kx.save', { tool: 'doz', scope: 't', data: gen }))) fail('üye kayıt ekledi');
+step('genel içerik eklendi (doğrulama: yarım hazırlama, birim uyumsuzluğu, üye engeli)');
+
+// ---- 4) Birim kurum değişikliği → onay ----
+const ov = await apiCall(A.p, 'kx.save', { tool: 'doz', scope: 't', base_id: g1.id, data: Object.assign({}, gen, { mix_amount: '4', mix_vol: '50', note: 'Birimde 4 mg / 50 mL hazırlanır.' }) });
+if (ov.status !== 'pending') fail('kurum değişikliği onaya düşmedi: ' + ov.status);
+L = await apiCall(A.p, 'kx.list', { tool: 'doz' });
+if (L.items.length !== 1 || L.items[0].scope !== 'g' || L.mine.length !== 1) fail('onay beklerken liste: ' + JSON.stringify([L.items.length, L.mine.length]));
+if ((await apiErr(A.p, 'kx.decide', { tool: 'doz', id: ov.id, ok: true })) === 'kabul') fail('birim yöneticisi kendi önerisini onayladı');
+await SA.p.reload();
+await expectText(SA.p, 'Kurum değişikliği');
+await SA.p.screenshot({ path: path.join(OUT, 'k-sistem-onay.png'), fullPage: true });
+await SA.p.locator('[data-act=kxs-decide][data-ok="1"]').first().click();
+await expectText(SA.p, 'Onaylandı ve yayımlandı');
+L = await apiCall(A.p, 'kx.list', { tool: 'doz' });
+const it = L.items[0];
+if (L.items.length !== 1 || it.scope !== 't' || !it.base || it.base.data.mix_vol !== 100 || it.data.mix_vol !== 50 || !it.can_edit) fail('onaydan sonra: ' + JSON.stringify(L.items.map((x) => [x.scope, x.data.mix_vol, x.base && x.base.data.mix_vol])));
+const h1 = await apiCall(A.p, 'kx.history', { tool: 'doz', id: it.id });
+if (h1.items.length !== 1 || h1.items[0].action !== 'override' || !/Sistem yöneticisi/.test(h1.items[0].approved_by || '')) fail('geçmiş: ' + JSON.stringify(h1.items));
+step('birim kurum değişikliği onaya düştü, sistem yöneticisi onayladı; birim kendi değerini, yanında genel değeri görüyor; geçmişte onaylayan');
+
+// ---- 5) Düzenleme onaya, ret nedeni; onay kapalıyken doğrudan ----
+const ed = await apiCall(A.p, 'kx.save', { tool: 'doz', id: it.id, data: Object.assign({}, it.data, { note: 'Düzeltme önerisi' }) });
+if (ed.status !== 'pending') fail('düzenleme onaya düşmedi');
+L = await apiCall(A.p, 'kx.list', { tool: 'doz' });
+if (L.items[0].pending_id !== ed.id || L.items[0].data.note !== 'Birimde 4 mg / 50 mL hazırlanır.') fail('bekleyen düzenleme yayındakini değiştirdi');
+if (!/neden/i.test(await apiErr(SA.p, 'sa.kx.decide', { id: ed.id, ok: false, reason: '' }))) fail('nedensiz ret kabul edildi');
+await apiCall(SA.p, 'sa.kx.decide', { id: ed.id, ok: false, reason: 'Kaynak belirtin.' });
+L = await apiCall(A.p, 'kx.list', { tool: 'doz' });
+if (L.mine[0].status !== 'rejected' || L.mine[0].reason !== 'Kaynak belirtin.') fail('ret birime görünmüyor');
+await apiCall(SA.p, 'sa.kx.cfg', { tool: 'doz', scope: 't', sid: env.tid, approval: '0' });
+const ed2 = await apiCall(A.p, 'kx.save', { tool: 'doz', id: it.id, data: Object.assign({}, it.data, { note: 'Onaysız düzeltme' }) });
+L = await apiCall(A.p, 'kx.list', { tool: 'doz' });
+if (ed2.status !== 'live' || L.items[0].version !== 2 || L.items[0].data.note !== 'Onaysız düzeltme') fail('onay kapalıyken düzenleme: ' + JSON.stringify([ed2.status, L.items[0].version]));
+await apiCall(SA.p, 'sa.kx.cfg', { tool: 'doz', scope: 't', sid: env.tid, approval: 'inherit' });
+step('düzenleme onaya düştü, nedenli ret birime göründü; birimde onay kapatılınca doğrudan yayınlandı (sürüm 2)');
+
+// ---- 6) Kim ekler: hastane “yalnız sistem yöneticisi”, birim üstüne yazar; hastane içeriği ekleyen birim ----
+await apiCall(SA.p, 'sa.kx.cfg', { tool: 'doz', scope: 'h', sid: env.hid, unit_author: 'sa' });
+L = await apiCall(A.p, 'kx.list', { tool: 'doz' });
+if (L.add.length || L.items[0].can_edit) fail('“yalnız sistem yöneticisi” iken yönetici ekleyebiliyor');
+if (!/yetki/.test(await apiErr(A.p, 'kx.save', { tool: 'doz', id: it.id, data: it.data }))) fail('yetkisiz düzenleme kabul edildi');
+await apiCall(SA.p, 'sa.kx.cfg', { tool: 'doz', scope: 't', sid: env.tid, unit_author: 'admin' });
+L = await apiCall(A.p, 'kx.list', { tool: 'doz' });
+if (JSON.stringify(L.add) !== '["t"]') fail('birim ayarı hastaneyi geçmedi: ' + JSON.stringify(L.add));
+await apiCall(SA.p, 'sa.kx.cfg', { tool: 'doz', scope: 'h', sid: env.hid, unit_author: 'inherit', hosp_units: [env.tid] });
+await apiCall(SA.p, 'sa.kx.cfg', { tool: 'doz', scope: 't', sid: env.tid, unit_author: 'inherit' });
+L = await apiCall(A.p, 'kx.list', { tool: 'doz' });
+if (JSON.stringify(L.add) !== '["h","t"]') fail('hastane içeriği ekleyen birim: ' + JSON.stringify(L.add));
+const hp = await apiCall(A.p, 'kx.save', { tool: 'doz', scope: 'h', data: { name: 'Midazolam', group: 'Sedatif', stock_amount: '5', stock_unit: 'mg', stock_vol: '5', mix_amount: '50', mix_unit: 'mg', mix_vol: '50', dose_format: 'mgkgh', dose_min: '0,02', dose_max: '0,1' } });
+if (hp.status !== 'pending') fail('hastane içeriği onaya düşmedi');
+await apiCall(SA.p, 'sa.kx.decide', { id: hp.id, ok: true });
+L = await apiCall(A.p, 'kx.list', { tool: 'doz' });
+if (!L.items.some((x) => x.title === 'Midazolam' && x.scope === 'h')) fail('hastane içeriği listede yok');
+if (!/yetki/.test(await apiErr(E.p, 'kx.delete', { tool: 'doz', id: hp.id }))) fail('üye hastane içeriğini kaldırdı');
+await SA.p.reload();
+await SA.p.locator('#kxsCfg select[data-change=kxs-scope]').selectOption(`h:${env.hid}`);
+await SA.p.locator('.kxs-hu').first().waitFor();
+if (!(await SA.p.locator('.kxs-hu:checked').count())) fail('panel: hastane içeriği ekleyen birim işaretli değil');
+step('kim ekler: hastane “yalnız sistem yöneticisi” birimi kapattı, birim ayarı üstüne yazdı; seçilen birim hastane içeriği ekledi (onayla)');
+
+// ---- 7) Arayüz: menü, ana sayfa kartı, hesaplar ----
+await A.p.goto(BASE + '#/');
+await A.p.reload();
+await A.p.locator('.kx-home').waitFor();
+await A.p.locator('#sidebar').getByText('Doz Hesaplama').waitFor();
+await A.p.screenshot({ path: path.join(OUT, 'k-anasayfa.png') });
+await A.p.locator('.kx-home [name=q]').fill('noradrenalin');
+await A.p.locator('.kx-home [name=q]').press('Enter');
+await A.p.waitForURL(/#\/klinik\/doz/);
+await A.p.locator('.kx-chosen').waitFor();
+if (!(await A.p.locator('.kx-mode, .kx-modes button.on', { hasText: 'Pompa hızı' }).count())) fail('hazırlaması olan ilaç seçilince pompa hızına geçmedi');
+await A.p.fill('#kxForm [name=weight]', '70');
+await A.p.fill('#kxForm [name=target]', '0,1');
+await A.p.click('#kxForm button[type=submit]');
+await expectText(A.p, '5,25 mL/saat'); // 4 mg / 50 mL = 80 mcg/mL; 0,1 × 70 × 60 = 420 mcg/saat
+await expectText(A.p, '80 mcg/mL');
+if (await A.p.locator('.kx-note.danger').count()) fail('aralık içindeki dozda uyarı');
+await A.p.fill('#kxForm [name=target]', '2');
+await A.p.click('#kxForm button[type=submit]');
+await expectText(A.p, 'kayıtlı aralığın dışında');
+await A.p.screenshot({ path: path.join(OUT, 'k-doz-pompa.png'), fullPage: true });
+await A.p.fill('#kxForm [name=target]', '');
+await A.p.click('[data-act=kx-mode][data-m=wizard]');
+if ((await A.p.inputValue('#kxForm [name=weight]')) !== '70') fail('hesap türü değişince kilo silindi');
+await A.p.click('[data-act=kx-unsel]');
+await A.p.fill('#kxForm [name=dose]', '5');
+await A.p.fill('#kxForm [name=stockAmount]', '10');
+await A.p.fill('#kxForm [name=stockVol]', '2');
+await A.p.click('#kxForm button[type=submit]');
+await expectText(A.p, 'Tam ampul olarak: 1 adet'); // 5 mg; 10 mg / 2 mL → 1 mL, 0,5 ampul
+if ((await A.p.locator('.kx-res.primary strong').first().innerText()) !== '1 mL') fail('tek doz çekilecek hacim: ' + await A.p.locator('.kx-res.primary strong').first().innerText());
+await A.p.click('[data-act=kx-mode][data-m=pump]');
+await A.p.selectOption('#kxForm [name=doseFormat]', 'unitkgmin');
+await A.p.fill('#kxForm [name=target]', '1');
+await A.p.fill('#kxForm [name=drugAmount]', '5');
+await A.p.fill('#kxForm [name=finalVol]', '50');
+await A.p.click('#kxForm button[type=submit]');
+await expectText(A.p, 'ünite bazlı doz için ilaç birimi ünite olmalı');
+const draftKeys = await A.p.evaluate(() => Object.keys(localStorage).filter((k) => /resume|draft|taslak/i.test(k)).map((k) => localStorage.getItem(k)).join(' '));
+if (/\b70\b/.test(draftKeys)) fail('hesap değerleri taslak olarak saklandı');
+step('arayüz: menüde KLİNİK, ana sayfa kartından arama → ilaç seçildi, pompa 5,25 mL/saat, aralık dışı uyarı, tek doz 1 mL, birim uyumsuzluğu hatası; değerler saklanmıyor');
+
+// İçerik ekleme formu (arayüz) → onaya
+await A.p.click('[data-act=kx-new]');
+await A.p.locator('#kxItemF').waitFor();
+await A.p.fill('#kxItemF [name=name]', 'Dobutamin');
+await A.p.fill('#kxItemF [name=stock_amount]', '250');
+await A.p.fill('#kxItemF [name=stock_vol]', '20');
+await A.p.click('.modal button[form=kxItemF]');
+await expectText(A.p, 'onayına gönderildi');
+await expectText(A.p, 'Birimin önerileri');
+step('arayüz: “İçerik ekle” formu (düzey seçimi) öneriyi onaya gönderdi');
+
+// ---- 8) Telefon ----
+await E.p.goto(BASE + '#/');
+await E.p.reload();
+await E.p.locator('.kx-home').waitFor();
+await noOverflow(E.p, 'ana sayfa');
+await E.p.screenshot({ path: path.join(OUT, 'k-anasayfa-mobile.png') });
+await E.p.click('.kx-tile');
+await E.p.locator('#kxForm').waitFor();
+await E.p.locator('.kx-lib .kx-row', { hasText: 'Noradrenalin' }).click();
+await E.p.fill('#kxForm [name=weight]', '80');
+await E.p.fill('#kxForm [name=target]', '0,05');
+await E.p.click('#kxForm button[type=submit]');
+await expectText(E.p, '3 mL/saat'); // 0,05 × 80 × 60 = 240 mcg/saat ÷ 80 mcg/mL
+await noOverflow(E.p, 'doz ekranı');
+await E.p.screenshot({ path: path.join(OUT, 'k-doz-mobile.png'), fullPage: true });
+if (await E.p.locator('[data-act=kx-new]').count()) fail('üyede İçerik ekle düğmesi');
+const LE2 = await apiCall(E.p, 'kx.list', { tool: 'doz' });
+const dob = (await apiCall(A.p, 'kx.list', { tool: 'doz' })).mine.find((x) => x.title === 'Dobutamin');
+if (LE2.mine.length) fail('üye birimin önerilerini görüyor');
+if (!dob || !/sorumlusu/.test(await apiErr(E.p, 'kx.delete', { tool: 'doz', id: dob.id }))) fail('üye birimin önerisini geri çekebildi');
+if (!/örn\./.test(await E.p.getAttribute('#kxForm [name=drugAmount]', 'placeholder') || '')) fail('örnek değer “örn.” ile gösterilmiyor');
+step('telefon: kart, araç ekranı ve hesap taşmasız; üyede ekleme düğmesi yok');
+
+// ---- 9) Kullanım istatistikleri ----
+await A.p.waitForTimeout(300);
+let st = await apiCall(SA.p, 'sa.kx.stats', { days: 30, level: 'g' });
+if (st.total.opens < 2 || st.total.calcs < 2 || st.total.users !== 2 || st.rows.length !== 1 || st.rows[0].id !== env.hid) fail('genel istatistik: ' + JSON.stringify(st.total) + JSON.stringify(st.rows));
+st = await apiCall(SA.p, 'sa.kx.stats', { days: 7, level: 't', id: env.tid, tool: 'doz' });
+const names = st.rows.map((x) => x.name).sort().join(',');
+if (!/Ayşe/.test(names) || !/Elif/.test(names)) fail('kişi istatistiği: ' + names);
+await SA.p.reload();
+await expectText(SA.p, 'Kullanım istatistikleri');
+await SA.p.locator('#kxsStats [data-act=kxs-down]').first().click();
+await SA.p.locator('#kxsStats .kx-trail [data-act=kxs-up]').first().waitFor();
+await SA.p.locator('#kxsStats th', { hasText: 'Birim' }).waitFor();
+await SA.p.locator('#kxsStats [data-act=kxs-down]').first().click();
+try { await SA.p.waitForFunction(() => document.querySelectorAll('#kxsStats .kx-trail [data-act=kxs-up]').length === 2, null, { timeout: 8000 }); } catch (e) { fail('istatistik düzey yolu: ' + await SA.p.locator('#kxsStats .kx-trail').innerText()); }
+if ((await SA.p.locator('#kxsStats thead th').first().innerText()) !== 'Kişi') fail('kişi düzeyi tablosu yok');
+await SA.p.locator('#kxsStats').getByText('Ayşe', { exact: false }).first().waitFor();
+await SA.p.screenshot({ path: path.join(OUT, 'k-sistem-istatistik.png'), fullPage: true });
+await SA.p.click('#kxsStats [data-act=kxs-up][data-i="0"]');
+await expectText(SA.p, 'Kullanan birim');
+step('istatistik: genel → hastane → birim → kişi (açılış, hesaplama, kişi sayısı); birim yöneticisi göremez');
+
+// ---- 10) Kaldırma: birim değişikliği kalkınca genel değer geri gelir ----
+await apiCall(SA.p, 'sa.kx.cfg', { tool: 'doz', scope: 'h', sid: env.hid, hosp_units: [] });
+await apiCall(A.p, 'kx.delete', { tool: 'doz', id: it.id });
+L = await apiCall(A.p, 'kx.list', { tool: 'doz' });
+const nor = L.items.find((x) => x.title === 'Noradrenalin');
+if (!nor || nor.scope !== 'g' || nor.data.mix_vol !== 100) fail('kaldırınca genel değer dönmedi');
+const h2 = await apiCall(SA.p, 'sa.audit');
+if (!h2.items.some((x) => x.action === 'kx.cfg') || !h2.items.some((x) => x.action === 'kx.approve')) fail('sistem günlüğünde klinik kayıtları yok');
+step('birim değişikliği kaldırılınca genel değer geri geldi; sistem günlüğünde ayar ve onay kayıtları');
+
+// Temizlik: sonraki testler için aracı genelde kapat
+await A.p.goto(BASE + '#/');
+await apiCall(SA.p, 'sa.modules.save', { kind: 'all', id: 0, modules: { doz: 'off' } });
+await A.p.waitForTimeout(500);
+b = await rebootS(A.p).catch(async () => { await A.p.waitForLoadState(); return rebootS(A.p); }); // kapanınca açık sayfa yönlenebilir
+if (b.mods.doz !== false) fail('genelde kapatınca kapanmadı');
+
+// En sonda: birim kullanıcısı sistem uçlarını çağıramaz (401 istemcide oturum yenilemesi başlatır; bu yüzden son adım)
+if ((await apiErr(A.p, 'sa.kx.stats', {})) === 'kabul') fail('birim yöneticisi istatistikleri gördü');
+
+await browser.close();
+if (errors.length) { console.log('\nHATALAR:\n' + errors.join('\n')); process.exit(1); }
+console.log('\nKlinik testi geçti.');

@@ -14,7 +14,7 @@
  */
 declare(strict_types=1);
 
-const NM_MERKEZ_SCHEMA = 4;
+const NM_MERKEZ_SCHEMA = 5;
 
 /** Çok birimli yapı etkin mi (SQLite) */
 function nm_multi(): bool
@@ -69,6 +69,18 @@ function merkez_migrate(PDO $pdo): void
     // Şema 4 (4.64.0): yetki katmanları — scope 'g' | 'h' | 't' (cls = admin | editor | member) ve 'u' (sid = birim, uid = kişi)
     $pdo->exec('CREATE TABLE IF NOT EXISTS perm_cfg (scope TEXT NOT NULL, sid INTEGER NOT NULL, uid INTEGER NOT NULL DEFAULT 0, cls TEXT NOT NULL, module TEXT NOT NULL,
         lvl TEXT NOT NULL, PRIMARY KEY (scope, sid, uid, cls, module))');
+    // Şema 5 (5.0.0): Klinik Araçlar — katmanlı içerik (g genel | h hastane | t birim), sürüm geçmişi, ayarlar, kullanım sayaçları
+    $pdo->exec('CREATE TABLE IF NOT EXISTS kx_items (id INTEGER PRIMARY KEY AUTOINCREMENT, tool TEXT NOT NULL, scope TEXT NOT NULL, sid INTEGER NOT NULL, base_id INTEGER,
+        replaces INTEGER, title TEXT NOT NULL, data TEXT NOT NULL, status TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 0, by_name TEXT NOT NULL DEFAULT \'\', by_tid INTEGER NOT NULL DEFAULT 0,
+        by_unit TEXT NOT NULL DEFAULT \'\', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, decided_by TEXT, decided_at TEXT, reason TEXT)');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS kx_items_tool ON kx_items (tool, status, scope, sid)');
+    $pdo->exec('CREATE TABLE IF NOT EXISTS kx_rev (id INTEGER PRIMARY KEY AUTOINCREMENT, item_id INTEGER NOT NULL, version INTEGER NOT NULL, title TEXT NOT NULL, data TEXT NOT NULL,
+        action TEXT NOT NULL, by_name TEXT NOT NULL DEFAULT \'\', by_unit TEXT NOT NULL DEFAULT \'\', approved_by TEXT, at TEXT NOT NULL)');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS kx_rev_item ON kx_rev (item_id)');
+    $pdo->exec('CREATE TABLE IF NOT EXISTS kx_cfg (scope TEXT NOT NULL, sid INTEGER NOT NULL, tool TEXT NOT NULL, k TEXT NOT NULL, v TEXT NOT NULL, PRIMARY KEY (scope, sid, tool, k))');
+    $pdo->exec('CREATE TABLE IF NOT EXISTS kx_usage (day TEXT NOT NULL, hid INTEGER NOT NULL, tid INTEGER NOT NULL, uid INTEGER NOT NULL, tool TEXT NOT NULL, ev TEXT NOT NULL,
+        n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, tid, uid, tool, ev))');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS kx_usage_hid ON kx_usage (hid, day)');
     $st = $pdo->prepare("INSERT OR IGNORE INTO m_settings (k, v) VALUES ('secret', ?)");
     $st->execute([bin2hex(random_bytes(32))]);
     $pdo->prepare("INSERT OR REPLACE INTO m_settings (k, v) VALUES ('schema', ?)")->execute([(string)NM_MERKEZ_SCHEMA]);
