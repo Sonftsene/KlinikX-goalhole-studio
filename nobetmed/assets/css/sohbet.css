@@ -3,6 +3,7 @@
    Tema sınıfı (.ch-th-*) renkleri değişkenle verir; balon biçimi (.ch-st-*) ve duvar kağıdı (.ch-wp-*) bunları kullanır. */
 
 /* ---------- Renk temaları ---------- */
+.ch-th-cam { --cha: #7b61ff; --chb: #2fb7ff; }
 .ch-th-deniz { --cha: #0ea5a0; --chb: #3b82f6; }
 .ch-th-gece { --cha: #6366f1; --chb: #8b5cf6; }
 .ch-th-gul { --cha: #ec4899; --chb: #f43f5e; }

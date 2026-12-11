@@ -344,7 +344,7 @@ const KH_CALCS = [
         renal: Math.max(khPts(v.cr, [[(x) => x >= 5, 4], [(x) => x >= 3.5, 3], [(x) => x >= 2, 2], [(x) => x >= 1.2, 1]]), v.uo === '9' ? 0 : +v.uo),
       };
       const s = Object.values(p).reduce((a, b) => a + b, 0);
-      const r = { v: s, u: '/ 24', ...khBand(s, [[2, 'ok', 'Bazale göre ≥ 2 puan artış sepsisle ilişkili organ yetmezliğini gösterir.'], [7, 'warn', '2–6.'], [10, 'danger', '7–9.'], [null, 'danger', '≥ 10: yüksek mortalite.']]),
+      const r = { v: s, u: '/ 24', ...khBand(s, [[2, 'ok', 'Bazale göre ≥ 2 puan artış sepsisle ilişkili organ yetmezliğini gösterir.'], [7, 'warn', '2–6: organ yetmezliği var; bazale göre ≥ 2 puan artış sepsisi destekler. Günlük tekrarlayın.'], [10, 'danger', '7–9: belirgin organ yetmezliği; mortalite riski artar. Günlük değişimi izleyin.'], [null, 'danger', '≥ 10: ağır organ yetmezliği, yüksek mortalite.']]),
         rows: [['Solunum', p.resp], ['Pıhtılaşma', p.coag], ['Karaciğer', p.liver], ['Kardiyovasküler', p.cv], ['Santral sinir sistemi', p.cns], ['Böbrek', p.renal]] };
       if (v.pf < 200 && v.vent !== '1') r.notes = ['P/F < 200 ama solunum desteği yok: solunum puanı 2 ile sınırlı.'];
       return r;

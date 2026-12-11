@@ -7,7 +7,7 @@ Object.assign(ICON_PATHS, {
 });
 
 const CH_THEMES = [
-  ['deniz', 'Deniz', '#0ea5a0', '#3b82f6'], ['gece', 'Gece', '#6366f1', '#8b5cf6'], ['gul', 'Gül', '#ec4899', '#f43f5e'],
+  ['cam', 'Cam', '#7b61ff', '#2fb7ff'], ['deniz', 'Deniz', '#0ea5a0', '#3b82f6'], ['gece', 'Gece', '#6366f1', '#8b5cf6'], ['gul', 'Gül', '#ec4899', '#f43f5e'],
   ['zumrut', 'Zümrüt', '#10b981', '#0f766e'], ['gunbatimi', 'Gün batımı', '#f97316', '#db2777'], ['lavanta', 'Lavanta', '#a78bfa', '#60a5fa'], ['sade', 'Sade', '#475569', '#334155'],
 ];
 const CH_STYLES = [['yumusak', 'Yumuşak'], ['balon', 'Balon'], ['kart', 'Kart'], ['cizgi', 'Çizgi']];
@@ -17,7 +17,7 @@ const CH_WALLS = [['yok', 'Düz'], ['gradyan', 'Renk geçişi'], ['nokta', 'Nokt
 function chatLook() {
   const u = chatUi();
   const old = { dots: 'nokta', warm: 'kagit', dark: 'yildiz', plain: 'yok' }[u.bg] || 'gradyan';
-  return { theme: u.theme || 'deniz', style: u.style || 'yumusak', cw: u.cw || old, lw: u.lw || 'gradyan' };
+  return { theme: u.theme || 'cam', style: u.style || 'yumusak', cw: u.cw || old, lw: u.lw || 'gradyan' };
 }
 function chatThemeClass() { const l = chatLook(); return `ch-th-${l.theme} ch-st-${l.style}`; }
 // mesaj2.js'deki tanımın yerine: yazı boyutu + sohbet duvar kağıdı

@@ -1816,3 +1816,14 @@ Sitenin görünümü yenilendi; açık ve koyu temada aynı düzen:
 - Tarayıcı çubuğu rengi (theme-color) yeni vurgu rengidir. Yazı tipi Inter (400–800).
 
   - Test: e2e-klinik, e2e-tema, e2e-prefs, e2e-anasayfa, e2e-tasarim, e2e-duzen, audit-mobil.
+
+## 123. Cam görünüm diğer ekranlarda (5.9.1)
+
+- **Takvimim:** sıradaki / şu anki nöbet ana sayfadaki gibi koyu kapsülde, yeşil canlı noktayla. Gün kutuları daha yuvarlak; bugün vurgu renginde çerçeveli.
+- **Mesajlar:** yeni sohbet renk teması **Cam** (mor → mavi) eklendi ve varsayılan oldu. Daha önce tema seçmiş kişide seçimi korunur; Sohbet görünümü penceresinden diğer temalar seçilebilir. Koyu temada da seçili filtre tema renginde.
+- **Klinik Araçlar:** Doz Hesaplama'da ana sonuç (ör. pompa hızı) mor → mavi renkli büyük kartta; diğer sonuçlar ve güvenlik kontrolü cam kartlarda. Hesaplayıcı sonucunda puan büyük yazılır, renk yine sonucun düzeyini (normal / dikkat / yüksek) gösterir. Telefondaki alt sonuç çubuğu vurgu renginde; dikkat turuncu, yüksek risk kırmızı kalır.
+- **SOFA yorumu düzeltildi:** 2–6 ve 7–9 puanda yalnız aralık yazıyordu. Artık: 2–6 "organ yetmezliği var; bazale göre ≥ 2 puan artış sepsisi destekler", 7–9 "belirgin organ yetmezliği; mortalite riski artar", ≥ 10 "ağır organ yetmezliği, yüksek mortalite". Hesap değişmedi.
+- **Sayfa başlıkları** daha büyük ve kalın.
+
+  - Test: e2e-klinik, e2e-sohbet-gorunum, e2e-tema, e2e-prefs, audit-mobil.
+
