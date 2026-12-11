@@ -16,7 +16,8 @@ require __DIR__ . '/inc/bootstrap.php';
 nm_session();
 header('Content-Type: text/html; charset=utf-8');
 header('Cache-Control: no-store');
-header("Content-Security-Policy: default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'self' https://accounts.google.com/gsi/ https://www.paytr.com" . (defined('NM_PAY_PAYTR_BASE') && NM_PAY_PAYTR_BASE ? ' ' . preg_replace('#^(https?://[^/]+).*#', '$1', (string)NM_PAY_PAYTR_BASE) : '') . "; connect-src 'self' https://accounts.google.com/gsi/; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self' https://accounts.google.com");
+// Akademi (5.3.0): YouTube küçük resimleri (i.ytimg.com) ve oynatıcı (youtube-nocookie, yalnız “Oynat”a basınca) için CSP'de iki adres
+header("Content-Security-Policy: default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://i.ytimg.com; media-src 'self' blob:; frame-src 'self' https://accounts.google.com/gsi/ https://www.paytr.com https://www.youtube-nocookie.com" . (defined('NM_PAY_PAYTR_BASE') && NM_PAY_PAYTR_BASE ? ' ' . preg_replace('#^(https?://[^/]+).*#', '$1', (string)NM_PAY_PAYTR_BASE) : '') . "; connect-src 'self' https://accounts.google.com/gsi/; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self' https://accounts.google.com");
 $v = NM_VERSION;
 // Yöneticinin yüklediği favicon ve uygulama simgesi (yoksa varsayılan dupcii simgesi)
 $bv = fn(string $k) => (string)setting('brand_' . $k, '');

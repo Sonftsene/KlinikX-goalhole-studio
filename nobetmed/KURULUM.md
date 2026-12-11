@@ -1712,4 +1712,30 @@ Kayıtlarda etiket, kaynak, kaynak bağlantıları (yalnız http/https, en çok 
 
 **İstatistik:** kaydın açılması kullanım sayılır. Klinik › Kullanım istatistikleri'nde “En çok açılan rehber kayıtları” tablosu vardır.
 
-Sonraki aşamalar: Akademi, Kan Gazı.
+Sonraki aşamalar: Akademi (§115), Kan Gazı.
+
+## 115. Klinik Araçlar: Akademi (5.3.0)
+Klinik Araçlar'a dördüncü araç: **Akademi**. Eğitim videoları sitede barındırılmaz; yalnız **YouTube bağlantısı** saklanır. Yapı üç katmanlıdır: **Alan** (ör. Yoğun bakım) › **Oynatma listesi** › **Video**.
+- **Ana sayfa:** arama (ad, açıklama, etiket), alan süzgeci, **Listem** (yıldız), "Son açtığınız" ve "Yeni eklenenler"; her alanın altında listeler, izlenme ilerlemesiyle.
+- **Liste:** numaralı videolar, ilerleme çubuğu, "Kaldığım yerden devam".
+- **Video:** oynatıcı yalnız **Oynat**'a basınca yüklenir (youtube-nocookie; önce yalnız küçük resim). Kısa videolar (Shorts) dikey açılır. İzlendi, Listem, YouTube'da aç, önceki / sonraki ve "Bu listede" vardır. İzlendi ve Listem yalnız o cihazda saklanır; İzlendi'ye basmak oynayan videoyu kesmez.
+- **Adresler:** `#/klinik/akademi`, `#/klinik/akademi/liste/<anahtar>`, `#/klinik/akademi/video/<anahtar>`.
+- **Güvenlik ilkesi (CSP):** index.php'de `img-src`'ye `https://i.ytimg.com`, `frame-src`'ye `https://www.youtube-nocookie.com` eklendi; başka adres açılmadı.
+
+**Başlangıçta kapalıdır;** sistem yöneticisi açar. Yetkisi ayrıdır (Akademi).
+
+**Düzeyler ve onay** öteki araçlar gibidir: Genel / Hastane / Birim; birim önerileri sistem yöneticisi onayından sonra yayımlanır. Akademi'de **kurum değişikliği yoktur**: birim kendi alanını, listesini ya da videosunu ekler.
+- **Bağlantı:** youtu.be, watch?v=, /shorts/, /embed/, /live/ ya da 11 karakterlik kimlik kabul edilir; başka adres reddedilir. /shorts/ bağlantısı kısa video olarak işaretlenir.
+- **Tek kayıt kuralı:** aynı düzeyde aynı video ya da aynı anahtarlı liste / alan ikinci kez eklenmez.
+- **Bağlar:** liste var olan bir alana, video var olan bir listeye bağlanır. İçinde video olan liste, içinde liste olan alan kaldırılamaz. Kaydın türü, liste ve alan anahtarı değiştirilemez.
+- **Sıra:** boş bırakılırsa yeni kayıt listenin / alanın sonuna eklenir.
+
+**İçe aktarma (sistem yöneticisi):** Klinik › Akademi › Genel içerik › **İçe aktar**.
+- **Dosya:** JSON, kayıt dizisi ya da `{"items": [...]}` (en çok 2000).
+- **Alanlar:** `kind` (area / list / video); area: `name`, `icon`, `desc`, `order`, isteğe bağlı `key`; list: `name`, `area` (alan anahtarı), `desc`, `order`; video: `name`, `list` (liste anahtarı), `url`, `desc`, `tags`, `order`, `date` (YYYY-AA-GG), isteğe bağlı `short`.
+- Dosyadaki sıra ne olursa olsun önce alanlar, sonra listeler, sonra videolar işlenir. Aynı genel kayıt atlanır; hatalı satırlar nedeniyle listelenir.
+- **Eski siteden aktarma:** eski DS Akademi'nin herkese açık içeriği (4 alan, 2 oynatma listesi, 7 video bağlantısı) bu biçime çevrilmiş bir dosya olarak sistem yöneticisine ayrıca verilir; depoda bulunmaz. Yorumlar, izleme kayıtları ve ayarlar aktarılmaz. Eski veritabanındaki Vent kursları (ders / sınav) sitede hiçbir sayfaya bağlı olmadığı için aktarılmadı.
+
+**İstatistik:** videonun oynatılması kullanım sayılır. Klinik › Kullanım istatistikleri'nde "En çok izlenen Akademi videoları" tablosu vardır.
+
+Sonraki aşama: Kan Gazı.

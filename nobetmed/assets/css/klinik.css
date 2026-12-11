@@ -177,3 +177,51 @@
 .kb-gen { margin-top: 12px; padding: 8px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border); }
 .kb-gen summary { cursor: pointer; font-weight: 600; color: var(--text-2); }
 .kb-gen ul { margin: 8px 0 2px; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; line-height: 1.5; }
+
+/* Akademi (5.3.0) */
+.tone-txt-rose { color: var(--c-rose); }
+.ka-main { min-width: 0; }
+.ka-crumb { margin: 0 0 4px; }
+.ka-area { margin-top: 18px; }
+.ka-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+.ka-card { display: flex; flex-direction: column; padding: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; overflow: hidden; transition: border-color .15s, transform .15s; }
+.ka-card:hover { border-color: var(--border-strong); transform: translateY(-1px); }
+.ka-cover { position: relative; display: block; aspect-ratio: 16 / 9; background: var(--surface-2, #eef1f4); }
+.ka-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ka-cover-empty { display: grid; place-items: center; height: 100%; color: var(--text-3); }
+.ka-count { position: absolute; right: 8px; bottom: 8px; padding: 2px 8px; border-radius: 99px; background: rgba(0, 0, 0, .72); color: #fff; font-size: 12px; font-weight: 600; }
+.ka-card-b { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px 12px; min-width: 0; }
+.ka-card-b b { font-size: 14px; line-height: 1.3; }
+.ka-prog { display: block; height: 4px; border-radius: 99px; background: var(--border); overflow: hidden; margin-top: 4px; }
+.ka-prog > span { display: block; height: 100%; background: var(--c-rose); border-radius: 99px; }
+.ka-prog.lg { height: 6px; margin: 8px 0 10px; }
+.ka-resume { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 12px; padding: 8px 12px 8px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.ka-resume:hover { border-color: var(--border-strong); }
+.ka-resume .ka-vthumb { width: 96px; }
+.ka-vlist { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.ka-vrow { gap: 8px; padding: 8px 10px; }
+.ka-vrow.on { background: var(--c-rose-bg); }
+.ka-vpick { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ka-vthumb { position: relative; flex: 0 0 auto; width: 120px; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: var(--surface-2, #eef1f4); }
+.ka-vthumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ka-seen { position: absolute; right: 4px; bottom: 4px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--success, #1d8a5a); color: #fff; }
+.ka-vtxt { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.ka-player { position: relative; width: 100%; aspect-ratio: 16 / 9; margin-top: 10px; border-radius: var(--radius); overflow: hidden; background: #000; }
+.ka-player.short { aspect-ratio: 9 / 16; max-width: 340px; margin-left: auto; margin-right: auto; }
+.ka-player iframe, .ka-poster { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.ka-poster { padding: 0; background: #000; cursor: pointer; }
+.ka-poster img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: .9; }
+.ka-player.short .ka-poster img { object-fit: contain; }
+.ka-playbtn { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; place-items: center; width: 68px; height: 68px; border-radius: 50%; background: rgba(0, 0, 0, .65); color: #fff; }
+.ka-playbtn svg { width: 40px; height: 40px; }
+.ka-poster:hover .ka-playbtn, .ka-poster:focus-visible .ka-playbtn { background: var(--c-rose); }
+.ka-tag { cursor: pointer; border: 0; font: inherit; }
+.btn.ka-done { color: var(--success, #1d8a5a); border-color: currentColor; }
+.ka-addpick .kh-tile { width: 100%; }
+.ka-addpick .kh-tile[disabled] { opacity: .5; cursor: not-allowed; }
+@media (max-width: 600px) {
+  .ka-cards { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .ka-card-b { padding: 8px 9px 10px; }
+  .ka-card-b b { font-size: 13px; }
+  .ka-vthumb { width: 96px; }
+}

@@ -2,6 +2,7 @@
 /**
  * Klinik Araçlar (5.0.0) — Doz Hesaplama; 5.1.0 Hesaplayıcılar (skor ve formüller tarayıcıda; içerik = hesaplayıcıya kurum notu);
  * 5.2.0 Karar Rehberi (ilaç / akış / konu kayıtları: ne zaman, kaçının, hazırlama, uygulama, dikkat, izlem; kayda kurum notu ve kurum değişikliği).
+ * 5.3.0 Akademi (eğitim videoları: alan › oynatma listesi › video; video YouTube bağlantısıdır, dosya saklanmaz; her düzey kendi alanını, listesini ve videosunu ekler).
  *  - Hesaplamalar tarayıcıda yapılır; hasta bilgisi sunucuya gitmez, kaydedilmez.
  *  - İçerik (ör. ilaç hazırlama kayıtları) üç düzeyde tutulur: g genel (tüm hastaneler) | h hastane | t birim. Merkez veritabanında
  *    (kx_items) durur; bir birim kendi hastanesinin ve kendi biriminin kayıtlarını görür. Alt düzey bir üst kaydı “kurum değişikliği”
@@ -14,7 +15,9 @@
 declare(strict_types=1);
 
 /** Araçlar: anahtar = modül anahtarı (NM_MODULES) */
-const KX_TOOLS = ['doz' => 'Doz Hesaplama', 'hesap' => 'Hesaplayıcılar', 'karar' => 'Karar Rehberi'];
+const KX_TOOLS = ['doz' => 'Doz Hesaplama', 'hesap' => 'Hesaplayıcılar', 'karar' => 'Karar Rehberi', 'akademi' => 'Akademi'];
+/** Akademi kayıt türleri: alan (ör. Yoğun bakım) › oynatma listesi › video */
+const KX_AK_KINDS = ['area' => 'Alan', 'list' => 'Oynatma listesi', 'video' => 'Video'];
 /** Karar Rehberi kaydının bölümleri: anahtar => başlık (her biri satır listesi) */
 const KX_RB_SECTIONS = ['when' => 'Ne zaman', 'avoid' => 'Kaçının / kontrendikasyon', 'steps' => 'Akış adımları', 'admin' => 'Uygulama ve doz', 'prep' => 'Hazırlama',
     'dil' => 'Seyreltme / uyumlu sıvılar', 'mix' => 'Etkileşim / geçimsizlik', 'safety' => 'Dikkat', 'mon' => 'İzlem', 'antidote' => 'Antidot / geri çevirme'];
@@ -190,6 +193,12 @@ function kx_hesap_dup(string $scope, int $sid, string $calc): void
 function kx_hesap_same(array $row, array $data): void
 {
     if ($row['tool'] === 'hesap' && (json_decode((string)$row['data'], true)['calc'] ?? '') !== ($data['calc'] ?? '')) fail('Notun ait olduğu hesaplayıcı değiştirilemez.');
+    if ($row['tool'] === 'akademi') {
+        $o = json_decode((string)$row['data'], true) ?: [];
+        if (($o['kind'] ?? '') !== $data['kind']) fail('Kayıt türü (alan / liste / video) değiştirilemez.');
+        // Liste ve alan anahtarı altındaki kayıtları bağlar; video anahtarı YouTube kimliğinden gelir
+        if ($data['kind'] !== 'video' && ($o['key'] ?? '') !== $data['key']) fail('Kaydın anahtarı değiştirilemez.');
+    }
     if ($row['tool'] === 'karar') {
         $o = json_decode((string)$row['data'], true) ?: [];
         if (($o['kind'] ?? 'entry') !== $data['kind']) fail('Kayıt türü (kayıt / not) değiştirilemez.');
@@ -294,9 +303,96 @@ function kx_rb_dup(string $scope, int $sid, array $data, int $skip = 0): void
     }
 }
 
+/** YouTube bağlantısından video kimliği (11 karakter) ve kısa video (shorts) bilgisi; geçersizse null */
+function kx_yt(string $u): ?array
+{
+    $u = trim($u);
+    if (preg_match('/^[A-Za-z0-9_-]{11}$/', $u)) return ['id' => $u, 'short' => false];
+    if (!preg_match('~^https?://(?:www\.|m\.|music\.)?(youtube\.com|youtube-nocookie\.com|youtu\.be)(/[^\s<>"]*)?$~i', $u, $m)) return null;
+    $path = (string)parse_url($u, PHP_URL_PATH);
+    $id = null; $short = false;
+    if (strtolower($m[1]) === 'youtu.be') $id = explode('/', ltrim($path, '/'))[0] ?? '';
+    elseif (preg_match('~^/(shorts|embed|live|v)/([^/?#]+)~', $path, $p)) { $id = $p[2]; $short = $p[1] === 'shorts'; }
+    else { parse_str((string)parse_url($u, PHP_URL_QUERY), $q); $id = is_string($q['v'] ?? null) ? $q['v'] : ''; }
+    return preg_match('/^[A-Za-z0-9_-]{11}$/', (string)$id) ? ['id' => $id, 'short' => $short] : null;
+}
+
+/** Akademi: alan, oynatma listesi ya da video. Hatalıysa metin döner (içe aktarmada satır atlanır). */
+function kx_ak_check(array $d)
+{
+    $kind = (string)($d['kind'] ?? '');
+    if (!isset(KX_AK_KINDS[$kind])) return 'Kayıt türü geçersiz (alan / liste / video).';
+    $name = kx_txt($d['name'] ?? '', $kind === 'area' ? 60 : 150);
+    if ($name === '') return 'Başlık girilmeli.';
+    $order = (int)($d['order'] ?? 0);
+    if ($order < 0 || $order > 100000) return 'Sıra 0 ile 100000 arasında olmalı.';
+    $desc = mb_substr(trim(str_replace("\r", '', (string)($d['desc'] ?? ''))), 0, $kind === 'video' ? 3000 : 800);
+    $keyOk = fn(string $k): bool => (bool)preg_match('/^[a-z0-9][a-z0-9-]{1,59}$/', $k);
+    if ($kind === 'video') {
+        $yt = kx_yt((string)($d['url'] ?? $d['yt'] ?? ''));
+        if (!$yt) return 'Geçerli bir YouTube bağlantısı girin (youtube.com/watch?v=…, youtu.be/… ya da youtube.com/shorts/…).';
+        $list = (string)($d['list'] ?? '');
+        if (!$keyOk($list)) return 'Oynatma listesi seçilmeli.';
+        $tags = [];
+        foreach (is_array($d['tags'] ?? null) ? $d['tags'] : explode(',', (string)($d['tags'] ?? '')) as $tg) {
+            $tg = kx_txt(ltrim((string)$tg, "# \t"), 30);
+            if ($tg !== '' && !in_array($tg, $tags, true)) $tags[] = $tg;
+        }
+        $o = ['kind' => 'video', 'key' => 'v-' . substr(sha1($yt['id']), 0, 10), 'name' => $name, 'list' => $list, 'yt' => $yt['id'],
+            'short' => !empty($d['short']) || $yt['short'], 'desc' => $desc, 'tags' => array_slice($tags, 0, 12), 'order' => $order];
+        $dt = (string)($d['date'] ?? '');
+        if ($dt !== '') { if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $dt)) return 'Yayın tarihi YYYY-AA-GG olmalı.'; $o['date'] = $dt; }
+        return [$name, $o];
+    }
+    $key = (string)($d['key'] ?? '');
+    if ($key === '') $key = kx_slug($name);
+    if (!$keyOk($key)) return 'Kayıt anahtarı geçersiz (küçük harf, rakam ve tire).';
+    if ($kind === 'list') {
+        $area = (string)($d['area'] ?? '');
+        if (!$keyOk($area)) return 'Alan seçilmeli.';
+        return [$name, ['kind' => 'list', 'key' => $key, 'name' => $name, 'area' => $area, 'desc' => $desc, 'order' => $order]];
+    }
+    $ic = kx_txt($d['icon'] ?? '', 8);
+    if (preg_match('/[<>&"\']/', $ic)) $ic = '';
+    return [$name, ['kind' => 'area', 'key' => $key, 'name' => $name, 'desc' => $desc, 'icon' => $ic, 'order' => $order]];
+}
+
+/** Akademi: aynı düzeyde aynı anahtarla ikinci alan / liste / video (aynı YouTube videosu) açılmaz */
+function kx_ak_dup(string $scope, int $sid, array $data, int $skip = 0): void
+{
+    foreach (m_all("SELECT id, data FROM kx_items WHERE tool = 'akademi' AND scope = ? AND sid = ? AND status IN ('live', 'pending') AND id <> ? AND (replaces IS NULL OR replaces <> ?)", [$scope, $sid, $skip, $skip]) as $x) {
+        $o = json_decode((string)$x['data'], true) ?: [];
+        if (($o['key'] ?? '') !== $data['key'] || ($o['kind'] ?? '') !== $data['kind']) continue;
+        fail($data['kind'] === 'video' ? 'Bu video bu düzeyde zaten ekli (ya da onay bekliyor).' : 'Bu adla bu düzeyde bir ' . mb_strtolower(KX_AK_KINDS[$data['kind']], 'UTF-8') . ' zaten var (ya da onay bekliyor).', 409);
+    }
+}
+
+/** Akademi: listenin alanı, videonun listesi görünür kayıtlar arasında olmalı ($rows = birimin gördüğü ya da genel kayıtlar) */
+function kx_ak_refs(array $data, array $rows): void
+{
+    if ($data['kind'] === 'area') return;
+    $want = $data['kind'] === 'list' ? ['area', $data['area']] : ['list', $data['list']];
+    foreach ($rows as $r) { $o = kx_data($r); if (($o['kind'] ?? '') === $want[0] && ($o['key'] ?? '') === $want[1]) return; }
+    fail($data['kind'] === 'list' ? 'Seçilen alan bulunamadı. Sayfayı yenileyin.' : 'Seçilen oynatma listesi bulunamadı. Sayfayı yenileyin.', 404);
+}
+
+/** Akademi: içinde yayında liste / video olan alan ya da liste kaldırılmaz (aynı ya da alt düzeyde) */
+function kx_ak_children(array $row): void
+{
+    $o = kx_data($row);
+    if (!in_array($o['kind'] ?? '', ['area', 'list'], true)) return;
+    $field = $o['kind'] === 'area' ? 'area' : 'list';
+    $n = 0;
+    foreach (m_all("SELECT data FROM kx_items WHERE tool = 'akademi' AND status = 'live' AND data LIKE ?", ['%"' . $field . '":"' . $o['key'] . '"%']) as $x) {
+        if ((json_decode((string)$x['data'], true)[$field] ?? '') === $o['key']) $n++;
+    }
+    if ($n) fail($o['kind'] === 'area' ? "Bu alanda $n oynatma listesi var; önce listeleri kaldırın ya da başka alana taşıyın." : "Bu listede $n video var; önce videoları kaldırın ya da başka listeye taşıyın.", 409);
+}
+
 function kx_clean(string $tool, array $d): array
 {
     if ($tool === 'karar') return kx_clean_rehber($d);
+    if ($tool === 'akademi') { $r = kx_ak_check($d); if (is_string($r)) fail($r); return $r; }
     return $tool === 'hesap' ? kx_clean_hesap($d) : kx_clean_doz($d);
 }
 
@@ -348,7 +444,7 @@ function a_kx_list(): void
         }
         $o['can_edit'] = $isSa || in_array($r['scope'], $add, true) && kx_owns($r, $t);
         // Kurum değişikliği: kaydın düzeyinden daha alt bir düzeye eklenebiliyorsa
-        $o['can_override'] = array_values(array_filter($add, fn($s) => KX_RANK[$s] > KX_RANK[$r['scope']]));
+        $o['can_override'] = $tool === 'akademi' ? [] : array_values(array_filter($add, fn($s) => KX_RANK[$s] > KX_RANK[$r['scope']]));
         $o['pending_id'] = $pend[$id] ?? null;
         $base['items'][] = $o;
     }
@@ -395,6 +491,7 @@ function a_kx_save(): void
             if (!$isSa && (int)$row['by_tid'] !== (int)$t['id']) fail('Bu öneriyi yalnız gönderen birim düzeltebilir.', 403);
             if (!$isSa && !in_array($row['scope'], $add, true)) fail('Bu düzeyde içerik ekleme yetkiniz yok.', 403);
             if ($tool === 'karar' && $row['base_id'] === null) kx_rb_dup($row['scope'], (int)$row['sid'], $data, (int)($row['replaces'] ?? $id));
+            if ($tool === 'akademi') { kx_ak_dup($row['scope'], (int)$row['sid'], $data, (int)($row['replaces'] ?? $id)); kx_ak_refs($data, kx_visible($tool, $t)); }
             if ($isSa) { m_q('UPDATE kx_items SET title = ?, data = ?, updated_at = ? WHERE id = ?', [$title, $json, $now, $id]); kx_decide($id, true, '', $who); out(['id' => $id, 'status' => 'live']); }
             m_q("UPDATE kx_items SET title = ?, data = ?, status = 'pending', reason = NULL, decided_by = NULL, decided_at = NULL, by_name = ?, updated_at = ? WHERE id = ?", [$title, $json, $who, $now, $id]);
             audit($me, 'kx.suggest', $title, KX_TOOLS[$tool]);
@@ -403,6 +500,7 @@ function a_kx_save(): void
         if ($row['status'] !== 'live') fail('Bu kayıt artık yayında değil. Sayfayı yenileyin.', 409);
         if (!$isSa && !(in_array($row['scope'], $add, true) && kx_owns($row, $t))) fail('Bu kaydı düzenleme yetkiniz yok.', 403);
         if ($tool === 'karar' && $row['base_id'] === null) kx_rb_dup($row['scope'], (int)$row['sid'], $data, $id);
+        if ($tool === 'akademi') { kx_ak_dup($row['scope'], (int)$row['sid'], $data, $id); kx_ak_refs($data, kx_visible($tool, $t)); }
         if ($needOk) {
             m_q("DELETE FROM kx_items WHERE replaces = ? AND status IN ('pending', 'rejected') AND by_tid = ?", [$id, (int)$t['id']]);
             m_q("INSERT INTO kx_items (tool, scope, sid, base_id, replaces, title, data, status, version, by_name, by_tid, by_unit, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, ?, ?, ?)",
@@ -441,6 +539,11 @@ function a_kx_save(): void
             $json = json_encode($data, JSON_UNESCAPED_UNICODE);
         } else kx_rb_dup($scope, $sid, $data);
     }
+    if ($tool === 'akademi') {
+        if ($baseId !== null) fail('Akademi\'de kurum değişikliği yok; kendi düzeyinize alan, liste ya da video ekleyin.');
+        kx_ak_dup($scope, $sid, $data);
+        kx_ak_refs($data, kx_visible($tool, $t));
+    }
     $live = !$needOk || $scope === 'g';
     m_q('INSERT INTO kx_items (tool, scope, sid, base_id, replaces, title, data, status, version, by_name, by_tid, by_unit, created_at, updated_at) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [$tool, $scope, $sid, $baseId, $title, $json, $live ? 'live' : 'pending', $live ? 1 : 0, $who, (int)$t['id'], $unit, $now, $now]);
@@ -470,6 +573,7 @@ function a_kx_delete(): void
     }
     if ($row['status'] !== 'live') fail('Bu kayıt artık yayında değil.', 409);
     if (!$isSa && !(in_array($row['scope'], kx_add_scopes($me, $t, $tool), true) && kx_owns($row, $t))) fail('Bu kaydı kaldırma yetkiniz yok.', 403);
+    if ($tool === 'akademi') kx_ak_children($row);
     $who = $isSa ? 'Sistem yöneticisi' : (string)$me['name'];
     m_q("UPDATE kx_items SET status = 'archived', updated_at = ? WHERE id = ?", [now(), (int)$row['id']]);
     m_q("DELETE FROM kx_items WHERE replaces = ? AND status IN ('pending', 'rejected')", [(int)$row['id']]);
@@ -542,7 +646,9 @@ function a_kx_hit(): void
     $ev = s('ev', 40);
     // Hesaplayıcılarda hesaplama olayı hangi hesaplayıcı olduğunu taşır: c:<anahtar>
     // Karar Rehberi'nde kaydın açılması: r:<anahtar>
-    if (!in_array($ev, KX_EVENTS, true) && !($tool === 'hesap' && preg_match('/^c:[a-z0-9_]{2,32}$/', $ev)) && !($tool === 'karar' && preg_match('/^r:[a-z0-9][a-z0-9-]{1,59}$/', $ev))) fail('Geçersiz olay.');
+    // Akademi'de videonun oynatılması: v:<anahtar>
+    if (!in_array($ev, KX_EVENTS, true) && !($tool === 'hesap' && preg_match('/^c:[a-z0-9_]{2,32}$/', $ev)) && !($tool === 'karar' && preg_match('/^r:[a-z0-9][a-z0-9-]{1,59}$/', $ev))
+        && !($tool === 'akademi' && preg_match('/^v:v-[a-f0-9]{10}$/', $ev))) fail('Geçersiz olay.');
     if (!kx_on() || kx_is_sa($me) || (int)($t['id'] ?? 0) <= 0) out();
     m_q('INSERT INTO kx_usage (day, hid, tid, uid, tool, ev, n) VALUES (?, ?, ?, ?, ?, ?, 1) ON CONFLICT (day, tid, uid, tool, ev) DO UPDATE SET n = n + 1',
         [date('Y-m-d'), (int)$t['hospital_id'], (int)$t['id'], (int)$me['id'], $tool, $ev]);
@@ -640,12 +746,14 @@ function a_sa_kx_save(): void
         $row = m_one("SELECT * FROM kx_items WHERE id = ? AND tool = ? AND status = 'live'", [$id, $tool]) ?? fail('Kayıt bulunamadı. Sayfayı yenileyin.', 404);
         kx_hesap_same($row, $data);
         if ($tool === 'karar') kx_rb_dup('g', 0, $data, $id);
+        if ($tool === 'akademi') { kx_ak_dup('g', 0, $data, $id); kx_ak_refs($data, kx_ak_general()); }
         $ver = (int)$row['version'] + 1;
         m_q('UPDATE kx_items SET title = ?, data = ?, version = ?, by_name = ?, by_tid = 0, by_unit = ?, updated_at = ? WHERE id = ?', [$title, $json, $ver, $who, $who, $now, $id]);
         kx_rev($id, $ver, $title, $json, 'edit', $who, $who, null);
     } else {
         if ($tool === 'hesap') kx_hesap_dup('g', 0, $data['calc']);
         if ($tool === 'karar') kx_rb_dup('g', 0, $data);
+        if ($tool === 'akademi') { kx_ak_dup('g', 0, $data); kx_ak_refs($data, kx_ak_general()); }
         m_q("INSERT INTO kx_items (tool, scope, sid, base_id, replaces, title, data, status, version, by_name, by_tid, by_unit, created_at, updated_at) VALUES (?, 'g', 0, NULL, NULL, ?, ?, 'live', 1, ?, 0, ?, ?, ?)",
             [$tool, $title, $json, $who, $who, $now, $now]);
         $id = (int)merkez()->lastInsertId();
@@ -655,20 +763,39 @@ function a_sa_kx_save(): void
     out(['id' => $id]);
 }
 
-/** Karar Rehberi: genel kayıtları dosyadan içe aktar (JSON dizi). Aynı anahtarlı genel kayıt varsa atlanır ya da (replace) güncellenir. */
+/** Akademi: genel düzeydeki yayında kayıtlar */
+function kx_ak_general(): array
+{
+    return m_all("SELECT * FROM kx_items WHERE tool = 'akademi' AND scope = 'g' AND sid = 0 AND status = 'live'");
+}
+
+/**
+ * Genel kayıtları dosyadan içe aktar (JSON dizi). Karar Rehberi: rehber kayıtları. Akademi: alan, oynatma listesi, video
+ * (alanlar önce, videolar sonra işlenir; listenin alanı / videonun listesi dosyada ya da yayında olmalı).
+ * Aynı anahtarlı genel kayıt varsa atlanır ya da (replace) güncellenir.
+ */
 function a_sa_kx_import(): void
 {
     $sa = need_sa();
     global $IN;
-    if (s('tool', 20) !== 'karar') fail('İçe aktarma yalnız Karar Rehberi için.');
+    $tool = s('tool', 20);
+    if ($tool !== 'karar' && $tool !== 'akademi') fail('İçe aktarma yalnız Karar Rehberi ve Akademi için.');
     $rows = $IN['items'] ?? null;
     if (!is_array($rows) || !$rows) fail('Dosyada kayıt bulunamadı.');
     if (count($rows) > 2000) fail('Bir seferde en çok 2000 kayıt aktarılır.');
     $replace = !empty($IN['replace']);
+    $ak = $tool === 'akademi';
     $have = [];
-    foreach (m_all("SELECT id, data, version FROM kx_items WHERE tool = 'karar' AND scope = 'g' AND sid = 0 AND status = 'live'") as $x) {
+    foreach (m_all("SELECT id, data, version FROM kx_items WHERE tool = ? AND scope = 'g' AND sid = 0 AND status = 'live'", [$tool]) as $x) {
         $o = json_decode((string)$x['data'], true) ?: [];
-        if (($o['kind'] ?? 'entry') === 'entry') $have[(string)($o['key'] ?? '')] = $x;
+        if ($ak) $have[($o['kind'] ?? '') . ':' . ($o['key'] ?? '')] = $x;
+        elseif (($o['kind'] ?? 'entry') === 'entry') $have[(string)($o['key'] ?? '')] = $x;
+    }
+    $rows = array_values($rows);
+    $idx = array_keys($rows);
+    if ($ak) {
+        $rank = ['area' => 0, 'list' => 1, 'video' => 2];
+        usort($idx, fn($a, $b) => (($rank[is_array($rows[$a]) ? ($rows[$a]['kind'] ?? '') : ''] ?? 3) <=> ($rank[is_array($rows[$b]) ? ($rows[$b]['kind'] ?? '') : ''] ?? 3)) ?: $a <=> $b);
     }
     $who = 'Sistem yöneticisi';
     $now = now();
@@ -676,30 +803,36 @@ function a_sa_kx_import(): void
     $pdo = merkez();
     $pdo->beginTransaction();
     try {
-        foreach (array_values($rows) as $i => $d) {
-            $r = is_array($d) ? kx_rb_check(array_merge($d, ['kind' => 'entry'])) : 'Kayıt nesne olmalı.';
+        foreach ($idx as $i) {
+            $d = $rows[$i];
+            $r = !is_array($d) ? 'Kayıt nesne olmalı.' : ($ak ? kx_ak_check($d) : kx_rb_check(array_merge($d, ['kind' => 'entry'])));
+            if (!is_string($r) && $ak && $r[1]['kind'] !== 'area') {
+                $ref = $r[1]['kind'] === 'list' ? 'area:' . $r[1]['area'] : 'list:' . $r[1]['list'];
+                if (!isset($have[$ref]) && !isset($seen[$ref])) $r = $r[1]['kind'] === 'list' ? 'Alan bulunamadı: ' . $r[1]['area'] : 'Oynatma listesi bulunamadı: ' . $r[1]['list'];
+            }
             if (is_string($r)) { $errn++; if (count($errors) < 50) $errors[] = ['row' => $i + 1, 'name' => is_array($d) ? mb_substr((string)($d['name'] ?? ''), 0, 80) : '', 'error' => $r]; continue; }
             [$title, $data] = $r;
-            if (isset($seen[$data['key']])) { $skipped++; continue; }
-            $seen[$data['key']] = true;
+            $hk = $ak ? $data['kind'] . ':' . $data['key'] : $data['key'];
+            if (isset($seen[$hk])) { $skipped++; continue; }
+            $seen[$hk] = true;
             $json = json_encode($data, JSON_UNESCAPED_UNICODE);
-            if (isset($have[$data['key']])) {
+            if (isset($have[$hk])) {
                 if (!$replace) { $skipped++; continue; }
-                $h = $have[$data['key']];
+                $h = $have[$hk];
                 $ver = (int)$h['version'] + 1;
                 m_q('UPDATE kx_items SET title = ?, data = ?, version = ?, by_name = ?, by_tid = 0, by_unit = ?, updated_at = ? WHERE id = ?', [$title, $json, $ver, $who, $who, $now, (int)$h['id']]);
                 kx_rev((int)$h['id'], $ver, $title, $json, 'edit', $who, $who, null);
                 $updated++;
                 continue;
             }
-            m_q("INSERT INTO kx_items (tool, scope, sid, base_id, replaces, title, data, status, version, by_name, by_tid, by_unit, created_at, updated_at) VALUES ('karar', 'g', 0, NULL, NULL, ?, ?, 'live', 1, ?, 0, ?, ?, ?)",
-                [$title, $json, $who, $who, $now, $now]);
+            m_q("INSERT INTO kx_items (tool, scope, sid, base_id, replaces, title, data, status, version, by_name, by_tid, by_unit, created_at, updated_at) VALUES (?, 'g', 0, NULL, NULL, ?, ?, 'live', 1, ?, 0, ?, ?, ?)",
+                [$tool, $title, $json, $who, $who, $now, $now]);
             kx_rev((int)$pdo->lastInsertId(), 1, $title, $json, 'create', $who, $who, null);
             $added++;
         }
         $pdo->commit();
     } catch (Throwable $e) { $pdo->rollBack(); throw $e; }
-    sa_audit($sa, 'kx.import', KX_TOOLS['karar'], $added . ' eklendi, ' . $updated . ' güncellendi, ' . $skipped . ' atlandı, ' . $errn . ' hatalı');
+    sa_audit($sa, 'kx.import', KX_TOOLS[$tool], $added . ' eklendi, ' . $updated . ' güncellendi, ' . $skipped . ' atlandı, ' . $errn . ' hatalı');
     out(['added' => $added, 'updated' => $updated, 'skipped' => $skipped, 'errors' => $errors, 'error_count' => $errn]);
 }
 
@@ -707,6 +840,7 @@ function a_sa_kx_delete(): void
 {
     $sa = need_sa();
     $row = m_one("SELECT * FROM kx_items WHERE id = ? AND status = 'live'", [(int)(i('id') ?? 0)]) ?? fail('Kayıt bulunamadı. Sayfayı yenileyin.', 404);
+    if ($row['tool'] === 'akademi') kx_ak_children($row);
     m_q("UPDATE kx_items SET status = 'archived', updated_at = ? WHERE id = ?", [now(), (int)$row['id']]);
     m_q("DELETE FROM kx_items WHERE replaces = ? AND status IN ('pending', 'rejected')", [(int)$row['id']]);
     kx_rev((int)$row['id'], (int)$row['version'], $row['title'], (string)$row['data'], 'archive', 'Sistem yöneticisi', 'Sistem yöneticisi', null);
@@ -735,7 +869,7 @@ function a_sa_kx_stats(): void
     else $level = 'g';
     $sum = function (string $extra = '', array $ep = [], string $group = '') use ($w, $p): array {
         $sel = $group !== '' ? $group . ' AS k, ' : '';
-        return m_all("SELECT {$sel}SUM(CASE WHEN ev = 'open' THEN n ELSE 0 END) AS opens, SUM(CASE WHEN ev = 'calc' OR ev LIKE 'c:%' OR ev LIKE 'r:%' THEN n ELSE 0 END) AS calcs,
+        return m_all("SELECT {$sel}SUM(CASE WHEN ev = 'open' THEN n ELSE 0 END) AS opens, SUM(CASE WHEN ev = 'calc' OR ev LIKE 'c:%' OR ev LIKE 'r:%' OR ev LIKE 'v:%' THEN n ELSE 0 END) AS calcs,
             COUNT(DISTINCT tid || ':' || uid) AS users, COUNT(DISTINCT tid) AS units, MAX(day) AS last FROM kx_usage WHERE $w$extra" . ($group !== '' ? " GROUP BY $group" : ''), array_merge($p, $ep));
     };
     $num = fn(array $r): array => ['opens' => (int)($r['opens'] ?? 0), 'calcs' => (int)($r['calcs'] ?? 0), 'users' => (int)($r['users'] ?? 0), 'units' => (int)($r['units'] ?? 0), 'last' => $r['last'] ?? null];
@@ -780,7 +914,20 @@ function a_sa_kx_stats(): void
             $guides[] = ['key' => $k, 'name' => $nm ?? $k, 'n' => (int)$r['n'], 'users' => (int)$r['users']];
         }
     }
-    out(['level' => $level, 'id' => $id, 'title' => $title, 'from' => $from, 'to' => date('Y-m-d'), 'days' => $days, 'total' => $total, 'series' => (object)$series, 'tools' => $byTool, 'rows' => $rows, 'calcs' => $calcs, 'guides' => $guides]);
+    // En çok izlenen Akademi videoları
+    $videos = [];
+    if ($tool === '' || $tool === 'akademi') {
+        $vn = [];
+        foreach (m_all("SELECT title, data FROM kx_items WHERE tool = 'akademi' AND status = 'live' AND data LIKE '%\"kind\":\"video\"%'") as $x) {
+            $o = json_decode((string)$x['data'], true) ?: [];
+            if (($o['kind'] ?? '') === 'video' && !isset($vn[$o['key'] ?? ''])) $vn[(string)$o['key']] = (string)$x['title'];
+        }
+        foreach (m_all("SELECT ev, SUM(n) AS n, COUNT(DISTINCT tid || ':' || uid) AS users FROM kx_usage WHERE $w AND tool = 'akademi' AND ev LIKE 'v:%' GROUP BY ev ORDER BY SUM(n) DESC LIMIT 30", $p) as $r) {
+            $k = substr((string)$r['ev'], 2);
+            $videos[] = ['key' => $k, 'name' => $vn[$k] ?? 'Kaldırılmış video', 'n' => (int)$r['n'], 'users' => (int)$r['users']];
+        }
+    }
+    out(['level' => $level, 'id' => $id, 'title' => $title, 'from' => $from, 'to' => date('Y-m-d'), 'days' => $days, 'total' => $total, 'series' => (object)$series, 'tools' => $byTool, 'rows' => $rows, 'calcs' => $calcs, 'guides' => $guides, 'videos' => $videos]);
 }
 
 return [

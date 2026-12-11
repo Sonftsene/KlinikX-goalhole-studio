@@ -1,4 +1,4 @@
-// Klinik Araçlar (5.0.0 Doz, 5.1.0 Hesaplayıcılar, 5.2.0 Karar Rehberi) testi — uydurma verilerle.
+// Klinik Araçlar (5.0.0 Doz, 5.1.0 Hesaplayıcılar, 5.2.0 Karar Rehberi, 5.3.0 Akademi) testi — uydurma verilerle.
 // e2e.mjs (+ isteğe bağlı e2e-tenant.mjs) SONRASI aynı sitede çalışır. Sistem yöneticisi hesabı yoksa yönetici (ayse) ile açılır.
 //   node e2e-klinik.mjs http://localhost:8240/ <çıktı klasörü> <site klasörü>
 import { createRequire } from 'node:module';
@@ -67,6 +67,7 @@ let b = await rebootS(A.p);
 if (b.mods.doz !== false) fail('doz başlangıçta açık: ' + b.mods.doz);
 if (b.mods.hesap !== false) fail('hesap başlangıçta açık: ' + b.mods.hesap);
 if (b.mods.karar !== false) fail('karar başlangıçta açık: ' + b.mods.karar);
+if (b.mods.akademi !== false) fail('akademi başlangıçta açık: ' + b.mods.akademi);
 if (b.mods.rehber === false) fail('Telefon rehberi modülü etkilendi');
 if (!/kapalı/.test(await apiErr(A.p, 'kx.list', { tool: 'doz' }))) fail('kapalı araç sunucuda yanıt verdi');
 await A.p.goto(BASE + '#/');
@@ -483,12 +484,134 @@ await SA.p.locator('.modal [data-act=kxs-import]').waitFor();
 await SA.p.screenshot({ path: path.join(OUT, 'k-sistem-karar.png'), fullPage: true });
 step('istatistik: en çok açılan rehber kayıtları; panelde genel içerik ve içe aktar');
 
+// ---- 13) Akademi (5.3.0) ----
+// YouTube'a gerçekten bağlanılmaz: küçük resim ve oynatıcı istekleri boş yanıtlanır
+for (const c of [A.c, E.c, SA.c]) {
+  await c.route(/^https:\/\/(i\.ytimg\.com|www\.youtube-nocookie\.com)\//, (r) => r.fulfill(r.request().resourceType() === 'image' ? { status: 200, contentType: 'image/gif', body: Buffer.from('R0lGODlhAQABAAAAACw=', 'base64') } : { status: 200, contentType: 'text/html', body: '<!doctype html><title>oynatici</title>' }));
+}
+if (!/kapalı/.test(await apiErr(A.p, 'kx.list', { tool: 'akademi' }))) fail('kapalı Akademi sunucuda yanıt verdi');
+await apiCall(SA.p, 'sa.modules.save', { kind: 'all', id: 0, modules: { akademi: 'on' } });
+b = await rebootS(A.p);
+if (b.mods.akademi !== true || b.perm.akademi !== 'manage') fail('akademi açılınca: ' + JSON.stringify([b.mods.akademi, b.perm.akademi]));
+// İçe aktarma: video dosyada listeden önce gelse de türe göre sıralanır; hatalı bağlantı, listesiz video, alansız liste, yinelenen video
+const akImp = [
+  { kind: 'video', name: 'Deneme video 1', list: 'deneme-listesi', url: 'https://youtu.be/AAAAAAAAAAA?si=iz', tags: '#kangazı, vent', order: 10, date: '2026-05-10' },
+  { kind: 'area', name: 'Yoğun bakım', icon: '🫁', desc: 'Ventilatör ve kan gazı', order: 10 },
+  { kind: 'list', name: 'Deneme listesi', area: 'yogun-bakim', desc: 'Deneme serisi', order: 10 },
+  { kind: 'video', name: 'Kısa deneme', list: 'deneme-listesi', url: 'https://youtube.com/shorts/BBBBBBBBBBB?si=x', order: 20 },
+  { kind: 'video', name: 'Hatalı bağlantı', list: 'deneme-listesi', url: 'https://example.com/watch?v=CCCCCCCCCCC' },
+  { kind: 'video', name: 'Listesiz', list: 'yok-liste', url: 'https://youtu.be/DDDDDDDDDDD' },
+  { kind: 'list', name: 'Alansız', area: 'yok-alan' },
+  { kind: 'video', name: 'Yinelenen', list: 'deneme-listesi', url: 'https://www.youtube.com/watch?v=AAAAAAAAAAA' },
+];
+ir = await apiCall(SA.p, 'sa.kx.import', { tool: 'akademi', items: akImp });
+if (ir.added !== 4 || ir.error_count !== 3 || ir.skipped !== 1) fail('akademi içe aktarma: ' + JSON.stringify(ir));
+ir = await apiCall(SA.p, 'sa.kx.import', { tool: 'akademi', items: akImp.slice(0, 4) });
+if (ir.added !== 0 || ir.skipped !== 4) fail('ikinci akademi içe aktarma atlamadı: ' + JSON.stringify(ir));
+if ((await apiErr(A.p, 'sa.kx.import', { tool: 'akademi', items: akImp })) === 'kabul') fail('birim yöneticisi akademi içe aktardı');
+L = await apiCall(A.p, 'kx.list', { tool: 'akademi' });
+const av1 = L.items.find((x) => x.data.kind === 'video' && x.data.yt === 'AAAAAAAAAAA'), av2 = L.items.find((x) => x.data.kind === 'video' && x.data.yt === 'BBBBBBBBBBB');
+const alist = L.items.find((x) => x.data.kind === 'list' && x.data.key === 'deneme-listesi'), aarea = L.items.find((x) => x.data.kind === 'area');
+if (!av1 || av1.data.short || av1.data.tags.join() !== 'kangazı,vent' || av1.data.list !== 'deneme-listesi' || !av2 || !av2.data.short || !alist || !aarea || aarea.data.icon !== '🫁') fail('içe aktarılan akademi: ' + JSON.stringify(L.items.map((x) => x.data)));
+if (alist.can_override.length) fail('akademide kurum değişikliği önerildi');
+// Koruma: dolu liste / alan kaldırılmaz; tür ve liste anahtarı değişmez; kurum değişikliği yok; üye ekleyemez; geçersiz olay
+if (!/video var/.test(await apiErr(SA.p, 'sa.kx.delete', { id: alist.id }))) fail('içinde video olan liste kaldırıldı');
+if (!/listesi var/.test(await apiErr(SA.p, 'sa.kx.delete', { id: aarea.id }))) fail('içinde liste olan alan kaldırıldı');
+if (!/değiştirilemez/.test(await apiErr(SA.p, 'sa.kx.save', { tool: 'akademi', id: alist.id, data: { kind: 'list', key: 'baska-liste', name: 'Deneme listesi', area: 'yogun-bakim' } }))) fail('liste anahtarı değişti');
+if (!/değiştirilemez/.test(await apiErr(SA.p, 'sa.kx.save', { tool: 'akademi', id: aarea.id, data: { kind: 'list', key: 'yogun-bakim', name: 'X', area: 'yogun-bakim' } }))) fail('kayıt türü değişti');
+if (!/kurum değişikliği yok/.test(await apiErr(A.p, 'kx.save', { tool: 'akademi', scope: 't', base_id: av1.id, data: { kind: 'video', name: 'X', list: 'deneme-listesi', url: 'https://youtu.be/AAAAAAAAAAA' } }))) fail('akademide kurum değişikliği kabul edildi');
+if (!/YouTube/.test(await apiErr(A.p, 'kx.save', { tool: 'akademi', scope: 't', data: { kind: 'video', name: 'X', list: 'deneme-listesi', url: 'javascript:alert(1)' } }))) fail('geçersiz video bağlantısı kabul edildi');
+if (!/bulunamadı/.test(await apiErr(A.p, 'kx.save', { tool: 'akademi', scope: 't', data: { kind: 'video', name: 'X', list: 'yok-liste', url: 'https://youtu.be/FFFFFFFFFFF' } }))) fail('olmayan listeye video eklendi');
+if ((await apiErr(E.p, 'kx.save', { tool: 'akademi', scope: 't', data: { kind: 'area', name: 'Üye alanı' } })) === 'kabul') fail('üye akademi içeriği ekledi');
+if (!/Geçersiz/.test(await apiErr(A.p, 'kx.hit', { tool: 'akademi', ev: 'v:<b>' }))) fail('geçersiz akademi olayı kabul edildi');
+step('Akademi: genelde kapalı → açıldı; içe aktarma (türe göre sıra, 4 eklendi, 3 hatalı, yinelenen atlandı), kısa video ve etiketler; dolu liste/alan kaldırılmaz, anahtar ve tür değişmez, kurum değişikliği yok, üye ekleyemez');
+
+// Arayüz: alan › liste › video; oynatıcı yalnız "Oynat"la yüklenir; İzlendi oynayan videoyu kesmez
+await A.p.goto(BASE + '#/klinik/akademi');
+await A.p.reload();
+await A.p.locator('.ka-area h3', { hasText: 'Yoğun bakım' }).waitFor();
+await A.p.click('.ka-card[data-k=deneme-listesi]');
+if (!/#\/klinik\/akademi\/liste\/deneme-listesi$/.test(A.p.url())) fail('liste adresi: ' + A.p.url());
+if ((await A.p.locator('#kaMain .ka-vrow').count()) !== 2) fail('listede video sayısı');
+if (!/Deneme video 1/.test(await A.p.locator('#kaMain .ka-vrow').first().innerText())) fail('liste sırası yanlış');
+await A.p.click('#kaMain .ka-vrow [data-act=ka-video]');
+if (!/#\/klinik\/akademi\/video\/v-[a-f0-9]{10}$/.test(A.p.url())) fail('video adresi: ' + A.p.url());
+if (await A.p.locator('.ka-player iframe').count()) fail('oynatıcı tıklanmadan yüklendi');
+await A.p.click('.ka-poster');
+const src = await A.p.getAttribute('.ka-player iframe', 'src');
+if (!/^https:\/\/www\.youtube-nocookie\.com\/embed\/AAAAAAAAAAA\?/.test(src || '')) fail('oynatıcı adresi: ' + src);
+if (!(await A.p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('nm-ka-seen') || '{}')).length === 1))) fail('oynatılan video izlendi sayılmadı');
+await A.p.evaluate(() => { document.querySelector('.ka-player iframe').dataset.mark = '1'; });
+await A.p.click('#kaVidInfo [data-act=ka-seen]');
+await A.p.click('#kaVidInfo [data-act=ka-fav]');
+if ((await A.p.locator('.ka-player iframe[data-mark="1"]').count()) !== 1) fail('İzlendi / Listem oynayan videoyu yeniden yükledi');
+if (await A.p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('nm-ka-seen') || '{}')).length)) fail('İzlendi işareti geri alınamadı');
+await A.p.click('#kaVidInfo [data-act=ka-seen]');
+await A.p.locator('#kaVidInfo .ka-done').waitFor();
+if ((await A.p.locator('#kaVidInfo a[href="https://www.youtube.com/watch?v=AAAAAAAAAAA"][rel~=noopener]').count()) !== 1) fail('YouTube bağlantısı yok');
+await A.p.click('#kaVidInfo [data-act=ka-video] >> text=Sonraki');
+await A.p.locator('.ka-player.short').waitFor();
+await A.p.click('.ka-crumb [data-act=ka-list]');
+await A.p.locator('.ka-vlist .ka-seen').first().waitFor();
+await A.p.click('.ka-crumb [data-act=ka-home]');
+await A.p.locator('.ka-resume').waitFor();
+await A.p.locator('[data-input=ka-q]').pressSequentially('kangaz');
+if ((await A.p.locator('#kaMain .ka-vrow').count()) !== 1) fail('etiket araması');
+await A.p.fill('[data-input=ka-q]', '');
+await A.p.locator('[data-input=ka-q]').dispatchEvent('input');
+await A.p.click('[data-act=ka-favs]');
+if ((await A.p.locator('#kaMain .ka-vrow').count()) !== 1) fail('Listem');
+await A.p.click('[data-act=ka-favs]');
+// Birim videosu (arayüz) → onay
+await A.p.click('.ka-card[data-k=deneme-listesi]');
+await A.p.click('#kaMain [data-act=ka-add]');
+await A.p.click('.ka-addpick [data-k=video]');
+await A.p.fill('#kaForm [name=url]', 'https://youtube.com/shorts/EEEEEEEEEEE');
+if (!(await A.p.isChecked('#kaForm [name=short]'))) fail('shorts bağlantısında kısa video işaretlenmedi');
+if ((await A.p.inputValue('#kaForm [name=list]')) !== 'deneme-listesi') fail('bulunulan liste seçili gelmedi');
+await A.p.fill('#kaForm [name=name]', 'Birim eğitim videosu');
+await A.p.fill('#kaForm [name=tags]', 'birim');
+await A.p.click('.modal button[form=kaForm]');
+await expectText(A.p, 'onayına gönderildi');
+await expectText(A.p, 'Birimin önerileri');
+await A.p.screenshot({ path: path.join(OUT, 'k-akademi.png'), fullPage: true });
+const pa = (await apiCall(SA.p, 'sa.kx.get')).pending.filter((x) => x.tool === 'akademi');
+if (pa.length !== 1) fail('onay bekleyen akademi önerisi: ' + pa.length);
+await apiCall(SA.p, 'sa.kx.decide', { id: pa[0].id, ok: true });
+// Üye (telefon): listede birim videosu da var, ekleme düğmesi yok, taşma yok
+await E.p.goto(BASE + '#/klinik/akademi/liste/deneme-listesi');
+await E.p.reload();
+await E.p.locator('#kaMain .ka-vrow', { hasText: 'Birim eğitim videosu' }).waitFor();
+if ((await E.p.locator('#kaMain .ka-vrow').count()) !== 3) fail('üyede listede 3 video yok');
+if (!/Birim eğitim videosu/.test(await E.p.locator('#kaMain .ka-vrow').last().innerText())) fail('yeni video listenin sonuna eklenmedi');
+if (await E.p.locator('[data-act=ka-add], [data-act=ka-edit], [data-act=ka-del]').count()) fail('üyede düzenleme düğmeleri');
+await noOverflow(E.p, 'akademi liste');
+await E.p.screenshot({ path: path.join(OUT, 'k-akademi-mobile.png'), fullPage: true });
+await E.p.click('#kaMain .ka-vrow [data-act=ka-video] >> nth=0');
+await E.p.click('.ka-poster');
+await E.p.locator('.ka-player iframe').waitFor();
+await noOverflow(E.p, 'akademi video');
+step('Akademi arayüz: alan › liste › video (adres), oynatıcı yalnız tıklanınca (youtube-nocookie), İzlendi / Listem oynayan videoyu kesmiyor, kısa video dikey, etiket araması, Listem; birim videosu onaya → onaylandı; üye telefonda görüyor, taşmasız');
+
+// İstatistik ve panel
+st = await apiCall(SA.p, 'sa.kx.stats', { days: 30, level: 'g', tool: 'akademi' });
+const gv = (st.videos || []).find((x) => x.name === 'Deneme video 1');
+if (!gv || gv.users !== 2) fail('video istatistiği: ' + JSON.stringify(st.videos));
+await SA.p.reload();
+await expectText(SA.p, 'En çok izlenen Akademi videoları');
+await SA.p.click('[data-act=kxs-gen][data-t=akademi]');
+await SA.p.locator('.modal [data-act=kxs-import]').waitFor();
+await SA.p.click('.modal [data-act=kxs-gen-new]');
+await SA.p.locator('.ka-addpick [data-k=area]').waitFor();
+await SA.p.screenshot({ path: path.join(OUT, 'k-sistem-akademi.png'), fullPage: true });
+step('istatistik: en çok izlenen videolar (kişi sayısıyla); panelde genel içerik, tür seçimi ve içe aktar');
+
 // Temizlik: sonraki testler için aracı genelde kapat
 await A.p.goto(BASE + '#/');
-await apiCall(SA.p, 'sa.modules.save', { kind: 'all', id: 0, modules: { doz: 'off', hesap: 'off', karar: 'off' } });
+await apiCall(SA.p, 'sa.modules.save', { kind: 'all', id: 0, modules: { doz: 'off', hesap: 'off', karar: 'off', akademi: 'off' } });
 await A.p.waitForTimeout(500);
 b = await rebootS(A.p).catch(async () => { await A.p.waitForLoadState(); return rebootS(A.p); }); // kapanınca açık sayfa yönlenebilir
-if (b.mods.doz !== false || b.mods.hesap !== false || b.mods.karar !== false) fail('genelde kapatınca kapanmadı');
+if (b.mods.doz !== false || b.mods.hesap !== false || b.mods.karar !== false || b.mods.akademi !== false) fail('genelde kapatınca kapanmadı');
 
 // En sonda: birim kullanıcısı sistem uçlarını çağıramaz (401 istemcide oturum yenilemesi başlatır; bu yüzden son adım)
 if ((await apiErr(A.p, 'sa.kx.stats', {})) === 'kabul') fail('birim yöneticisi istatistikleri gördü');
