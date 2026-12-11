@@ -8,12 +8,12 @@
 'use strict';
 
 /** Referans değerleri (erişkin, deniz seviyesi) */
-const KG_REF = { ph: [7.35, 7.45], pco2: [35, 45], hco3: [22, 26], be: [-2, 2], po2: [80, 100], so2: 95, ag: 12, alb: 4.0, lac: 2 };
+const KG_REF = { ph: [7.35, 7.45], pco2: [35, 45], hco3: [22, 26], be: [-3, 3], po2: [80, 100], so2: 95, ag: 12, alb: 4.0, lac: 2 };
 const KG = { info: null, read: {}, res: null, busy: false };
 
 /* Alanlar: [id, etiket, birim, ipucu, isteğe bağlı] */
 const KG_GROUPS = [
-  ['Asit-baz', [['ph', 'pH', '', '7,35–7,45'], ['pco2', 'PaCO₂ / pCO₂', 'mmHg', '35–45'], ['hco3', 'HCO₃⁻', 'mmol/L', '22–26'], ['be', 'Baz açığı (BE)', 'mmol/L', '−2 … +2', 1]]],
+  ['Asit-baz', [['ph', 'pH', '', '7,35–7,45'], ['pco2', 'PaCO₂ / pCO₂', 'mmHg', '35–45'], ['hco3', 'HCO₃⁻', 'mmol/L', '22–26'], ['be', 'Baz açığı (BE)', 'mmol/L', '−3 … +3', 1]]],
   ['Oksijenasyon', [['po2', 'PaO₂ / pO₂', 'mmHg', 'Arteriyel 80–100', 1], ['fio2', 'FiO₂', '% ya da 0,21–1', 'Oda havası 21', 1], ['so2', 'sO₂', '%', '≥ 95', 1],
     ['age', 'Yaş', 'yıl', 'Beklenen A-a için', 1], ['patm', 'Atmosfer basıncı', 'mmHg', 'Boşsa 760', 1]]],
   ['Elektrolit ve metabolit', [['na', 'Na⁺', 'mmol/L', '135–145', 1], ['cl', 'Cl⁻', 'mmol/L', '98–107', 1], ['k', 'K⁺', 'mmol/L', '3,5–5,0', 1], ['ca', 'İyonize Ca²⁺', 'mmol/L', '1,15–1,30', 1],
@@ -74,7 +74,7 @@ function kgSideRender() {
   const el = $('#kgSide'); if (!el) return;
   const row = (a, b) => html`<div class="kg-ref"><span>${a}</span><b>${b}</b></div>`;
   setHTML(el, html`<div class="card card-pad stack" style="gap:8px"><h3 style="margin:0">${icon('drop', 'sm')} Normal değerler (arteriyel)</h3>
-      ${row('pH', '7,35–7,45')}${row('PaCO₂', '35–45 mmHg')}${row('HCO₃⁻', '22–26 mmol/L')}${row('BE', '−2 … +2')}${row('PaO₂', '80–100 mmHg')}${row('Anyon gap', '8–12 (K⁺ hariç)')}${row('Laktat', '< 2 mmol/L')}
+      ${row('pH', '7,35–7,45')}${row('PaCO₂', '35–45 mmHg')}${row('HCO₃⁻', '22–26 mmol/L')}${row('BE', '−3 … +3')}${row('PaO₂', '80–100 mmHg')}${row('Anyon gap', '8–12 (K⁺ hariç)')}${row('Laktat', '< 2 mmol/L')}
       <p class="tiny faint" style="margin:0">Venöz örnekte pH yaklaşık 0,03 düşük, pCO₂ 4–5 mmHg yüksek, HCO₃⁻ 1–2 mmol/L yüksektir; pO₂ oksijenasyonu göstermez.</p></div>
     <div class="card card-pad stack" style="gap:6px"><h3 style="margin:0">${icon('list', 'sm')} Sırayla</h3>
       <ol class="small kg-steps"><li>Asidemi mi, alkalemi mi? (pH)</li><li>Primer bozukluk: PaCO₂ mi, HCO₃⁻ mü pH yönünde?</li><li>Kompanzasyon beklenen aralıkta mı? Değilse ek bozukluk</li>
@@ -89,10 +89,13 @@ function kgOcrRender() {
   const left = I.left == null ? '' : html` <span class="tiny faint">· bugün kalan ${I.left}</span>`;
   setHTML(el, html`<div class="kg-ocr"><div class="row wrap" style="gap:8px;justify-content:space-between;align-items:center">
       <div class="small"><b>${icon('camera', 'sm')} Cihaz çıktısından oku</b>${left}</div>
-      <label class="btn sm ${KG.busy || I.left === 0 ? 'disabled' : ''}" style="cursor:pointer">${icon('upload', 'sm')}<span>${KG.busy ? 'Okunuyor…' : 'Fotoğraf seç'}</span>
-        <input type="file" accept="image/*" capture="environment" data-change="kg-photo" hidden ${KG.busy || I.left === 0 ? 'disabled' : ''}></label></div>
+      <div class="row wrap" style="gap:6px">${KG.busy ? html`<span class="btn sm disabled">${icon('upload', 'sm')}<span>Okunuyor…</span></span>` : html`
+        <label class="btn sm ${I.left === 0 ? 'disabled' : ''}" style="cursor:pointer">${icon('camera', 'sm')}<span>Kamerayla çek</span>
+          <input type="file" accept="image/*" capture="environment" data-change="kg-photo" hidden ${I.left === 0 ? 'disabled' : ''}></label>
+        <label class="btn sm ${I.left === 0 ? 'disabled' : ''}" style="cursor:pointer">${icon('image', 'sm')}<span>Galeriden seç</span>
+          <input type="file" accept="image/*" data-change="kg-photo" hidden ${I.left === 0 ? 'disabled' : ''}></label>`}</div></div>
     <label class="row small" style="gap:8px;margin-top:8px;align-items:flex-start"><input type="checkbox" id="kgKvkk" style="margin-top:3px"><span>Fotoğrafta hasta adı, kimlik ya da protokol numarası görünmüyor (kâğıdın o kısmını katladım / kapattım ya da kırptım).</span></label>
-    <p class="tiny faint" style="margin:6px 0 0">Fotoğraf yalnız okuma için yapay zekâ servisine gönderilir; sunucuda saklanmaz. Okunan değerler alanlara yazılır ve sarıyla işaretlenir: <b>her birini cihaz çıktısıyla karşılaştırın.</b></p></div>`);
+    <p class="tiny faint" style="margin:6px 0 0">Fotoğraf yalnız değerleri okumak için gönderilir; sunucuda saklanmaz. Okunan değerler alanlara yazılır ve sarıyla işaretlenir: <b>her birini cihaz çıktısıyla karşılaştırın.</b></p></div>`);
 }
 
 /** Fotoğrafı küçült (en uzun kenar 1600 px, JPEG): hem hız hem gönderilen veri azalır */

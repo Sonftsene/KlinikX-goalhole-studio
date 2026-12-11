@@ -11,7 +11,8 @@
    5.6.0: Doz önerileri (tek doz / günlük doz, en yüksek / en düşük tek doz, en hızlı uygulama), mEq ve mL birimleri, tablet;
           Karar Rehberi'nden ilacın ad parçalarıyla açılması.
    5.7.0: Doz Hesaplama yeni düzen: renkli hesap türü sekmeleri, ilaç başlık kartı, yazdıkça öneren ilaç araması, gruplu doz önerisi
-          kartları (erişkin / pediatri), renkli form bölümleri, büyük sonuç kartı ve güvenlik kontrolü; telefona tam uyum. */
+          kartları (erişkin / pediatri), renkli form bölümleri, büyük sonuç kartı ve güvenlik kontrolü; telefona tam uyum.
+   5.7.1: İlaç baş harfi kutusu Türkçede uygunsuz iki harf oluşturmaz (Amiodaron → “A”). Kan Gazı: kamera ve galeri ayrı düğme, BE normali −3 … +3. */
 'use strict';
 
 ICON_PATHS.flask = 'M9 3h6 M10 3v6l-5.6 9.7A1.5 1.5 0 0 0 5.7 21h12.6a1.5 1.5 0 0 0 1.3-2.3L14 9V3 M7.2 15h9.6';
@@ -338,7 +339,14 @@ const KX_GLABEL = { dilution: { drug: 'Stok ve seyreltme' }, pump: { drug: 'Haz�
 const KX_GTONE = [[/vazopres|inotrop|resüsit|kanama|kan ürün|antitrombo|antikoag/, 'rose'], [/aritmi/, 'violet'], [/sedasyon|rsi|havayolu|analjez|antiepilep/, 'indigo'],
   [/elektrolit|metabolik|osmotik|endokrin|kortiko/, 'amber'], [/antibiyo|antiemet|gastro/, 'emerald'], [/antidot|solunum|antihist|diüret/, 'sky']];
 function kxTone(g) { const s = trLower(g || ''); if (!s) return 'slate'; const t = KX_GTONE.find(([re]) => re.test(s)); return t ? t[1] : 'teal'; }
-function kxInit(t) { const s = String(t || '').replace(/^[^A-Za-zÇĞİÖŞÜçğıöşü]+/, ''); return s ? s.charAt(0).toLocaleUpperCase('tr-TR') + (s.charAt(1) || '').toLocaleLowerCase('tr-TR') : '?'; }
+/** İki harf Türkçede uygunsuz bir sözcük ya da kısaltma oluşturuyorsa (ör. Amiodaron → “Am”) yalnız ilk harf gösterilir */
+const KX_INIT_BAD = new Set(['am', 'aq', 'mk', 'oç', 'sg', 'sk', 'gt']);
+function kxInit(t) {
+  const s = String(t || '').replace(/^[^A-Za-zÇĞİÖŞÜçğıöşü]+/, '');
+  if (!s) return '?';
+  const a = s.charAt(0).toLocaleUpperCase('tr-TR'), b = (s.charAt(1) || '').toLocaleLowerCase('tr-TR');
+  return KX_INIT_BAD.has((a + b).toLocaleLowerCase('tr-TR')) ? a : a + b;
+}
 /** Ampul / tablet kısa yazımı: “1 mg / 1 mL”, “500 mg tablet” */
 function kxStockTxt(d) { return d.pro && d.pro.solid ? kxFmt(d.stock_amount, 4) + ' ' + kxUnitText(d.stock_unit) + ' tablet' : kxFmt(d.stock_amount, 4) + ' ' + kxUnitText(d.stock_unit) + ' / ' + kxFmt(d.stock_vol, 2) + ' mL'; }
 

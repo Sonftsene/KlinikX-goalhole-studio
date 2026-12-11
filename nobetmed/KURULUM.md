@@ -1785,3 +1785,10 @@ Klinik Araçlar'da **Kan Gazı** sekmesi (modül anahtarı `kangazi`; başlangı
 - **Form renkli bölümlerde:** Hesap, Hasta (kilo vurgulu), Doz, Ampul / flakon (pompada "Hazırlanan karışım"), Uygulama.
 - **Sonuç:** ilk ana sonuç büyük koyu turkuaz kartta (ör. "Çekilecek hacim 2 mL"), diğerleri renkli kartlarda. Altında **Güvenlik kontrolü**: kırmızı (aşım), turuncu (dikkat), yeşil (önerinin aralığında, en yüksek tek / günlük doz aşılmadı, kayıtlı aralıkta). Telefonda hesaplayınca sonuca kayar.
 - **Terim:** sitede ve hazır ilaç verisinde "şırınga" yerine **enjektör** kullanılır ("Stoktan enjektöre çekilecek hacim", "Torba / enjektör süresi", "enjektör pompası"). Güncel içe aktarma dosyalarını (`doz-ilaclar-ice-aktar.json`, `karar-rehberi-ice-aktar.json`) **"Aynı adlı … güncelle"** işaretli içe aktarın.
+
+## 120. İlaç baş harfi kutusu ve Kan Gazı düzeltmeleri (5.7.1)
+
+- Doz Hesaplama'daki renkli baş harf kutusu ilacın ilk iki harfini gösterir. Bu iki harf Türkçede uygunsuz bir sözcük ya da kısaltma oluşturuyorsa (ör. Amiodaron → "Am") yalnız ilk harf gösterilir ("A"). Liste klinik.js `KX_INIT_BAD` içindedir.
+- **Kan Gazı fotoğrafı:** "Cihaz çıktısından oku" kutusunda iki düğme var: **Kamerayla çek** ve **Galeriden seç**. Önceden tek düğme telefonda yalnız kamerayı açıyordu.
+- **Baz açığı (BE) normal aralığı** −3 … +3 mmol/L olarak gösterilir (alan ipucu ve normal değerler tablosu).
+- Kullanıcıya görünen yazılarda "yapay zekâ" ifadesi geçmez; fotoğraf notu: "Fotoğraf yalnız değerleri okumak için gönderilir; sunucuda saklanmaz."

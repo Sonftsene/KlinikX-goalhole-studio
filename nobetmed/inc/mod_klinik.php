@@ -1054,7 +1054,7 @@ function a_sa_kx_stats(): void
 
 /* ---------------- Kan Gazı: görüntüden okuma (5.5.0) ----------------
    Yorum ve hesaplar tarayıcıda yapılır; sunucu yalnız sistem yöneticisi açtıysa cihaz çıktısının fotoğrafını
-   yapay zekâ ile okuyup sayıları döndürür. Görüntü diske yazılmaz, kaydedilmez, günlüğe konmaz. */
+   görüntü okuma servisiyle okuyup sayıları döndürür. Görüntü diske yazılmaz, kaydedilmez, günlüğe konmaz. */
 const KG_ENDPOINT = 'https://api.openai.com/v1/responses';
 const KG_FIELDS = ['ph' => [6.5, 8.0], 'pco2' => [5, 180], 'po2' => [5, 700], 'hco3' => [1, 60], 'be' => [-40, 40], 'so2' => [0, 100], 'cthb' => [1, 30],
     'hct' => [1, 80], 'fcohb' => [0, 100], 'fmethb' => [0, 100], 'na' => [80, 220], 'k' => [1, 12], 'ca' => [0.1, 5], 'cl' => [50, 180],
