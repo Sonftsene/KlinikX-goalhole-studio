@@ -225,3 +225,18 @@
   .ka-card-b b { font-size: 13px; }
   .ka-vthumb { width: 96px; }
 }
+
+/* Doz Hesaplama · hazır ilaçlar (5.4.0): hazırlama seçici ve bilgi kartı */
+.kx-prep { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin: 0 0 12px; background: var(--surface-2); display: flex; flex-direction: column; gap: 8px; }
+.kx-prep-g { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+.kx-prep-sum { color: var(--text-2); }
+.kx-pro { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.kx-sec { border-top: 1px solid var(--border); padding-top: 6px; }
+.kx-sec > summary { cursor: pointer; font-weight: 600; font-size: 13px; padding: 4px 0; }
+.kx-sec-b { padding: 2px 0 6px; }
+.kx-sec-b p { margin: 6px 0 0; }
+.kx-ul { margin: 4px 0 6px; padding-left: 18px; font-size: 13px; }
+.kx-ul li { margin: 2px 0; }
+.kx-ul.ok li::marker { color: var(--success); }
+.kx-ul.no li::marker { color: var(--danger, #dc2626); }
+.kx-prot { margin: 4px 0 8px; }

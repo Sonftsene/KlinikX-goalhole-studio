@@ -1738,4 +1738,20 @@ Klinik Araçlar'a dördüncü araç: **Akademi**. Eğitim videoları sitede bar�
 
 **İstatistik:** videonun oynatılması kullanım sayılır. Klinik › Kullanım istatistikleri'nde "En çok izlenen Akademi videoları" tablosu vardır.
 
+Sonraki aşama: hazır ilaçlar (§116), Kan Gazı.
+
+## 116. Doz Hesaplama: hazır ilaçlar (5.4.0)
+Eski sitenin ilaç hesaplayıcıları (Noradrenalin, Dopamin, Nitrogliserin, Dormicum / Midazolam, Precedex, Propofol, Morfin, Fentanil, Remifentanil, Vazopressin, Amiodaron, Regüler İnsülin, Adrenalin, Dobutamin, Heparin) Doz Hesaplama'nın genel ilaç listesine **hazır ilaç** olarak eklenir. Ayrı bir araç değildir; Doz Hesaplama'nın içindedir.
+- **Hazırlama seçici (Pompa hızı):** form (ampul / hazır karışım), ampul / flakon gücü, adet ve final hacim seçilir; karışım miktarı ve son hacim forma kendiliğinden yazılır. Altında konsantrasyon ve "x mL ilaç + y mL seyreltici" görünür.
+- **Final hacim kuralı:** ilacın kendi hacminden küçük final hacim seçilemez. "Seyreltmeden" yalnız seyreltilmeden kullanılabilen ilaçta (propofol, midazolam, fentanil) ve en büyük şırınga / torba hacmini aşmıyorsa sunulur. Propofolde en çok 1:4 seyreltme (≥ 2 mg/mL). Hiçbir hacme sığmayan adet reddedilir.
+- **Önerilen başlangıç dozu** hedef doz alanına gelir; kayıtlı doz aralığı dışı uyarısı sürer. Sonuçta "1 mL/saat karşılığı" ve "torba / şırınga süresi" de verilir.
+- **Yeni doz biçimleri:** mcg/dk, mg/dk, ünite/dk (nitrogliserin, amiodaron, vazopressin).
+- **İlaç bilgi kartı** (ilaç seçilince): kritik uyarılar, etki başlangıcı / pik / süre / yarılanma / eliminasyon, hat, IV puşe, stabilite; açılır bölümler: uyumluluk, yüksek risk kontrolleri, birim güvenliği, hızlı ipuçları, hazırlama rehberi, karışım kartları (1 mL/saat karşılığı yeniden hesaplanır; kilo gerekenlerde 70 kg örneği).
+- **Hesaplayıcılar** ekranında "İlaç doz hesapları" listesi vardır (aramaya da uyar); tıklanınca o ilaçla Doz Hesaplama açılır. Karar Rehberi'ndeki "Doz Hesaplama'da aç" artık aynı adlı ilacı doğrudan seçer.
+- **Kurum değişikliği / düzenleme:** birim standart hazırlamasını değiştirebilir (ör. midazolam 50 mg / 50 mL); hazır seçenekler ve bilgi kartı korunur, seçici birimin standardıyla açılır.
+
+**İçe aktarma (sistem yöneticisi):** Klinik › Doz Hesaplama › Genel içerik › **İçe aktar**. JSON: ilaç dizisi ya da `{"items": [...]}`; alanlar `name`, `group`, `stock_amount`, `stock_unit`, `stock_vol`, `mix_amount`, `mix_unit`, `mix_vol`, `dose_format`, `dose_min`, `dose_max`, `route`, `note`, `pro` (`sub`, `weight`, `dose_def`, `dose_step`, `forms[{label, premix, count, finals, def_final, neat, dil_max, strengths[{label, amount, unit, vol}]}]`, `info`, `lists`, `protocols`, `mixes`). Aynı adlı genel ilaç atlanır ya da güncellenir; hatalı satırlar nedeniyle listelenir.
+- **Eski siteden aktarma:** 15 ilaç bu biçime çevrilmiş dosya olarak sistem yöneticisine ayrıca verilir; depoda bulunmaz. Aktarırken düzeltilenler: insülin varsayılan hazırlaması 50 ünite / 50 mL (1 ünite/mL; eskisi kendi protokolüyle çelişen 2 ünite/mL idi), Precedex 200 mcg / 50 mL (4 mcg/mL, KÜB), propofol seyreltmeden 500 mg / 50 mL (eskiden 100 mL'lik flakon 20–50 mL "final hacme" konabiliyordu).
+- **Not:** "İnfüzyon süresi" ekranındaki ilaç miktarı alanı artık başka ilaca geçince taşınmaz (eskiden önceki ilacın değeri yeni ilacın hesabına geçebiliyordu).
+
 Sonraki aşama: Kan Gazı.

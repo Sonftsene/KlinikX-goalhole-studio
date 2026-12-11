@@ -1,4 +1,4 @@
-// Klinik Araçlar (5.0.0 Doz, 5.1.0 Hesaplayıcılar, 5.2.0 Karar Rehberi, 5.3.0 Akademi) testi — uydurma verilerle.
+// Klinik Araçlar (5.0.0 Doz, 5.1.0 Hesaplayıcılar, 5.2.0 Karar Rehberi, 5.3.0 Akademi, 5.4.0 hazır ilaçlar) testi — uydurma verilerle.
 // e2e.mjs (+ isteğe bağlı e2e-tenant.mjs) SONRASI aynı sitede çalışır. Sistem yöneticisi hesabı yoksa yönetici (ayse) ile açılır.
 //   node e2e-klinik.mjs http://localhost:8240/ <çıktı klasörü> <site klasörü>
 import { createRequire } from 'node:module';
@@ -605,6 +605,102 @@ await SA.p.click('.modal [data-act=kxs-gen-new]');
 await SA.p.locator('.ka-addpick [data-k=area]').waitFor();
 await SA.p.screenshot({ path: path.join(OUT, 'k-sistem-akademi.png'), fullPage: true });
 step('istatistik: en çok izlenen videolar (kişi sayısıyla); panelde genel içerik, tür seçimi ve içe aktar');
+
+// ---- 14) Doz Hesaplama: hazır ilaçlar (5.4.0) ----
+const dzPro = (forms, extra = {}) => Object.assign({ sub: 'Sedatif', weight: false, dose_def: 2, dose_step: 0.1, forms,
+  info: { onset: '2–5 dk', half: '2–3 saat', line: 'Ayrı hat tercih edilir.' }, lists: { compat_yes: ['%0.9 NaCl'], compat_no: ['Alkali çözeltiler'], warn: ['Solunum depresyonu'], checks: ['Sedasyon skoru hedefi yazılı mı?'] },
+  protocols: [{ name: '50 mg / 50 mL', summary: '1 mg/mL', steps: ['10 ampul çek.', '50 mL’ye tamamla.'] }], mixes: [{ label: '50 mg / 50 mL', summary: 'eski metin' }] }, extra);
+const dzImp = [
+  { name: 'Deneme Midazolam', group: 'Sedasyon', stock_amount: 5, stock_unit: 'mg', stock_vol: 5, mix_amount: 10, mix_unit: 'mg', mix_vol: 50, dose_format: 'mgh', dose_min: 0.5, dose_max: 20, route: 'IV infüzyon', note: 'Deneme notu',
+    pro: dzPro([{ label: 'Ampulden', premix: false, count: 2, finals: [20, 50, 100], def_final: 50, neat: true, strengths: [{ label: '5 mg / 5 mL', amount: 5, unit: 'mg', vol: 5 }, { label: '50 mg / 10 mL', amount: 50, unit: 'mg', vol: 10 }] }]) },
+  { name: 'Deneme Noradrenalin', group: 'Vazopresör', stock_amount: 4, stock_unit: 'mg', stock_vol: 4, mix_amount: 4, mix_unit: 'mg', mix_vol: 50, dose_format: 'mcgkgmin', dose_min: 0.01, dose_max: 1, route: 'IV infüzyon',
+    pro: dzPro([{ label: 'Ampulden', premix: false, count: 1, finals: [50, 100, 250], def_final: 50, strengths: [{ label: '4 mg', amount: 4, unit: 'mg', vol: 4 }] },
+      { label: 'Hazır karışım', premix: true, strengths: [{ label: '8 mg / 250 mL', amount: 8, unit: 'mg', vol: 250 }] }], { weight: true, dose_def: 0.05 }) },
+  { name: 'Deneme Vazopressin', group: 'Vazopresör', stock_amount: 20, stock_unit: 'unit', stock_vol: 1, mix_amount: 20, mix_unit: 'unit', mix_vol: 50, dose_format: 'unitmin', dose_min: 0.01, dose_max: 0.04 },
+  { name: 'Hatalı form', stock_amount: 4, stock_unit: 'mg', stock_vol: 4, pro: dzPro([{ label: 'x', strengths: [{ label: 'x', amount: 4, unit: 'unit', vol: 4 }] }]) },
+  { name: '', stock_amount: 1, stock_unit: 'mg', stock_vol: 1 },
+];
+ir = await apiCall(SA.p, 'sa.kx.import', { tool: 'doz', items: dzImp });
+if (ir.added !== 3 || ir.error_count !== 2 || !/uyumlu/.test(ir.errors[0].error)) fail('doz içe aktarma: ' + JSON.stringify(ir));
+ir = await apiCall(SA.p, 'sa.kx.import', { tool: 'doz', items: dzImp.slice(0, 1) });
+if (ir.skipped !== 1 || ir.added) fail('aynı adlı ilaç atlanmadı: ' + JSON.stringify(ir));
+if ((await apiErr(A.p, 'sa.kx.import', { tool: 'doz', items: dzImp })) === 'kabul') fail('birim yöneticisi doz içe aktardı');
+L = await apiCall(A.p, 'kx.list', { tool: 'doz' });
+const dzm = L.items.find((x) => x.title === 'Deneme Midazolam');
+if (!dzm || !dzm.data.pro || dzm.data.pro.forms[0].neat !== true || dzm.data.pro.forms[0].finals.join() !== '20,50,100' || (dzm.data.pro.forms[0].strengths || []).map((s) => s.amount + s.unit + s.vol).join() !== '5mg5,50mg10' || dzm.data.pro.lists.warn[0] !== 'Solunum depresyonu') fail('hazır ilaç kartı: ' + JSON.stringify(dzm && dzm.data.pro));
+if (L.items.find((x) => x.title === 'Deneme Vazopressin').data.dose_format !== 'unitmin') fail('ünite/dk biçimi saklanmadı');
+step('Doz Hesaplama hazır ilaçlar: içe aktarma (3 eklendi, 2 hatalı: birim uyumsuz form, adsız), aynı ad atlandı, birim aktaramaz; ünite/dk biçimi');
+
+// Arayüz: Hesaplayıcılar'dan ilaç → Doz Hesaplama pompa hızı, hazırlama seçici
+await A.p.goto(BASE + '#/klinik/hesap');
+await A.p.reload();
+await A.p.locator('[data-act=kh-doz]', { hasText: 'Deneme Midazolam' }).waitFor();
+await A.p.fill('[data-input=kh-q]', 'noradre');
+await A.p.locator('[data-input=kh-q]').dispatchEvent('input');
+const khd = await A.p.locator('[data-act=kh-doz]').allInnerTexts();
+if (!khd.length || !khd.some((t) => /Deneme Noradrenalin/.test(t)) || khd.some((t) => !/noradrenalin/i.test(t))) fail('Hesaplayıcılar ilaç araması: ' + khd.join(' | '));
+await A.p.fill('[data-input=kh-q]', '');
+await A.p.locator('[data-input=kh-q]').dispatchEvent('input');
+await A.p.click('[data-act=kh-doz] >> text=Deneme Midazolam');
+await A.p.waitForURL(/#\/klinik\/doz/);
+await A.p.locator('#kxPrep').waitFor();
+if ((await A.p.inputValue('#kxForm [name=drugAmount]')) !== '10' || (await A.p.inputValue('#kxForm [name=finalVol]')) !== '50') fail('hazırlama forma yüklenmedi: ' + (await A.p.inputValue('#kxForm [name=drugAmount]')) + '/' + (await A.p.inputValue('#kxForm [name=finalVol]')));
+if ((await A.p.inputValue('#kxForm [name=target]')) !== '2') fail('önerilen başlangıç dozu gelmedi');
+if (!/Seyreltmeden · 10/.test(await A.p.locator('#kxPrep [data-k=v]').innerText())) fail('seyreltmeden seçeneği yok');
+// 50 mg / 10 mL × 5 = 50 mL ilaç: yalnız 50 (seyreltmeden) ve 100 mL seçilebilir
+await A.p.selectOption('#kxPrep [data-k=s]', '1');
+await A.p.fill('#kxPrep [data-k=n]', '5');
+await A.p.locator('#kxPrep [data-k=n]').dispatchEvent('change');
+await A.p.waitForTimeout(200);
+const fin = await A.p.locator('#kxPrep [data-k=v] option').allInnerTexts();
+if (fin.length !== 2 || !/Seyreltmeden · 50/.test(fin[0]) || !/100/.test(fin[1])) fail('final hacim seçenekleri: ' + fin.join(' | '));
+if ((await A.p.inputValue('#kxForm [name=drugAmount]')) !== '250' || (await A.p.inputValue('#kxForm [name=finalVol]')) !== '50') fail('seçim forma yansımadı');
+await A.p.fill('#kxPrep [data-k=n]', '11'); // 110 mL ilaç: hiçbir final hacme sığmaz
+await A.p.locator('#kxPrep [data-k=n]').dispatchEvent('change');
+await A.p.waitForTimeout(200);
+if ((await A.p.inputValue('#kxPrep [data-k=n]')) !== '5') fail('sığmayan adet kabul edildi');
+await A.p.click('#kxForm button[type=submit]');
+await A.p.locator('#kxOut .kx-res.primary', { hasText: '0,4 mL/saat' }).waitFor(); // 2 mg/saat ÷ 5 mg/mL
+await A.p.locator('#kxOut .kx-res', { hasText: '1 mL/saat karşılığı' }).waitFor();
+// Bilgi kartı
+await A.p.locator('.kx-pro .kx-note.danger', { hasText: 'Solunum depresyonu' }).waitFor();
+await A.p.locator('.kx-sec[open] summary', { hasText: 'İlaç bilgi kartı' }).waitFor();
+await A.p.click('.kx-sec summary >> text=Karışım kartları');
+await A.p.locator('.kx-sec li', { hasText: '1 mL/saat ≈ 1 mg/saat' }).waitFor();
+await A.p.screenshot({ path: path.join(OUT, 'k-doz-hazir.png'), fullPage: true });
+// Noradrenalin: hazır karışım formu, kilo, mcg/kg/dk; 8 mg/250 mL, 70 kg, 0,05 → 6,56 mL/saat
+await A.p.click('[data-act=kx-pick] >> text=Deneme Noradrenalin');
+await A.p.locator('#kxPrep [data-k=f]').waitFor();
+if (/Seyreltmeden/.test(await A.p.locator('#kxPrep [data-k=v]').innerText())) fail('noradrenalinde seyreltmeden seçeneği var');
+if ((await A.p.inputValue('#kxForm [name=target]')) !== '0,05') fail('noradrenalin başlangıç dozu: ' + (await A.p.inputValue('#kxForm [name=target]')));
+await A.p.selectOption('#kxPrep [data-k=f]', '1');
+await A.p.fill('#kxForm [name=weight]', '70');
+await A.p.click('#kxForm button[type=submit]');
+await A.p.locator('#kxOut .kx-res.primary', { hasText: '6,56 mL/saat' }).waitFor();
+// Vazopressin: ünite/dk; 20 ünite/50 mL, 0,03 → 4,5 mL/saat (hazır kartı yok, seçici görünmez)
+await A.p.click('[data-act=kx-pick] >> text=Deneme Vazopressin');
+if (await A.p.locator('#kxPrep').count()) fail('hazır kartı olmayan ilaçta seçici');
+await A.p.click('[data-act=kx-mode][data-m=pump]').catch(() => {});
+await A.p.fill('#kxForm [name=target]', '0,03');
+await A.p.click('#kxForm button[type=submit]');
+await A.p.locator('#kxOut .kx-res.primary', { hasText: '4,5' }).waitFor();
+// Birim düzenlemesi hazır kartı korur
+L = await apiCall(A.p, 'kx.list', { tool: 'doz' });
+const dzm2 = L.items.find((x) => x.title === 'Deneme Midazolam');
+await apiCall(A.p, 'kx.save', { tool: 'doz', scope: 't', base_id: dzm2.id, data: Object.assign({}, dzm2.data, { mix_amount: '50', mix_vol: '50' }) });
+const dzp = (await apiCall(SA.p, 'sa.kx.get')).pending.filter((x) => x.tool === 'doz');
+for (const p of dzp) await apiCall(SA.p, 'sa.kx.decide', { id: p.id, ok: true });
+L = await apiCall(E.p, 'kx.list', { tool: 'doz' });
+const dzo = L.items.find((x) => x.title === 'Deneme Midazolam' && x.scope === 't');
+if (!dzo || !dzo.data.pro || dzo.data.mix_amount !== 50) fail('kurum değişikliğinde hazır kart: ' + JSON.stringify(dzo && [dzo.data.mix_amount, !!dzo.data.pro]));
+await E.p.goto(BASE + '#/klinik/doz');
+await E.p.reload();
+await E.p.click('[data-act=kx-pick] >> text=Deneme Midazolam');
+await E.p.locator('#kxPrep').waitFor();
+if ((await E.p.inputValue('#kxPrep [data-k=s]')) !== '0' || (await E.p.inputValue('#kxPrep [data-k=n]')) !== '10') fail('birim standardı (10 × 5 mg / 50 mL) seçiciye yansımadı');
+await noOverflow(E.p, 'doz hazır ilaç');
+await E.p.screenshot({ path: path.join(OUT, 'k-doz-hazir-mobile.png'), fullPage: true });
+step('Doz hazır ilaçlar arayüz: Hesaplayıcılar → Doz Hesaplama (ilaç seçili), hazırlama seçici (güç · adet · final hacim; ilaç hacminden küçük final hacim yok, seyreltmeden yalnız uygun ilaçta, sığmayan adet reddedildi), başlangıç dozu, hazır karışım; mg/saat, mcg/kg/dk, ünite/dk doğru; bilgi kartı ve karışım kartı; kurum değişikliği kartı korur; telefonda taşmasız');
 
 // Temizlik: sonraki testler için aracı genelde kapat
 await A.p.goto(BASE + '#/');

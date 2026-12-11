@@ -3,6 +3,7 @@
  * Klinik Araçlar (5.0.0) — Doz Hesaplama; 5.1.0 Hesaplayıcılar (skor ve formüller tarayıcıda; içerik = hesaplayıcıya kurum notu);
  * 5.2.0 Karar Rehberi (ilaç / akış / konu kayıtları: ne zaman, kaçının, hazırlama, uygulama, dikkat, izlem; kayda kurum notu ve kurum değişikliği).
  * 5.3.0 Akademi (eğitim videoları: alan › oynatma listesi › video; video YouTube bağlantısıdır, dosya saklanmaz; her düzey kendi alanını, listesini ve videosunu ekler).
+ * 5.4.0 Doz Hesaplama hazır ilaçlar (data.pro: hazırlama seçenekleri + ilaç bilgi kartı; mcg/dk, mg/dk, ünite/dk; doz içe aktarma).
  *  - Hesaplamalar tarayıcıda yapılır; hasta bilgisi sunucuya gitmez, kaydedilmez.
  *  - İçerik (ör. ilaç hazırlama kayıtları) üç düzeyde tutulur: g genel (tüm hastaneler) | h hastane | t birim. Merkez veritabanında
  *    (kx_items) durur; bir birim kendi hastanesinin ve kendi biriminin kayıtlarını görür. Alt düzey bir üst kaydı “kurum değişikliği”
@@ -28,7 +29,7 @@ const KX_AUTHORS = ['sa' => 'Yalnız sistem yöneticisi', 'admin' => 'Birim yön
 const KX_EVENTS = ['open', 'calc'];
 const KX_UNITS = ['mg', 'mcg', 'g', 'unit'];
 const KX_DOSE_FORMATS = ['mcgkgmin' => 'mcg/kg/dk', 'mcgkgh' => 'mcg/kg/saat', 'mgkgmin' => 'mg/kg/dk', 'mgkgh' => 'mg/kg/saat', 'unitkgmin' => 'ünite/kg/dk',
-    'unitkgh' => 'ünite/kg/saat', 'mgh' => 'mg/saat', 'mcgh' => 'mcg/saat', 'unith' => 'ünite/saat', 'mgkg' => 'mg/kg (tek doz)', 'mcgkg' => 'mcg/kg (tek doz)', 'mg' => 'mg (sabit doz)'];
+    'unitkgh' => 'ünite/kg/saat', 'mcgmin' => 'mcg/dk', 'mgmin' => 'mg/dk', 'unitmin' => 'ünite/dk', 'mgh' => 'mg/saat', 'mcgh' => 'mcg/saat', 'unith' => 'ünite/saat', 'mgkg' => 'mg/kg (tek doz)', 'mcgkg' => 'mcg/kg (tek doz)', 'mg' => 'mg (sabit doz)'];
 
 /* ---------------- Bağlam ve ayarlar ---------------- */
 
@@ -118,13 +119,17 @@ function kx_data(array $row): array
 
 function kx_num($v, string $label, bool $req, float $min = 0.0): ?float
 {
-    if ($v === null || $v === '') { if ($req) fail($label . ' girilmeli.'); return null; }
+    if ($v === null || $v === '') { if ($req) kx_fail($label . ' girilmeli.'); return null; }
     $x = str_replace(',', '.', trim((string)$v));
-    if (!is_numeric($x)) fail($label . ' sayı olmalı.');
+    if (!is_numeric($x)) kx_fail($label . ' sayı olmalı.');
     $f = (float)$x;
-    if ($f < $min || $f > 1000000) fail($label . ' geçerli bir değer olmalı.');
+    if ($f < $min || $f > 1000000) kx_fail($label . ' geçerli bir değer olmalı.');
     return $f;
 }
+
+/** İçe aktarmada satır hatası yakalanabilsin diye: kx_throw açıkken istisna, değilse fail */
+class KxErr extends Exception {}
+function kx_fail(string $m): void { if (!empty($GLOBALS['kx_throw'])) throw new KxErr($m); fail($m); }
 
 function kx_unit_family(string $u): string { return $u === 'unit' ? 'unit' : 'mass'; }
 
@@ -138,34 +143,102 @@ function kx_txt($v, int $max): string
 function kx_clean_doz(array $d): array
 {
     $name = kx_txt($d['name'] ?? '', 80);
-    if ($name === '') fail('İlaç adı girilmeli.');
+    if ($name === '') kx_fail('İlaç adı girilmeli.');
     $o = ['name' => $name, 'group' => kx_txt($d['group'] ?? '', 40)];
     $su = (string)($d['stock_unit'] ?? 'mg');
-    if (!in_array($su, KX_UNITS, true)) fail('Stok birimi geçersiz.');
+    if (!in_array($su, KX_UNITS, true)) kx_fail('Stok birimi geçersiz.');
     $o['stock_amount'] = kx_num($d['stock_amount'] ?? null, 'Ampul / flakon içeriği', true, 0.000001);
     $o['stock_unit'] = $su;
     $o['stock_vol'] = kx_num($d['stock_vol'] ?? null, 'Ampul / flakon hacmi', true, 0.001);
     $ma = kx_num($d['mix_amount'] ?? null, 'Hazırlamadaki ilaç miktarı', false, 0.000001);
     $mv = kx_num($d['mix_vol'] ?? null, 'Hazırlama son hacmi', false, 0.1);
-    if (($ma === null) !== ($mv === null)) fail('Standart hazırlama için ilaç miktarı ve son hacim birlikte girilmeli.');
+    if (($ma === null) !== ($mv === null)) kx_fail('Standart hazırlama için ilaç miktarı ve son hacim birlikte girilmeli.');
     if ($ma !== null) {
         $mu = (string)($d['mix_unit'] ?? $su);
-        if (!in_array($mu, KX_UNITS, true)) fail('Hazırlama birimi geçersiz.');
-        if (kx_unit_family($mu) !== kx_unit_family($su)) fail('Hazırlama birimi stok birimiyle uyumlu olmalı (ünite ile mg karıştırılamaz).');
+        if (!in_array($mu, KX_UNITS, true)) kx_fail('Hazırlama birimi geçersiz.');
+        if (kx_unit_family($mu) !== kx_unit_family($su)) kx_fail('Hazırlama birimi stok birimiyle uyumlu olmalı (ünite ile mg karıştırılamaz).');
         $o += ['mix_amount' => $ma, 'mix_unit' => $mu, 'mix_vol' => $mv];
     }
     $df = (string)($d['dose_format'] ?? '');
     if ($df !== '') {
-        if (!isset(KX_DOSE_FORMATS[$df])) fail('Doz biçimi geçersiz.');
-        if ((strpos($df, 'unit') === 0) !== ($su === 'unit')) fail('Doz biçimi stok birimiyle uyumlu olmalı.');
+        if (!isset(KX_DOSE_FORMATS[$df])) kx_fail('Doz biçimi geçersiz.');
+        if ((strpos($df, 'unit') === 0) !== ($su === 'unit')) kx_fail('Doz biçimi stok birimiyle uyumlu olmalı.');
         $dmin = kx_num($d['dose_min'] ?? null, 'En düşük doz', false);
         $dmax = kx_num($d['dose_max'] ?? null, 'En yüksek doz', false);
-        if ($dmin !== null && $dmax !== null && $dmin > $dmax) fail('En düşük doz en yüksekten büyük olamaz.');
+        if ($dmin !== null && $dmax !== null && $dmin > $dmax) kx_fail('En düşük doz en yüksekten büyük olamaz.');
         $o += ['dose_format' => $df, 'dose_min' => $dmin, 'dose_max' => $dmax];
     }
     $o['route'] = kx_txt($d['route'] ?? '', 60);
     $o['note'] = mb_substr(trim((string)($d['note'] ?? '')), 0, 800);
+    $pro = kx_doz_pro($d['pro'] ?? null, $su);
+    if ($pro) $o['pro'] = $pro;
     return [$name, $o];
+}
+
+/**
+ * Hazır ilaç kartı (5.4.0, eski sitenin ilaç hesaplayıcılarından): hazırlama seçenekleri ve bilgi kartı.
+ * forms: [{label, premix, count, finals[], def_final, strengths[{label, amount, unit, vol}]}]; hesap istemcide yapılır.
+ */
+function kx_doz_pro($p, string $stockUnit): ?array
+{
+    if (!is_array($p) || !$p) return null;
+    $list = function ($v, int $max, int $len): array {
+        $o = [];
+        foreach (is_array($v) ? $v : [] as $x) {
+            if (!is_scalar($x)) continue;
+            $s = kx_txt($x, $len);
+            if ($s !== '') $o[] = $s;
+            if (count($o) >= $max) break;
+        }
+        return $o;
+    };
+    $pos = fn($v, float $max) => is_numeric($v) && (float)$v > 0 && (float)$v <= $max ? (float)$v : null;
+    $o = ['sub' => kx_txt($p['sub'] ?? '', 120), 'weight' => !empty($p['weight']), 'dose_def' => $pos($p['dose_def'] ?? null, 1000000), 'dose_step' => $pos($p['dose_step'] ?? null, 100000)];
+    $forms = [];
+    foreach (is_array($p['forms'] ?? null) ? $p['forms'] : [] as $f) {
+        if (!is_array($f) || count($forms) >= 6) continue;
+        $st = [];
+        foreach (is_array($f['strengths'] ?? null) ? $f['strengths'] : [] as $s) {
+            if (!is_array($s) || count($st) >= 12) continue;
+            $u = (string)($s['unit'] ?? '');
+            $a = $pos($s['amount'] ?? null, 1000000); $v = $pos($s['vol'] ?? null, 5000);
+            if (!in_array($u, KX_UNITS, true) || $a === null || $v === null) kx_fail('Hazırlama seçeneğinde ilaç miktarı, birimi ve hacmi geçerli olmalı.');
+            if (kx_unit_family($u) !== kx_unit_family($stockUnit)) kx_fail('Hazırlama seçeneğinin birimi stok birimiyle uyumlu olmalı (ünite ile mg karıştırılamaz).');
+            $st[] = ['label' => kx_txt($s['label'] ?? '', 60), 'amount' => $a, 'unit' => $u, 'vol' => $v];
+        }
+        if (!$st) continue;
+        $premix = !empty($f['premix']);
+        $finals = [];
+        if (!$premix) foreach (is_array($f['finals'] ?? null) ? $f['finals'] : [] as $x) { $x = $pos($x, 5000); if ($x !== null && !in_array($x, $finals, true) && count($finals) < 12) $finals[] = $x; }
+        sort($finals);
+        $cnt = is_numeric($f['count'] ?? null) ? (int)$f['count'] : 1;
+        $def = $pos($f['def_final'] ?? null, 5000);
+        $forms[] = ['label' => kx_txt($f['label'] ?? '', 60) ?: ($premix ? 'Hazır karışım' : 'Ampul / flakondan'), 'premix' => $premix,
+            'count' => $premix ? 1 : max(1, min(50, $cnt)), 'finals' => $finals, 'def_final' => $premix ? null : $def, 'neat' => !$premix && !empty($f['neat']),
+            'dil_max' => $premix ? null : $pos($f['dil_max'] ?? null, 1000), 'strengths' => $st];
+    }
+    if ($forms) $o['forms'] = $forms;
+    $info = [];
+    foreach (['onset', 'peak', 'duration', 'half', 'elim', 'line', 'push', 'stab'] as $k) { $s = kx_txt($p['info'][$k] ?? '', 400); if ($s !== '') $info[$k] = $s; }
+    if ($info) $o['info'] = $info;
+    $lists = [];
+    foreach (['compat_yes', 'compat_no', 'warn', 'quick', 'checks', 'unit_safety'] as $k) { $l = $list($p['lists'][$k] ?? null, 20, 300); if ($l) $lists[$k] = $l; }
+    if ($lists) $o['lists'] = $lists;
+    $prot = [];
+    foreach (is_array($p['protocols'] ?? null) ? $p['protocols'] : [] as $x) {
+        if (!is_array($x) || count($prot) >= 8) continue;
+        $n = kx_txt($x['name'] ?? '', 100);
+        if ($n !== '') $prot[] = ['name' => $n, 'summary' => kx_txt($x['summary'] ?? '', 300), 'steps' => $list($x['steps'] ?? null, 15, 300)];
+    }
+    if ($prot) $o['protocols'] = $prot;
+    $mix = [];
+    foreach (is_array($p['mixes'] ?? null) ? $p['mixes'] : [] as $x) {
+        if (!is_array($x) || count($mix) >= 12) continue;
+        $l = kx_txt($x['label'] ?? '', 60);
+        if ($l !== '') $mix[] = ['label' => $l, 'summary' => kx_txt($x['summary'] ?? '', 200)];
+    }
+    if ($mix) $o['mixes'] = $mix;
+    return $o;
 }
 
 /** Hesaplayıcı kurum notu: hangi hesaplayıcıya, ne not (ör. birimin eşik değeri, protokol) */
@@ -779,16 +852,18 @@ function a_sa_kx_import(): void
     $sa = need_sa();
     global $IN;
     $tool = s('tool', 20);
-    if ($tool !== 'karar' && $tool !== 'akademi') fail('İçe aktarma yalnız Karar Rehberi ve Akademi için.');
+    if (!in_array($tool, ['doz', 'karar', 'akademi'], true)) fail('İçe aktarma yalnız Doz Hesaplama, Karar Rehberi ve Akademi için.');
     $rows = $IN['items'] ?? null;
     if (!is_array($rows) || !$rows) fail('Dosyada kayıt bulunamadı.');
     if (count($rows) > 2000) fail('Bir seferde en çok 2000 kayıt aktarılır.');
     $replace = !empty($IN['replace']);
     $ak = $tool === 'akademi';
+    $dz = $tool === 'doz';
     $have = [];
-    foreach (m_all("SELECT id, data, version FROM kx_items WHERE tool = ? AND scope = 'g' AND sid = 0 AND status = 'live'", [$tool]) as $x) {
+    foreach (m_all("SELECT id, title, data, version FROM kx_items WHERE tool = ? AND scope = 'g' AND sid = 0 AND status = 'live'", [$tool]) as $x) {
         $o = json_decode((string)$x['data'], true) ?: [];
-        if ($ak) $have[($o['kind'] ?? '') . ':' . ($o['key'] ?? '')] = $x;
+        if ($dz) $have[mb_strtolower((string)$x['title'], 'UTF-8')] = $x;
+        elseif ($ak) $have[($o['kind'] ?? '') . ':' . ($o['key'] ?? '')] = $x;
         elseif (($o['kind'] ?? 'entry') === 'entry') $have[(string)($o['key'] ?? '')] = $x;
     }
     $rows = array_values($rows);
@@ -805,14 +880,16 @@ function a_sa_kx_import(): void
     try {
         foreach ($idx as $i) {
             $d = $rows[$i];
-            $r = !is_array($d) ? 'Kayıt nesne olmalı.' : ($ak ? kx_ak_check($d) : kx_rb_check(array_merge($d, ['kind' => 'entry'])));
+            if (!is_array($d)) $r = 'Kayıt nesne olmalı.';
+            elseif ($dz) { $GLOBALS['kx_throw'] = true; try { $r = kx_clean_doz($d); } catch (KxErr $e) { $r = $e->getMessage(); } finally { $GLOBALS['kx_throw'] = false; } }
+            else $r = $ak ? kx_ak_check($d) : kx_rb_check(array_merge($d, ['kind' => 'entry']));
             if (!is_string($r) && $ak && $r[1]['kind'] !== 'area') {
                 $ref = $r[1]['kind'] === 'list' ? 'area:' . $r[1]['area'] : 'list:' . $r[1]['list'];
                 if (!isset($have[$ref]) && !isset($seen[$ref])) $r = $r[1]['kind'] === 'list' ? 'Alan bulunamadı: ' . $r[1]['area'] : 'Oynatma listesi bulunamadı: ' . $r[1]['list'];
             }
             if (is_string($r)) { $errn++; if (count($errors) < 50) $errors[] = ['row' => $i + 1, 'name' => is_array($d) ? mb_substr((string)($d['name'] ?? ''), 0, 80) : '', 'error' => $r]; continue; }
             [$title, $data] = $r;
-            $hk = $ak ? $data['kind'] . ':' . $data['key'] : $data['key'];
+            $hk = $dz ? mb_strtolower($title, 'UTF-8') : ($ak ? $data['kind'] . ':' . $data['key'] : $data['key']);
             if (isset($seen[$hk])) { $skipped++; continue; }
             $seen[$hk] = true;
             $json = json_encode($data, JSON_UNESCAPED_UNICODE);

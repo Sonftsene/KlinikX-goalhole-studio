@@ -22,7 +22,7 @@ const KX_TOOLS = [
 ];
 const KX_SCOPE = { g: 'Genel', h: 'Hastane', t: 'Birim' };
 const KX_TONE = { g: 'violet', h: 'sky', t: 'teal' };
-const KX = { tool: null, q: '', src: 'all', mode: 'wizard', list: null, sel: null, last: null, hit: {} };
+const KX = { tool: null, q: '', src: 'all', mode: 'wizard', list: null, sel: null, last: null, hit: {}, prep: null, pick: null };
 
 function kxTools() { return KX_TOOLS.filter((t) => modOn(t.key) && S.mods && S.mods[t.key] !== false); }
 function kxTool(k) { return KX_TOOLS.find((t) => t.key === k); }
@@ -157,7 +157,7 @@ async function kxPage(view, key, sub, sub2) {
 
 /* ================= Doz Hesaplama ================= */
 const KX_ROUTES = [['IV', 'IV'], ['IM', 'IM'], ['SC', 'SC'], ['IO', 'IO'], ['PO', 'PO / enteral']];
-const KX_FORMATS = [['mcgkgmin', 'mcg/kg/dk'], ['mcgkgh', 'mcg/kg/saat'], ['mgkgmin', 'mg/kg/dk'], ['mgkgh', 'mg/kg/saat'], ['unitkgmin', 'ünite/kg/dk'], ['unitkgh', 'ünite/kg/saat'], ['mgh', 'mg/saat'], ['mcgh', 'mcg/saat'], ['unith', 'ünite/saat']];
+const KX_FORMATS = [['mcgkgmin', 'mcg/kg/dk'], ['mcgkgh', 'mcg/kg/saat'], ['mgkgmin', 'mg/kg/dk'], ['mgkgh', 'mg/kg/saat'], ['unitkgmin', 'ünite/kg/dk'], ['unitkgh', 'ünite/kg/saat'], ['mcgmin', 'mcg/dk'], ['mgmin', 'mg/dk'], ['unitmin', 'ünite/dk'], ['mgh', 'mg/saat'], ['mcgh', 'mcg/saat'], ['unith', 'ünite/saat']];
 const KX_ALL_FORMATS = KX_FORMATS.concat([['mgkg', 'mg/kg (tek doz)'], ['mcgkg', 'mcg/kg (tek doz)'], ['mg', 'mg (sabit doz)']]);
 const kxFmtLabel = (f) => (KX_ALL_FORMATS.find((x) => x[0] === f) || [f, f])[1];
 
@@ -261,6 +261,8 @@ const KX_MODES = [
       const f = v.doseFormat, perKg = f.includes('kg'), unitF = f.startsWith('unit');
       if (unitF !== (v.drugUnit === 'unit')) throw new Error(unitF ? 'Ünite bazlı doz için ilaç birimi ünite olmalı.' : 'mg / mcg bazlı doz için ilaç birimi ünite olamaz.');
       const amt = kxNum(v.drugAmount, 'Hazırlanan ilaç miktarı'), fv = kxNum(v.finalVol, 'Son toplam hacim'), drop = kxNum(v.dropFactor, 'Damla faktörü');
+      const pp = kxPrepCalc();
+      if (pp && Math.abs(kxToBase(amt, v.drugUnit) - kxToBase(pp.amount, pp.unit)) < 1e-9 * kxToBase(pp.amount, pp.unit) && fv < pp.drugVol - 1e-9) throw new Error('Son toplam hacim, çekilen ilacın hacminden (' + kxFmt(pp.drugVol, 2) + ' mL) küçük olamaz.');
       const wt = perKg ? kxNum(v.weight, 'Hasta kilosu') : 1;
       const conc = kxToBase(amt, v.drugUnit) / fv;
       const mult = f.endsWith('min') ? 60 : 1; // dakikalık doz saatliğe
@@ -273,7 +275,8 @@ const KX_MODES = [
         dose = kxNum(v.target, 'Hedef doz');
         hourly = toBase(dose * wt * mult); rate = hourly / conc;
         r.cards = [['Pompa hızı', kxFmt(rate, 2) + ' mL/saat', '', 'primary'], ['Damla karşılığı', kxFmt(rate * drop / 60, 0) + ' damla/dk', 'Yaklaşık; sete göre değişir'],
-          ['Saatlik ilaç', kxFmt(kxFromBase(hourly, v.drugUnit), 3) + ' ' + du + '/saat', ''], ['Konsantrasyon', kxConcText(conc, v.drugUnit), '']];
+          ['Saatlik ilaç', kxFmt(kxFromBase(hourly, v.drugUnit), 3) + ' ' + du + '/saat', ''], ['Konsantrasyon', kxConcText(conc, v.drugUnit), ''],
+          ['1 mL/saat karşılığı', kxFmt(fromBase(conc) / wt / mult, 4) + ' ' + kxFmtLabel(f), ''], ['Torba / şırınga süresi', rate > 0 ? kxFmt(fv / rate, 1) + ' saat' : '—', kxFmt(fv, 1) + ' mL']];
         r.copy = `${kxFmt(dose, 4)} ${kxFmtLabel(f)} → ${kxFmt(rate, 2)} mL/saat (${kxFmt(amt, 3)} ${du} / ${kxFmt(fv, 1)} mL)`;
         if (rate > 999) r.danger.push('Hesaplanan hız çok yüksek. Konsantrasyonu, dozu ve birimi kontrol edin.');
         else if (rate > 0 && rate < 0.1) r.danger.push('Hız 0,1 mL/saat’in altında: çoğu pompa bunu veremez. Daha seyreltik hazırlayın.');
@@ -282,7 +285,8 @@ const KX_MODES = [
         rate = kxNum(v.rate, 'Mevcut hız', { zero: true });
         hourly = rate * conc; dose = fromBase(hourly) / wt / mult;
         r.cards = [['Verilen doz', kxFmt(dose, 4) + ' ' + kxFmtLabel(f), kxFmt(rate, 2) + ' mL/saat hızda', 'primary'], ['Saatlik ilaç', kxFmt(kxFromBase(hourly, v.drugUnit), 3) + ' ' + du + '/saat', ''],
-          ['Konsantrasyon', kxConcText(conc, v.drugUnit), ''], ['Damla karşılığı', kxFmt(rate * drop / 60, 0) + ' damla/dk', '']];
+          ['Konsantrasyon', kxConcText(conc, v.drugUnit), ''], ['Damla karşılığı', kxFmt(rate * drop / 60, 0) + ' damla/dk', ''],
+          ['Torba / şırınga süresi', rate > 0 ? kxFmt(fv / rate, 1) + ' saat' : '—', kxFmt(fv, 1) + ' mL']];
         r.copy = `${kxFmt(rate, 2)} mL/saat → ${kxFmt(dose, 4)} ${kxFmtLabel(f)}`;
       }
       r.dose = dose; r.format = f;
@@ -327,16 +331,24 @@ function kxCalcRender(keep) {
   if (!box) return;
   const m = kxMode(), d = KX.sel ? KX.sel.data : null;
   const prev = keep || {};
+  // Hazır ilaçta seçili hazırlama (form · güç · adet · final hacim) karışımı belirler; elle girilmiş eski değerin önüne geçer
+  const pp = m.id === 'pump' ? kxPrepCalc() : null;
   const val = (f) => {
+    if (pp && f.drug === 'mix_amount') return kxNumTxt(pp.amount);
+    if (pp && f.drug === 'mix_unit') return pp.unit;
+    if (pp && f.drug === 'mix_vol') return kxNumTxt(pp.vol);
     if (prev[f.id] != null && prev[f.id] !== '') return prev[f.id];
     if (!d || !f.drug) return null;
     if (f.drug === 'mix_unit') return d.mix_unit || d.stock_unit;
     if (f.drug === 'dose_format') return d.dose_format && KX_FORMATS.some((x) => x[0] === d.dose_format) ? d.dose_format : null;
     return d[f.drug] != null ? String(d[f.drug]).replace('.', ',') : null;
   };
+  // Hazır ilaçta hedef doz boşsa önerilen başlangıç dozu
+  if (d && d.pro && d.pro.dose_def != null && m.id === 'pump' && prev.target == null) prev.target = kxNumTxt(d.pro.dose_def);
   setHTML(box, html`<div class="seg kx-modes" role="tablist">${KX_MODES.map((x) => html`<button type="button" class="${x.id === m.id ? 'on' : ''}" data-act="kx-mode" data-m="${x.id}">${x.name}</button>`)}</div>
     <p class="small muted" style="margin:10px 0 12px">${m.desc}</p>
     ${KX.sel ? html`<div class="kx-chosen">${icon('flask', 'sm')}<span class="grow"><b>${KX.sel.title}</b> değerleri yüklendi · ${kxSrcBadge(KX.sel)}</span><button type="button" class="btn sm ghost" data-act="kx-unsel">Temizle</button></div>` : ''}
+    ${m.id === 'pump' && kxPrepForms() ? html`<div class="kx-prep" id="kxPrep">${kxPrepHtml()}</div>` : ''}
     <form id="kxForm" data-form="kx-calc" class="kx-form" autocomplete="off" data-nodirty>${m.fields.map((f) => kxField(f, val(f)))}
       <div class="kx-actions"><button class="btn primary" type="submit">${icon('calc', 'sm')}<span>Hesapla</span></button><button class="btn" type="button" data-act="kx-clear">Temizle</button></div></form>
     <div id="kxErr" class="kx-err hidden" role="alert"></div>
@@ -344,16 +356,90 @@ function kxCalcRender(keep) {
     <div class="kx-formula small"><b>Formül</b><div class="muted">${m.formula}</div></div>
     <p class="tiny faint" style="margin:10px 0 0">Hesap sonucu klinik kararın yerine geçmez. Endikasyon, en yüksek doz, geçimlilik ve kurum protokolünü uygulamadan önce doğrulayın; mümkünse ikinci kişiyle kontrol edin. Hasta bilgisi kaydedilmez.</p>`);
 }
+/* ---- Hazır ilaç: hazırlama seçici (5.4.0) ----
+   Konsantrasyon = güç × adet ÷ final hacim. Final hacim ilacın kendi hacminden küçük olamaz; "seyreltmeden" seçeneği ilacın hacmidir.
+   dil_max varsa (ör. propofol 1:4 → 5 kat) final hacim ilaç hacminin o katını aşamaz. */
+const kxNumTxt = (x) => String(+(+x).toFixed(6)).replace('.', ',');
+function kxPrepForms() { const p = KX.sel && KX.sel.data.pro; return p && p.forms && p.forms.length ? p.forms : null; }
+/** Seçili form için seçilebilen final hacimler (mL): ilacın hacminden büyük olanlar; seyreltilmeden kullanılabilen ilaçta (neat) ilacın kendi hacmi de */
+function kxPrepFinals(f, s, n) {
+  if (f.premix) return [s.vol];
+  const drug = s.vol * n, max = f.dil_max ? drug * f.dil_max : Infinity;
+  const big = (f.finals || []).length ? Math.max(...f.finals) : Infinity; // seyreltmeden de en büyük şırınga / torba hacmini aşamaz
+  const o = f.neat && drug <= big + 1e-9 ? [drug] : [];
+  (f.finals || []).forEach((x) => { if (x > drug + 1e-9 && x <= max + 1e-9) o.push(x); });
+  return o;
+}
+/** İlaç seçilince: kayıttaki standart hazırlamaya uyan seçenek, yoksa ilk formun varsayılanı */
+function kxPrepInit() {
+  const F = kxPrepForms();
+  if (!F) { KX.prep = null; return; }
+  const d = KX.sel.data, same = (a, b) => Math.abs(a - b) < 1e-9 * Math.max(1, Math.abs(a));
+  const amtIn = (x, u) => kxToBase(x, u);
+  if (d.mix_amount != null) {
+    for (let fi = 0; fi < F.length; fi++) {
+      const f = F[fi];
+      for (let si = 0; si < f.strengths.length; si++) {
+        const s = f.strengths[si];
+        if (kxFam(s.unit) !== kxFam(d.mix_unit)) continue;
+        const n = f.premix ? 1 : amtIn(d.mix_amount, d.mix_unit) / amtIn(s.amount, s.unit);
+        if (n < 1 || n > 50 || !same(n, Math.round(n))) continue;
+        if (f.premix ? same(s.vol, d.mix_vol) : kxPrepFinals(f, s, Math.round(n)).some((v) => same(v, d.mix_vol))) { KX.prep = { f: fi, s: si, n: Math.round(n), v: d.mix_vol }; return; }
+      }
+    }
+  }
+  const f = F[0], s = f.strengths[0], n = f.count || 1, fin = kxPrepFinals(f, s, n);
+  KX.prep = { f: 0, s: 0, n, v: fin.includes(f.def_final) ? f.def_final : fin[0] };
+}
+/** Bu seçimde hiç uygun final hacim kalmıyor mu (ör. adet çok yüksek) */
+function kxPrepBad(st) { const f = kxPrepForms()[st.f]; if (!f) return true; const s = f.strengths[st.s] || f.strengths[0]; return !kxPrepFinals(f, s, f.premix ? 1 : st.n).length; }
+function kxPrepCalc() {
+  const F = kxPrepForms();
+  if (!F || !KX.prep) return null;
+  const f = F[KX.prep.f] || F[0], s = f.strengths[KX.prep.s] || f.strengths[0], n = f.premix ? 1 : KX.prep.n;
+  const fin = kxPrepFinals(f, s, n);
+  if (!fin.length) return null;
+  const vol = fin.some((x) => Math.abs(x - KX.prep.v) < 1e-9) ? KX.prep.v : fin[0];
+  return { f, s, n, amount: s.amount * n, unit: s.unit, vol, drugVol: f.premix ? s.vol : s.vol * n, finals: fin };
+}
+function kxPrepHtml() {
+  const F = kxPrepForms(), p = kxPrepCalc();
+  if (!F || !p) return '';
+  const u = kxUnitText(p.unit), conc = kxToBase(p.amount, p.unit) / p.vol, add = p.vol - p.drugVol;
+  return html`<div class="small"><b>Hazırlama</b> <span class="faint">· ${KX.sel.title}</span></div>
+    <div class="kx-prep-g">
+      ${F.length > 1 ? html`<label class="field kx-f"><span class="small">Form</span><select class="select" data-change="kx-prep" data-k="f">${F.map((f, i) => html`<option value="${i}" ${i === KX.prep.f ? 'selected' : ''}>${f.label}</option>`)}</select></label>` : ''}
+      <label class="field kx-f"><span class="small">${p.f.premix ? 'Karışım' : 'Ampul / flakon'}</span><select class="select" data-change="kx-prep" data-k="s">${p.f.strengths.map((s, i) => html`<option value="${i}" ${s === p.s ? 'selected' : ''}>${s.label || kxFmt(s.amount, 4) + ' ' + kxUnitText(s.unit) + ' / ' + kxFmt(s.vol, 2) + ' mL'}</option>`)}</select></label>
+      ${p.f.premix ? '' : html`<label class="field kx-f"><span class="small">Adet</span><input class="input" type="number" min="1" max="50" step="1" inputmode="numeric" data-change="kx-prep" data-k="n" value="${p.n}"></label>
+      <label class="field kx-f"><span class="small">Final hacim</span><select class="select" data-change="kx-prep" data-k="v">${p.finals.map((v) => html`<option value="${v}" ${Math.abs(v - p.vol) < 1e-9 ? 'selected' : ''}>${Math.abs(v - p.drugVol) < 1e-9 ? 'Seyreltmeden · ' + kxFmt(v, 2) + ' mL' : kxFmt(v, 1) + ' mL'}</option>`)}</select></label>`}
+    </div>
+    <div class="kx-prep-sum tiny">${kxFmt(p.amount, 4)} ${u} / ${kxFmt(p.vol, 2)} mL · <b>${kxConcText(conc, p.unit)}</b>${p.f.premix ? ' · hazır karışım' : add > 1e-9 ? ' · ' + kxFmt(p.drugVol, 2) + ' mL ilaç + ' + kxFmt(add, 2) + ' mL seyreltici' : ' · seyreltilmeden'}</div>`;
+}
+CHANGE['kx-prep'] = (el) => {
+  if (!KX.prep) return;
+  const k = el.dataset.k, keep = kxKeep(), old = Object.assign({}, KX.prep);
+  if (k === 'f') { const f = kxPrepForms()[+el.value]; if (!f) return; const s = f.strengths[0], n = f.count || 1, fin = kxPrepFinals(f, s, n); KX.prep = { f: +el.value, s: 0, n, v: fin.includes(f.def_final) ? f.def_final : fin[0] }; }
+  else if (k === 's') { KX.prep.s = +el.value; }
+  else if (k === 'n') { const n = Math.round(+el.value); if (!(n >= 1 && n <= 50)) { toast('Adet 1–50 arasında olmalı', 'err'); el.value = KX.prep.n; return; } KX.prep.n = n; }
+  else if (k === 'v') { KX.prep.v = +el.value; }
+  if (kxPrepBad(KX.prep)) { KX.prep = old; toast('Bu seçimde ilaç hacmi en büyük final hacmi aşıyor; adedi azaltın ya da başka güç seçin.', 'err'); kxCalcRender(keep); return; }
+  // Final hacim artık seçilemiyorsa (ör. adet arttı) ilk uygun değer
+  const p = kxPrepCalc(); if (p) KX.prep.v = p.vol;
+  kxCalcRender(keep);
+};
+
 /** Formda kullanıcının yazdığı, ilaçtan gelmeyen değerler (kilo, doz…): hesap türü ya da ilaç değişince korunur */
 function kxKeep() {
   const f = $('#kxForm'); if (!f) return {};
   const v = formData(f), o = {};
-  KX_MODES.forEach((m) => m.fields.forEach((x) => { if (!x.drug && !x.opts && v[x.id] != null && v[x.id] !== '') o[x.id] = v[x.id]; }));
+  // Herhangi bir hesap türünde ilaçtan gelen alan (ör. drugAmount) korunmaz: yoksa önceki ilacın değeri yeni ilaca taşınır
+  const fromDrug = new Set(KX_MODES.flatMap((m) => m.fields.filter((x) => x.drug).map((x) => x.id)));
+  KX_MODES.forEach((m) => m.fields.forEach((x) => { if (!x.drug && !x.opts && !fromDrug.has(x.id) && v[x.id] != null && v[x.id] !== '') o[x.id] = v[x.id]; }));
   return o;
 }
 ACT['kx-mode'] = (el) => { const k = kxKeep(); KX.mode = el.dataset.m; kxCalcRender(k); };
-ACT['kx-clear'] = () => { KX.sel = null; kxCalcRender(); };
-ACT['kx-unsel'] = () => { KX.sel = null; kxCalcRender(kxKeep()); kxLibRender(); };
+ACT['kx-clear'] = () => { KX.sel = null; KX.prep = null; kxCalcRender(); };
+ACT['kx-unsel'] = () => { KX.sel = null; KX.prep = null; kxCalcRender(kxKeep()); kxLibRender(); };
 FORMS['kx-calc'] = (f) => {
   const m = kxMode(), v = formData(f), err = $('#kxErr'), out = $('#kxOut');
   try {
@@ -401,9 +487,10 @@ function kxSummary(d) {
 
 async function kxLibLoad() {
   try { KX.list = await api('kx.list', { tool: KX.tool || 'doz' }); } catch (e) { const s = $('#kxSide'); if (s) setHTML(s, html`<div class="card card-pad small">${e.message}</div>`); return; }
-  if (KX.sel) KX.sel = KX.list.items.find((x) => x.id === KX.sel.id) || null;
+  if (KX.sel) { KX.sel = KX.list.items.find((x) => x.id === KX.sel.id) || null; if (!KX.sel) KX.prep = null; }
   kxLibRender();
-  if (KX.q && !KX.sel) { const one = kxFiltered(); if (one.length === 1) kxSelect(one[0]); }
+  if (KX.pick) { const it = KX.list.items.find((x) => x.id === KX.pick); KX.pick = null; if (it) { KX.q = ''; kxLibRender(); kxSelect(it); return; } }
+  if (KX.q && !KX.sel) { const L = kxFiltered(), q = trLower(KX.q).trim(); const one = L.length === 1 ? L[0] : L.find((x) => trLower(x.title) === q); if (one) kxSelect(one); }
 }
 function kxFiltered() {
   const q = trLower(KX.q || '');
@@ -444,7 +531,9 @@ ACT['kx-src'] = (el) => { KX.src = el.dataset.s; kxLibRender(); };
 /** İlacı seç: değerleri forma yükler; hazırlaması ve infüzyon doz biçimi olan ilaçta pompa hızına geçer */
 function kxSelect(it) {
   const keep = kxKeep();
+  if (!KX.sel || KX.sel.id !== it.id) delete keep.target; // başka ilaçta önceki hedef doz anlamsız
   KX.sel = it;
+  kxPrepInit();
   if (it.data.mix_amount != null && KX.mode === 'wizard' && it.data.dose_format && KX_FORMATS.some((x) => x[0] === it.data.dose_format)) KX.mode = 'pump';
   kxCalcRender(keep); kxLibRender();
 }
@@ -466,6 +555,7 @@ function kxDetail(it) {
       ${d.route ? html`<dt>Uygulama</dt><dd>${d.route}</dd>` : ''}
     </dl>
     ${d.note ? html`<p class="small" style="white-space:pre-wrap;margin:8px 0 0">${d.note}</p>` : ''}
+    ${d.pro ? kxProHtml(d) : ''}
     ${b ? html`<div class="kx-note info">${icon('info', 'sm')}<span><b>${it.scope === 'h' ? 'Hastane' : 'Birim'} değişikliği.</b> ${KX_SCOPE[b.scope]} değer: ${kxSummary(b.data)}</span></div>` : ''}
     ${it.pending_id ? html`<div class="kx-note">${icon('clock', 'sm')}<span>Bu kayıt için biriminizin bir değişiklik önerisi onay bekliyor.</span></div>` : ''}
     <div class="row wrap" style="gap:6px;margin-top:10px">
@@ -474,6 +564,36 @@ function kxDetail(it) {
       ${it.can_override && it.can_override.length ? html`<button class="btn sm" data-act="kx-override" data-id="${it.id}">${icon('layers', 'sm')}<span>Kurum değişikliği yap</span></button>` : ''}
       ${it.can_edit ? html`<button class="btn sm ghost danger" data-act="kx-del" data-id="${it.id}">${icon('trash', 'sm')}<span>Kaldır</span></button>` : ''}
     </div></div>`;
+}
+
+/** Hazır ilaç bilgi kartı: farmakoloji, uyumluluk / hat, uyarılar, kontrol listesi, hazırlama rehberi, karışım kartları */
+const KX_INFO = [['onset', 'Etki başlangıcı'], ['peak', 'Pik etki'], ['duration', 'Etki süresi'], ['half', 'Yarılanma ömrü'], ['elim', 'Eliminasyon']];
+function kxProHtml(d) {
+  const p = d.pro, i = p.info || {}, L = p.lists || {};
+  const ul = (a, cls) => (a && a.length ? html`<ul class="kx-ul ${cls || ''}">${a.map((x) => html`<li>${x}</li>`)}</ul>` : '');
+  const sec = (t, body, open) => (body ? html`<details class="kx-sec" ${open ? 'open' : ''}><summary>${t}</summary><div class="kx-sec-b">${body}</div></details>` : '');
+  const fam = KX_INFO.filter(([k]) => i[k]);
+  // Karışım kartı: 1 mL/saat karşılığı (kilo gerektiren biçimde 70 kg örneği) hesapla
+  const mixRate = (m) => {
+    const mm = /^([\d.,]+)\s*(mg|mcg|unit|ünite|IU)\s*\/\s*([\d.,]+)\s*mL/i.exec(m.label.replace(/(^|[^\d.])([1-9]\d{0,2})\.(?=\d{3}(?![\d.,]))/g, '$1$2'));
+    if (!mm || !d.dose_format) return '';
+    const amt = parseFloat(mm[1].replace(',', '.')), u = /mcg/i.test(mm[2]) ? 'mcg' : /mg/i.test(mm[2]) ? 'mg' : 'unit', vol = parseFloat(mm[3].replace(',', '.'));
+    const f = d.dose_format; if ((u === 'unit') !== f.startsWith('unit')) return '';
+    const conc = kxToBase(amt, u) / vol, kg = f.includes('kg') ? 70 : 1, per = (f.startsWith('mg') ? conc / 1000 : conc) / kg / (f.endsWith('min') ? 60 : 1);
+    return kxConcText(conc, u) + ' · 1 mL/saat ≈ ' + kxFmt(per, 4) + ' ' + kxFmtLabel(f) + (kg > 1 ? ' (70 kg)' : '');
+  };
+  return html`<div class="kx-pro">
+    ${p.sub ? html`<div class="tiny faint">${p.sub}</div>` : ''}
+    ${L.warn && L.warn.length ? html`<div class="kx-note danger">${icon('alert', 'sm')}<span><b>Kritik:</b> ${L.warn.join(' · ')}</span></div>` : ''}
+    ${sec('İlaç bilgi kartı', fam.length || i.line || i.push || i.stab ? html`${fam.length ? html`<dl class="kx-dl">${fam.map(([k, l]) => html`<dt>${l}</dt><dd>${i[k]}</dd>`)}</dl>` : ''}
+      ${i.line ? html`<p class="small"><b>Hat:</b> ${i.line}</p>` : ''}${i.push ? html`<p class="small"><b>IV puşe:</b> ${i.push}</p>` : ''}${i.stab ? html`<p class="small"><b>Stabilite:</b> ${i.stab}</p>` : ''}` : '', true)}
+    ${sec('Uyumluluk', L.compat_yes || L.compat_no ? html`${L.compat_yes ? html`<div class="tiny faint">Uyumlu / uygun</div>${ul(L.compat_yes, 'ok')}` : ''}${L.compat_no ? html`<div class="tiny faint">Kaçının / ayrıca doğrulayın</div>${ul(L.compat_no, 'no')}` : ''}` : '')}
+    ${sec('Yüksek risk kontrolleri', ul(L.checks, 'chk'))}
+    ${sec('Birim güvenliği', ul(L.unit_safety))}
+    ${sec('Hızlı ipuçları', ul(L.quick))}
+    ${sec('Hazırlama rehberi', p.protocols && p.protocols.length ? p.protocols.map((x) => html`<div class="kx-prot"><b class="small">${x.name}</b>${x.summary ? html`<div class="tiny muted">${x.summary}</div>` : ''}${x.steps.length ? html`<ol class="kx-ul">${x.steps.map((s) => html`<li>${s}</li>`)}</ol>` : ''}</div>`) : '')}
+    ${sec('Karışım kartları', p.mixes && p.mixes.length ? html`<ul class="kx-ul">${p.mixes.map((m) => { const c = mixRate(m); return html`<li><b>${m.label}</b>${c ? html` · ${c}` : m.summary ? html` · ${m.summary}` : ''}</li>`; })}</ul>` : '')}
+    <p class="tiny faint" style="margin:6px 0 0">Eğitim ve hızlı kontrol içindir; hazırlama, hız, hat, geçimlilik ve stabilitede kurum protokolü, eczane kaynağı ve ürün bilgisi esastır.</p></div>`;
 }
 
 /* ---------------- İçerik formu ---------------- */
@@ -501,6 +621,7 @@ function kxItemForm({ title, item = null, data = null, scopes = [], base = null,
         <label class="field"><span>En yüksek</span><input class="input" name="dose_max" inputmode="decimal" value="${n(d.dose_max)}"></label></div></div>
       <label class="field"><span>Uygulama yolu ve seyreltici (isteğe bağlı)</span><input class="input" name="route" maxlength="60" value="${d.route || ''}" placeholder="Santral kateter · %5 dekstroz"></label>
       <label class="field"><span>Not (isteğe bağlı)</span><textarea class="textarea" name="note" maxlength="800" placeholder="Hazırlama, geçimlilik, izlem…">${d.note || ''}</textarea></label>
+      ${d.pro ? html`<p class="tiny faint" style="margin:0">Bu ilacın hazır hazırlama seçenekleri ve bilgi kartı korunur; standart hazırlama yukarıdaki değerdir.</p>` : ''}
       ${approval && !sa ? html`<p class="tiny faint" style="margin:0">Kaydettiğinizde sistem yöneticisinin onayına gider; onaylanınca yayınlanır.</p>` : ''}
       <div class="small err hidden" data-err></div></form>`,
   foot: html`<button class="btn" data-close>Vazgeç</button><button class="btn primary" type="submit" form="kxItemF">${approval && !sa ? 'Onaya gönder' : 'Yayımla'}</button>` });
@@ -508,6 +629,7 @@ function kxItemForm({ title, item = null, data = null, scopes = [], base = null,
     ev.preventDefault();
     submitForm(ev.currentTarget, async (fd) => {
       const scope = fd.scope; delete fd.scope;
+      if (d.pro) fd.pro = d.pro; // hazır hazırlama seçenekleri ve bilgi kartı formda düzenlenmez, korunur
       const r = await onSave(fd, scope);
       m.close();
       toast(r && r.status === 'pending' ? 'Sistem yöneticisinin onayına gönderildi' : 'Yayımlandı');
@@ -646,7 +768,7 @@ ACT['kxs-gen'] = async (el) => {
       <div class="list" id="kxsGenL">${r.items.length ? r.items.map((it) => html`<div class="list-row"><div class="grow" style="min-width:0"><div class="lr-t">${it.title}</div><div class="lr-s">${kxSummary(it.data)}</div></div>
         <button class="btn sm icon ghost" data-act="kxs-gen-edit" data-id="${it.id}" aria-label="Düzenle">${icon('edit', 'sm')}</button><button class="btn sm icon ghost" data-act="kxs-gen-del" data-id="${it.id}" aria-label="Kaldır">${icon('trash', 'sm')}</button></div>`)
         : html`<div class="list-row small muted">Henüz genel içerik yok.</div>`}</div></div>`,
-  foot: html`<button class="btn" data-close>Kapat</button>${tool === 'karar' || tool === 'akademi' ? html`<button class="btn" data-act="kxs-import">${icon('upload', 'sm')}<span>İçe aktar</span></button>` : ''}<button class="btn primary" data-act="kxs-gen-new">${icon('plus', 'sm')}<span>Ekle</span></button>` });
+  foot: html`<button class="btn" data-close>Kapat</button>${tool === 'doz' || tool === 'karar' || tool === 'akademi' ? html`<button class="btn" data-act="kxs-import">${icon('upload', 'sm')}<span>İçe aktar</span></button>` : ''}<button class="btn primary" data-act="kxs-gen-new">${icon('plus', 'sm')}<span>Ekle</span></button>` });
   KXS.gen = { tool, items: r.items, modal: m };
 };
 const kxsGenReopen = () => { const g = KXS.gen; if (g) { g.modal.close(); ACT['kxs-gen']({ dataset: { t: g.tool } }); } };
@@ -672,10 +794,38 @@ async function kxsKararForm(it) {
     onSave: async (data) => { const r = await api('sa.kx.save', Object.assign({ tool: 'karar', data }, it ? { id: it.id } : {})); kxsGenReopen(); return Object.assign({ status: 'live' }, r); } });
 }
 ACT['kxs-import'] = async () => {
+  if (KXS.gen && KXS.gen.tool === 'doz') { kxDozImportDialog(kxsGenReopen); return; }
   const ak = KXS.gen && KXS.gen.tool === 'akademi';
   try { await (ak ? kxLoadAkademi() : kxLoadKarar()); } catch (e) { toast(e.message, 'err'); return; }
   if (ak) kaImportDialog(kxsGenReopen); else kbImportDialog();
 };
+/** Doz Hesaplama genel ilaç listesini içe aktar (ör. eski sitenin hazır ilaç hesaplayıcıları) */
+function kxDozImportDialog(done) {
+  const m = openModal({ title: 'Doz Hesaplama · içe aktar', body: html`<form id="kxDozImpF" class="stack">
+      <p class="small muted" style="margin:0">JSON dosyası seçin: ilaç dizisi ya da <code>{"items": [...]}</code>. Her ilaçta <code>name</code>, <code>stock_amount</code>, <code>stock_unit</code>, <code>stock_vol</code>; isteğe bağlı <code>group</code>, <code>mix_amount</code> / <code>mix_unit</code> / <code>mix_vol</code>, <code>dose_format</code>, <code>dose_min</code>, <code>dose_max</code>, <code>route</code>, <code>note</code> ve hazır hazırlama seçenekleri ile bilgi kartı için <code>pro</code>. Aynı adlı genel ilaç atlanır ya da güncellenir.</p>
+      <input class="input" type="file" name="file" accept=".json,application/json" required>
+      <label class="row" style="gap:8px"><input type="checkbox" name="replace"><span class="small">Aynı adlı genel ilaç varsa güncelle (işaretsizse atlanır)</span></label>
+      <div id="kxDozImpOut"></div><div class="small err hidden" data-err></div></form>`,
+  foot: html`<button class="btn" data-close>Kapat</button><button class="btn primary" type="submit" form="kxDozImpF">${icon('upload', 'sm')}<span>İçe aktar</span></button>` });
+  $('#kxDozImpF', m.el).addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const f = ev.currentTarget;
+    submitForm(f, async () => {
+      const file = f.elements.file.files[0];
+      if (!file) throw new Error('Dosya seçin.');
+      if (file.size > 8 * 1024 * 1024) throw new Error('Dosya en çok 8 MB olabilir.');
+      let j;
+      try { j = JSON.parse(await file.text()); } catch (e) { throw new Error('Dosya geçerli bir JSON değil.'); }
+      const items = Array.isArray(j) ? j : j && Array.isArray(j.items) ? j.items : null;
+      if (!items || !items.length) throw new Error('Dosyada kayıt bulunamadı.');
+      if (items.length > 2000) throw new Error('Bir seferde en çok 2000 kayıt aktarılır.');
+      const r = await api('sa.kx.import', { tool: 'doz', items, replace: f.elements.replace.checked ? 1 : 0 });
+      setHTML($('#kxDozImpOut', m.el), html`<div class="kx-note ${r.error_count ? '' : 'info'}">${icon('info', 'sm')}<span>${r.added} ilaç eklendi, ${r.updated} güncellendi, ${r.skipped} atlandı${r.error_count ? ', ' + r.error_count + ' hatalı' : ''}.</span></div>
+        ${r.errors.length ? html`<div class="list" style="max-height:200px;overflow:auto">${r.errors.map((e) => html`<div class="list-row small"><span>${e.row}. ${e.name || '(adsız)'}: ${e.error}</span></div>`)}</div>` : ''}`);
+      if (done && (r.added || r.updated) && !r.error_count) setTimeout(() => { m.close(); done(); toast(r.added + ' ilaç eklendi'); }, 1200);
+    });
+  });
+}
 /** Panelden genel Akademi içeriği (form klinik-akademi.js'te): yeni → tür seçimi */
 async function kxsAkademiForm(it) {
   try { await kxLoadAkademi(); } catch (e) { toast(e.message, 'err'); return; }
