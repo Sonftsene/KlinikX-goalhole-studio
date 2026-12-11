@@ -1,6 +1,7 @@
 <?php
 /**
- * Klinik Araçlar (5.0.0) — Doz Hesaplama; 5.1.0 Hesaplayıcılar (skor ve formüller tarayıcıda; içerik = hesaplayıcıya kurum notu).
+ * Klinik Araçlar (5.0.0) — Doz Hesaplama; 5.1.0 Hesaplayıcılar (skor ve formüller tarayıcıda; içerik = hesaplayıcıya kurum notu);
+ * 5.2.0 Karar Rehberi (ilaç / akış / konu kayıtları: ne zaman, kaçının, hazırlama, uygulama, dikkat, izlem; kayda kurum notu ve kurum değişikliği).
  *  - Hesaplamalar tarayıcıda yapılır; hasta bilgisi sunucuya gitmez, kaydedilmez.
  *  - İçerik (ör. ilaç hazırlama kayıtları) üç düzeyde tutulur: g genel (tüm hastaneler) | h hastane | t birim. Merkez veritabanında
  *    (kx_items) durur; bir birim kendi hastanesinin ve kendi biriminin kayıtlarını görür. Alt düzey bir üst kaydı “kurum değişikliği”
@@ -13,7 +14,11 @@
 declare(strict_types=1);
 
 /** Araçlar: anahtar = modül anahtarı (NM_MODULES) */
-const KX_TOOLS = ['doz' => 'Doz Hesaplama', 'hesap' => 'Hesaplayıcılar'];
+const KX_TOOLS = ['doz' => 'Doz Hesaplama', 'hesap' => 'Hesaplayıcılar', 'karar' => 'Karar Rehberi'];
+/** Karar Rehberi kaydının bölümleri: anahtar => başlık (her biri satır listesi) */
+const KX_RB_SECTIONS = ['when' => 'Ne zaman', 'avoid' => 'Kaçının / kontrendikasyon', 'steps' => 'Akış adımları', 'admin' => 'Uygulama ve doz', 'prep' => 'Hazırlama',
+    'dil' => 'Seyreltme / uyumlu sıvılar', 'safety' => 'Dikkat', 'mon' => 'İzlem', 'antidote' => 'Antidot / geri çevirme'];
+const KX_RB_TYPES = ['ilac' => 'İlaç', 'akis' => 'Akış', 'konu' => 'Konu'];
 const KX_SCOPES = ['g' => 'Genel', 'h' => 'Hastane', 't' => 'Birim'];
 const KX_RANK = ['g' => 0, 'h' => 1, 't' => 2];
 const KX_AUTHORS = ['sa' => 'Yalnız sistem yöneticisi', 'admin' => 'Birim yöneticisi', 'editor' => 'Birim yöneticisi ve yayıncı'];
@@ -185,10 +190,97 @@ function kx_hesap_dup(string $scope, int $sid, string $calc): void
 function kx_hesap_same(array $row, array $data): void
 {
     if ($row['tool'] === 'hesap' && (json_decode((string)$row['data'], true)['calc'] ?? '') !== ($data['calc'] ?? '')) fail('Notun ait olduğu hesaplayıcı değiştirilemez.');
+    if ($row['tool'] === 'karar') {
+        $o = json_decode((string)$row['data'], true) ?: [];
+        if (($o['kind'] ?? 'entry') !== $data['kind']) fail('Kayıt türü (kayıt / not) değiştirilemez.');
+        // Not başka kayda taşınmaz; kurum değişikliği üst kaydın anahtarını korur
+        if (($data['kind'] === 'note' || $row['base_id'] !== null) && ($o['key'] ?? '') !== $data['key']) fail($data['kind'] === 'note' ? 'Notun ait olduğu kayıt değiştirilemez.' : 'Kurum değişikliğinde kaydın anahtarı değiştirilemez.');
+    }
+}
+
+/** Türkçe başlıktan kayıt anahtarı: noradrenalin, anafilaksi-akisi */
+function kx_slug(string $s): string
+{
+    $s = strtr(mb_strtolower($s, 'UTF-8'), ['ç' => 'c', 'ğ' => 'g', 'ı' => 'i', 'İ' => 'i', 'i̇' => 'i', 'ö' => 'o', 'ş' => 's', 'ü' => 'u', 'â' => 'a', 'î' => 'i', 'û' => 'u']);
+    $s = trim((string)preg_replace('/[^a-z0-9]+/', '-', $s), '-');
+    return substr($s, 0, 60);
+}
+
+/** Çok satırlı metin → boş olmayan satırlar (madde işaretleri temizlenir) */
+function kx_lines($v, int $maxLines, int $maxLen, string $label)
+{
+    if (is_array($v)) $v = implode("\n", array_map('strval', $v));
+    $out = [];
+    foreach (preg_split('/\R/u', (string)$v) as $l) {
+        $l = trim((string)preg_replace('/^\s*(?:[-•*·]|\d+[.)])\s+/u', '', $l));
+        $l = trim((string)preg_replace('/[ \t]+/u', ' ', $l));
+        if ($l === '') continue;
+        if (mb_strlen($l) > $maxLen) return $label . ': satır en çok ' . $maxLen . ' karakter olabilir.';
+        $out[] = $l;
+    }
+    if (count($out) > $maxLines) return $label . ': en çok ' . $maxLines . ' satır olabilir.';
+    return $out;
+}
+
+/** Karar Rehberi: kayıt (entry) ya da kayda kurum notu (note). Hatalıysa metin döner (içe aktarmada satır atlanır). */
+function kx_rb_check(array $d)
+{
+    $kind = ($d['kind'] ?? 'entry') === 'note' ? 'note' : 'entry';
+    $name = kx_txt($d['name'] ?? '', 80);
+    if ($name === '') return 'Başlık girilmeli.';
+    $key = (string)($d['key'] ?? '');
+    if ($key === '') $key = kx_slug($name);
+    if (!preg_match('/^[a-z0-9][a-z0-9-]{1,59}$/', $key)) return 'Kayıt anahtarı geçersiz (küçük harf, rakam ve tire).';
+    if ($kind === 'note') {
+        $note = trim(str_replace("\r", '', (string)($d['note'] ?? '')));
+        if ($note === '') return 'Not yazılmalı.';
+        if (mb_strlen($note) > 1500) return 'Not en çok 1500 karakter olabilir.';
+        return [$name, ['kind' => 'note', 'key' => $key, 'name' => $name, 'note' => $note]];
+    }
+    $type = (string)($d['type'] ?? 'ilac');
+    if (!isset(KX_RB_TYPES[$type])) return 'Kayıt türü geçersiz.';
+    $o = ['kind' => 'entry', 'key' => $key, 'name' => $name, 'type' => $type, 'cat' => kx_txt($d['cat'] ?? '', 40), 'sub' => kx_txt($d['sub'] ?? '', 120),
+        'summary' => mb_substr(trim(str_replace("\r", '', (string)($d['summary'] ?? ''))), 0, 800), 'sec' => []];
+    if ($o['cat'] === '') return 'Kategori girilmeli.';
+    $sec = is_array($d['sec'] ?? null) ? $d['sec'] : [];
+    $n = 0;
+    foreach (KX_RB_SECTIONS as $k => $label) {
+        $x = kx_lines($sec[$k] ?? '', 40, 400, $label);
+        if (is_string($x)) return $x;
+        if ($x) { $o['sec'][$k] = $x; $n += count($x); }
+    }
+    if ($n === 0 && $o['summary'] === '') return 'En az bir bölüm ya da özet yazılmalı.';
+    $tags = [];
+    foreach (is_array($d['tags'] ?? null) ? $d['tags'] : explode(',', (string)($d['tags'] ?? '')) as $tg) {
+        $tg = kx_txt($tg, 30);
+        if ($tg !== '' && !in_array($tg, $tags, true)) $tags[] = $tg;
+    }
+    $o['tags'] = array_slice($tags, 0, 12);
+    $o['ref'] = kx_txt($d['ref'] ?? '', 400);
+    return [$name, $o];
+}
+
+function kx_clean_rehber(array $d): array
+{
+    $r = kx_rb_check($d);
+    if (is_string($r)) fail($r);
+    return $r;
+}
+
+/** Karar Rehberi: aynı düzeyde aynı anahtarla ikinci kayıt / not açılmaz */
+function kx_rb_dup(string $scope, int $sid, array $data, int $skip = 0): void
+{
+    foreach (m_all("SELECT id, data FROM kx_items WHERE tool = 'karar' AND scope = ? AND sid = ? AND status IN ('live', 'pending') AND id <> ? AND (replaces IS NULL OR replaces <> ?)", [$scope, $sid, $skip, $skip]) as $x) {
+        $o = json_decode((string)$x['data'], true) ?: [];
+        if (($o['key'] ?? '') !== $data['key'] || ($o['kind'] ?? 'entry') !== $data['kind']) continue;
+        fail($data['kind'] === 'note' ? 'Bu kaydın bu düzeyde notu zaten var (ya da onay bekliyor); onu düzenleyin.'
+            : 'Bu adla bu düzeyde bir kayıt zaten var (ya da onay bekliyor). Üst düzeydeki kaydı değiştirmek için “Kurum değişikliği” kullanın.', 409);
+    }
 }
 
 function kx_clean(string $tool, array $d): array
 {
+    if ($tool === 'karar') return kx_clean_rehber($d);
     return $tool === 'hesap' ? kx_clean_hesap($d) : kx_clean_doz($d);
 }
 
@@ -286,6 +378,7 @@ function a_kx_save(): void
             // Kendi bekleyen önerisini düzeltir (reddedilen yeniden onaya gider)
             if (!$isSa && (int)$row['by_tid'] !== (int)$t['id']) fail('Bu öneriyi yalnız gönderen birim düzeltebilir.', 403);
             if (!$isSa && !in_array($row['scope'], $add, true)) fail('Bu düzeyde içerik ekleme yetkiniz yok.', 403);
+            if ($tool === 'karar' && $row['base_id'] === null) kx_rb_dup($row['scope'], (int)$row['sid'], $data, (int)($row['replaces'] ?? $id));
             if ($isSa) { m_q('UPDATE kx_items SET title = ?, data = ?, updated_at = ? WHERE id = ?', [$title, $json, $now, $id]); kx_decide($id, true, '', $who); out(['id' => $id, 'status' => 'live']); }
             m_q("UPDATE kx_items SET title = ?, data = ?, status = 'pending', reason = NULL, decided_by = NULL, decided_at = NULL, by_name = ?, updated_at = ? WHERE id = ?", [$title, $json, $who, $now, $id]);
             audit($me, 'kx.suggest', $title, KX_TOOLS[$tool]);
@@ -293,6 +386,7 @@ function a_kx_save(): void
         }
         if ($row['status'] !== 'live') fail('Bu kayıt artık yayında değil. Sayfayı yenileyin.', 409);
         if (!$isSa && !(in_array($row['scope'], $add, true) && kx_owns($row, $t))) fail('Bu kaydı düzenleme yetkiniz yok.', 403);
+        if ($tool === 'karar' && $row['base_id'] === null) kx_rb_dup($row['scope'], (int)$row['sid'], $data, $id);
         if ($needOk) {
             m_q("DELETE FROM kx_items WHERE replaces = ? AND status IN ('pending', 'rejected') AND by_tid = ?", [$id, (int)$t['id']]);
             m_q("INSERT INTO kx_items (tool, scope, sid, base_id, replaces, title, data, status, version, by_name, by_tid, by_unit, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, ?, ?, ?)",
@@ -322,6 +416,14 @@ function a_kx_save(): void
     if ($tool === 'hesap') {
         if ($baseId !== null) fail('Hesaplayıcı notunda kurum değişikliği yok; kendi düzeyinize not ekleyin.');
         kx_hesap_dup($scope, $sid, $data['calc']);
+    }
+    if ($tool === 'karar') {
+        if ($baseId !== null) {
+            $bd = kx_data($b);
+            if (($bd['kind'] ?? 'entry') !== 'entry' || $data['kind'] !== 'entry') fail('Kurum değişikliği yalnız rehber kaydı için yapılır; nota not ekleyin.');
+            $data['key'] = (string)$bd['key'];
+            $json = json_encode($data, JSON_UNESCAPED_UNICODE);
+        } else kx_rb_dup($scope, $sid, $data);
     }
     $live = !$needOk || $scope === 'g';
     m_q('INSERT INTO kx_items (tool, scope, sid, base_id, replaces, title, data, status, version, by_name, by_tid, by_unit, created_at, updated_at) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -423,7 +525,8 @@ function a_kx_hit(): void
     [$me, $t] = kx_need($tool);
     $ev = s('ev', 40);
     // Hesaplayıcılarda hesaplama olayı hangi hesaplayıcı olduğunu taşır: c:<anahtar>
-    if (!in_array($ev, KX_EVENTS, true) && !($tool === 'hesap' && preg_match('/^c:[a-z0-9_]{2,32}$/', $ev))) fail('Geçersiz olay.');
+    // Karar Rehberi'nde kaydın açılması: r:<anahtar>
+    if (!in_array($ev, KX_EVENTS, true) && !($tool === 'hesap' && preg_match('/^c:[a-z0-9_]{2,32}$/', $ev)) && !($tool === 'karar' && preg_match('/^r:[a-z0-9][a-z0-9-]{1,59}$/', $ev))) fail('Geçersiz olay.');
     if (!kx_on() || kx_is_sa($me) || (int)($t['id'] ?? 0) <= 0) out();
     m_q('INSERT INTO kx_usage (day, hid, tid, uid, tool, ev, n) VALUES (?, ?, ?, ?, ?, ?, 1) ON CONFLICT (day, tid, uid, tool, ev) DO UPDATE SET n = n + 1',
         [date('Y-m-d'), (int)$t['hospital_id'], (int)$t['id'], (int)$me['id'], $tool, $ev]);
@@ -520,11 +623,13 @@ function a_sa_kx_save(): void
     if ($id > 0) {
         $row = m_one("SELECT * FROM kx_items WHERE id = ? AND tool = ? AND status = 'live'", [$id, $tool]) ?? fail('Kayıt bulunamadı. Sayfayı yenileyin.', 404);
         kx_hesap_same($row, $data);
+        if ($tool === 'karar') kx_rb_dup('g', 0, $data, $id);
         $ver = (int)$row['version'] + 1;
         m_q('UPDATE kx_items SET title = ?, data = ?, version = ?, by_name = ?, by_tid = 0, by_unit = ?, updated_at = ? WHERE id = ?', [$title, $json, $ver, $who, $who, $now, $id]);
         kx_rev($id, $ver, $title, $json, 'edit', $who, $who, null);
     } else {
         if ($tool === 'hesap') kx_hesap_dup('g', 0, $data['calc']);
+        if ($tool === 'karar') kx_rb_dup('g', 0, $data);
         m_q("INSERT INTO kx_items (tool, scope, sid, base_id, replaces, title, data, status, version, by_name, by_tid, by_unit, created_at, updated_at) VALUES (?, 'g', 0, NULL, NULL, ?, ?, 'live', 1, ?, 0, ?, ?, ?)",
             [$tool, $title, $json, $who, $who, $now, $now]);
         $id = (int)merkez()->lastInsertId();
@@ -532,6 +637,54 @@ function a_sa_kx_save(): void
     }
     sa_audit($sa, 'kx.save', KX_TOOLS[$tool] . ' · ' . $title, 'Genel');
     out(['id' => $id]);
+}
+
+/** Karar Rehberi: genel kayıtları dosyadan içe aktar (JSON dizi). Aynı anahtarlı genel kayıt varsa atlanır ya da (replace) güncellenir. */
+function a_sa_kx_import(): void
+{
+    $sa = need_sa();
+    global $IN;
+    if (s('tool', 20) !== 'karar') fail('İçe aktarma yalnız Karar Rehberi için.');
+    $rows = $IN['items'] ?? null;
+    if (!is_array($rows) || !$rows) fail('Dosyada kayıt bulunamadı.');
+    if (count($rows) > 2000) fail('Bir seferde en çok 2000 kayıt aktarılır.');
+    $replace = !empty($IN['replace']);
+    $have = [];
+    foreach (m_all("SELECT id, data, version FROM kx_items WHERE tool = 'karar' AND scope = 'g' AND sid = 0 AND status = 'live'") as $x) {
+        $o = json_decode((string)$x['data'], true) ?: [];
+        if (($o['kind'] ?? 'entry') === 'entry') $have[(string)($o['key'] ?? '')] = $x;
+    }
+    $who = 'Sistem yöneticisi';
+    $now = now();
+    $added = 0; $updated = 0; $skipped = 0; $errors = []; $errn = 0; $seen = [];
+    $pdo = merkez();
+    $pdo->beginTransaction();
+    try {
+        foreach (array_values($rows) as $i => $d) {
+            $r = is_array($d) ? kx_rb_check(array_merge($d, ['kind' => 'entry'])) : 'Kayıt nesne olmalı.';
+            if (is_string($r)) { $errn++; if (count($errors) < 50) $errors[] = ['row' => $i + 1, 'name' => is_array($d) ? mb_substr((string)($d['name'] ?? ''), 0, 80) : '', 'error' => $r]; continue; }
+            [$title, $data] = $r;
+            if (isset($seen[$data['key']])) { $skipped++; continue; }
+            $seen[$data['key']] = true;
+            $json = json_encode($data, JSON_UNESCAPED_UNICODE);
+            if (isset($have[$data['key']])) {
+                if (!$replace) { $skipped++; continue; }
+                $h = $have[$data['key']];
+                $ver = (int)$h['version'] + 1;
+                m_q('UPDATE kx_items SET title = ?, data = ?, version = ?, by_name = ?, by_tid = 0, by_unit = ?, updated_at = ? WHERE id = ?', [$title, $json, $ver, $who, $who, $now, (int)$h['id']]);
+                kx_rev((int)$h['id'], $ver, $title, $json, 'edit', $who, $who, null);
+                $updated++;
+                continue;
+            }
+            m_q("INSERT INTO kx_items (tool, scope, sid, base_id, replaces, title, data, status, version, by_name, by_tid, by_unit, created_at, updated_at) VALUES ('karar', 'g', 0, NULL, NULL, ?, ?, 'live', 1, ?, 0, ?, ?, ?)",
+                [$title, $json, $who, $who, $now, $now]);
+            kx_rev((int)$pdo->lastInsertId(), 1, $title, $json, 'create', $who, $who, null);
+            $added++;
+        }
+        $pdo->commit();
+    } catch (Throwable $e) { $pdo->rollBack(); throw $e; }
+    sa_audit($sa, 'kx.import', KX_TOOLS['karar'], $added . ' eklendi, ' . $updated . ' güncellendi, ' . $skipped . ' atlandı, ' . $errn . ' hatalı');
+    out(['added' => $added, 'updated' => $updated, 'skipped' => $skipped, 'errors' => $errors, 'error_count' => $errn]);
 }
 
 function a_sa_kx_delete(): void
@@ -566,7 +719,7 @@ function a_sa_kx_stats(): void
     else $level = 'g';
     $sum = function (string $extra = '', array $ep = [], string $group = '') use ($w, $p): array {
         $sel = $group !== '' ? $group . ' AS k, ' : '';
-        return m_all("SELECT {$sel}SUM(CASE WHEN ev = 'open' THEN n ELSE 0 END) AS opens, SUM(CASE WHEN ev = 'calc' OR ev LIKE 'c:%' THEN n ELSE 0 END) AS calcs,
+        return m_all("SELECT {$sel}SUM(CASE WHEN ev = 'open' THEN n ELSE 0 END) AS opens, SUM(CASE WHEN ev = 'calc' OR ev LIKE 'c:%' OR ev LIKE 'r:%' THEN n ELSE 0 END) AS calcs,
             COUNT(DISTINCT tid || ':' || uid) AS users, COUNT(DISTINCT tid) AS units, MAX(day) AS last FROM kx_usage WHERE $w$extra" . ($group !== '' ? " GROUP BY $group" : ''), array_merge($p, $ep));
     };
     $num = fn(array $r): array => ['opens' => (int)($r['opens'] ?? 0), 'calcs' => (int)($r['calcs'] ?? 0), 'users' => (int)($r['users'] ?? 0), 'units' => (int)($r['units'] ?? 0), 'last' => $r['last'] ?? null];
@@ -598,7 +751,20 @@ function a_sa_kx_stats(): void
             $calcs[] = ['key' => substr((string)$r['ev'], 2), 'n' => (int)$r['n'], 'users' => (int)$r['users']];
         }
     }
-    out(['level' => $level, 'id' => $id, 'title' => $title, 'from' => $from, 'to' => date('Y-m-d'), 'days' => $days, 'total' => $total, 'series' => (object)$series, 'tools' => $byTool, 'rows' => $rows, 'calcs' => $calcs]);
+    // En çok açılan rehber kayıtları
+    $guides = [];
+    if ($tool === '' || $tool === 'karar') {
+        foreach (m_all("SELECT ev, SUM(n) AS n, COUNT(DISTINCT tid || ':' || uid) AS users FROM kx_usage WHERE $w AND tool = 'karar' AND ev LIKE 'r:%' GROUP BY ev ORDER BY SUM(n) DESC LIMIT 30", $p) as $r) {
+            $k = substr((string)$r['ev'], 2);
+            $nm = null;
+            foreach (m_all("SELECT title, data FROM kx_items WHERE tool = 'karar' AND status = 'live' AND data LIKE ? LIMIT 20", ['%"key":"' . $k . '"%']) as $x) {
+                $o = json_decode((string)$x['data'], true) ?: [];
+                if (($o['key'] ?? '') === $k && ($o['kind'] ?? '') === 'entry') { $nm = (string)$x['title']; break; }
+            }
+            $guides[] = ['key' => $k, 'name' => $nm ?? $k, 'n' => (int)$r['n'], 'users' => (int)$r['users']];
+        }
+    }
+    out(['level' => $level, 'id' => $id, 'title' => $title, 'from' => $from, 'to' => date('Y-m-d'), 'days' => $days, 'total' => $total, 'series' => (object)$series, 'tools' => $byTool, 'rows' => $rows, 'calcs' => $calcs, 'guides' => $guides]);
 }
 
 return [
@@ -614,5 +780,6 @@ return [
     'sa.kx.items' => 'a_sa_kx_items',
     'sa.kx.save' => 'a_sa_kx_save',
     'sa.kx.delete' => 'a_sa_kx_delete',
+    'sa.kx.import' => 'a_sa_kx_import',
     'sa.kx.stats' => 'a_sa_kx_stats',
 ];

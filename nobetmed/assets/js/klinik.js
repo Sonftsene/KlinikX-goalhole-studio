@@ -3,17 +3,20 @@
    (tek doz, kilo bazlı günlük doz, seyreltme, pompa hızı, infüzyon süresi). Hesaplar tarayıcıda yapılır; hasta bilgisi gönderilmez.
    İlaç hazırlama kayıtları Genel / Hastane / Birim düzeyinde; alt düzey "kurum değişikliği" yapabilir, onaylı sürümler geçmişte durur.
    Sistem yöneticisi panelinde "Klinik" sekmesi: onaylar, kim ekler, genel içerik, kullanım istatistikleri.
-   5.1.0: Hesaplayıcılar (skor ve formüller) — klinik-hesap.js yalnız ilk açılışta yüklenir; içerik = hesaplayıcıya kurum notu. */
+   5.1.0: Hesaplayıcılar (skor ve formüller) — klinik-hesap.js yalnız ilk açılışta yüklenir; içerik = hesaplayıcıya kurum notu.
+   5.2.0: Karar Rehberi (ilaç / akış / konu kayıtları) — klinik-karar.js; kayda kurum notu ve kurum değişikliği, genel kayıtları içe aktarma. */
 'use strict';
 
 ICON_PATHS.flask = 'M9 3h6 M10 3v6l-5.6 9.7A1.5 1.5 0 0 0 5.7 21h12.6a1.5 1.5 0 0 0 1.3-2.3L14 9V3 M7.2 15h9.6';
 ICON_PATHS.calc = 'M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z M8 7h8 M8 12h1 M12 12h1 M16 12h0 M8 16h1 M12 16h1 M16 16h0';
 ICON_PATHS.drop = 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11Z';
+ICON_PATHS.compass = 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z m3.5-12.5-2 5-5 2 2-5z';
 
-/** Araçlar: key = modül anahtarı. Sonraki aşamalarda Hesaplayıcılar, Kan Gazı, Karar Rehberi, Akademi eklenecek. */
+/** Araçlar: key = modül anahtarı. Sonraki aşamalarda Akademi ve Kan Gazı eklenecek. */
 const KX_TOOLS = [
   { key: 'doz', name: 'Doz Hesaplama', icon: 'flask', tone: 'violet', desc: 'İlaç hazırlama, seyreltme, infüzyon ve pompa hızı' },
   { key: 'hesap', name: 'Hesaplayıcılar', icon: 'calc', tone: 'sky', desc: 'Skorlar ve formüller: SOFA, GKS, eGFR, Wells…' },
+  { key: 'karar', name: 'Karar Rehberi', icon: 'compass', tone: 'amber', desc: 'İlaç ve akış: ne zaman, kaçının, hazırlama, dikkat' },
 ];
 const KX_SCOPE = { g: 'Genel', h: 'Hastane', t: 'Birim' };
 const KX_TONE = { g: 'violet', h: 'sky', t: 'teal' };
@@ -29,6 +32,7 @@ Object.assign(NM_EXT.audit, {
   'kx.save': 'Klinik içerik yayımladı', 'kx.suggest': 'Klinik içerik önerdi (onay bekliyor)', 'kx.delete': 'Klinik içeriği kaldırdı', 'kx.withdraw': 'Klinik öneriyi geri çekti',
   'kx.approve': 'Klinik öneriyi onayladı', 'kx.reject': 'Klinik öneriyi reddetti',
 });
+if (typeof SYS_ACT === 'object') SYS_ACT['kx.import'] = 'Karar Rehberi içe aktarma';
 if (typeof SYS_ACT === 'object') Object.assign(SYS_ACT, { 'kx.cfg': 'Klinik Araçlar ayarı', 'kx.approve': 'Klinik öneri onaylandı', 'kx.reject': 'Klinik öneri reddedildi', 'kx.save': 'Genel klinik içerik', 'kx.delete': 'Klinik içerik kaldırıldı' });
 
 /** Menüde KLİNİK bölümü (posts.js renderNav çağırır) */
@@ -92,7 +96,7 @@ function kxHomeCard(el) {
   </section>`);
 }
 function kxHomePh(tools) {
-  const d = tools.some((t) => t.key === 'doz'), h = tools.some((t) => t.key === 'hesap');
+  const d = tools.some((t) => t.key === 'doz' || t.key === 'karar'), h = tools.some((t) => t.key === 'hesap');
   return d && h ? 'İlaç ya da hesap ara: noradrenalin, SOFA…' : h ? 'Hesap ara: SOFA, eGFR, GKS…' : 'İlaç ara: noradrenalin, midazolam…';
 }
 /** Ana sayfa araması: eşleşen hesaplayıcı varsa onu açar, yoksa ilaç listesinde arar */
@@ -103,23 +107,27 @@ FORMS['kx-home-q'] = async (f) => {
     const c = typeof khFind === 'function' ? khFind(q) : null;
     if (c || !has('doz')) { if (typeof KH === 'object') KH.q = c ? '' : q; location.hash = '#/klinik/hesap' + (c ? '/' + c.key : ''); return; }
   }
+  // Doz Hesaplama kapalıysa ilaç adı Karar Rehberi'nde aranır
+  if (!has('doz') && has('karar')) { try { await kxLoadKarar(); KB.q = q; } catch (e) { /* */ } location.hash = '#/klinik/karar'; return; }
   KX.q = q; location.hash = '#/klinik/' + (has('doz') ? 'doz' : ((tools[0] || {}).key || ''));
 };
-/** Hesaplayıcılar dosyası yalnız gerektiğinde yüklenir (sw.js ilk kullanımda önbelleğe alır) */
-let kxHesapP = null;
-function kxLoadHesap() {
-  if (typeof kxHesapMount === 'function') return Promise.resolve();
-  if (!kxHesapP) {
-    kxHesapP = new Promise((res, rej) => {
+/** Büyük araç dosyaları yalnız gerektiğinde yüklenir (sw.js ilk kullanımda önbelleğe alır) */
+const kxLoaded = {};
+function kxLoadScript(file, ready, label) {
+  if (ready()) return Promise.resolve();
+  if (!kxLoaded[file]) {
+    kxLoaded[file] = new Promise((res, rej) => {
       const s = document.createElement('script');
-      s.src = 'assets/js/klinik-hesap.js?v=' + encodeURIComponent(BOOT.v || '');
+      s.src = 'assets/js/' + file + '.js?v=' + encodeURIComponent(BOOT.v || '');
       s.onload = () => res();
-      s.onerror = () => { kxHesapP = null; s.remove(); rej(new Error('Hesaplayıcılar yüklenemedi. Bağlantınızı kontrol edip yeniden deneyin.')); };
+      s.onerror = () => { kxLoaded[file] = null; s.remove(); rej(new Error(label + ' yüklenemedi. Bağlantınızı kontrol edip yeniden deneyin.')); };
       document.head.appendChild(s);
     });
   }
-  return kxHesapP;
+  return kxLoaded[file];
 }
+const kxLoadHesap = () => kxLoadScript('klinik-hesap', () => typeof kxHesapMount === 'function', 'Hesaplayıcılar');
+const kxLoadKarar = () => kxLoadScript('klinik-karar', () => typeof kxKararMount === 'function', 'Karar Rehberi');
 
 /* ---------------- Araç ekranı ---------------- */
 async function kxPage(view, key, sub) {
@@ -134,11 +142,11 @@ async function kxPage(view, key, sub) {
     <div id="kxBody"></div></div>`);
   kxHit(tool, 'open');
   if (tool === 'doz') return kxDozMount($('#kxBody'));
-  if (tool === 'hesap') {
+  if (tool === 'hesap' || tool === 'karar') {
     const box = $('#kxBody');
     setHTML(box, html`<div class="card card-pad"><div class="skel" style="height:14px;width:50%"></div></div>`);
-    try { await kxLoadHesap(); } catch (e) { setHTML(box, html`<div class="card card-pad stack"><p class="small">${e.message}</p><div><button class="btn" data-act="reload">Yenile</button></div></div>`); return; }
-    if ($('#kxBody') === box) return kxHesapMount(box, sub);
+    try { await (tool === 'hesap' ? kxLoadHesap() : kxLoadKarar()); } catch (e) { setHTML(box, html`<div class="card card-pad stack"><p class="small">${e.message}</p><div><button class="btn" data-act="reload">Yenile</button></div></div>`); return; }
+    if ($('#kxBody') === box) return tool === 'hesap' ? kxHesapMount(box, sub) : kxKararMount(box, sub);
   }
 }
 
@@ -374,7 +382,8 @@ function kxRange(d) {
 }
 function kxSummary(d) {
   if (!d) return '';
-  if (d.calc) return d.note ? (d.note.length > 220 ? d.note.slice(0, 220) + '…' : d.note) : '';
+  if (d.calc || d.kind === 'note') return d.note ? (d.note.length > 220 ? d.note.slice(0, 220) + '…' : d.note) : '';
+  if (d.kind === 'entry') { const n = Object.values(d.sec || {}).reduce((a, x) => a + x.length, 0); const s = [d.cat, d.sub].filter(Boolean).join(' · '); return (s ? s + ' · ' : '') + n + ' madde' + (d.summary ? ' · ' + (d.summary.length > 140 ? d.summary.slice(0, 140) + '…' : d.summary) : ''); }
   const p = [kxFmt(d.stock_amount, 4) + ' ' + kxUnitText(d.stock_unit) + ' / ' + kxFmt(d.stock_vol, 2) + ' mL'];
   if (d.mix_amount != null) p.push('Hazırlama ' + kxFmt(d.mix_amount, 4) + ' ' + kxUnitText(d.mix_unit) + ' / ' + kxFmt(d.mix_vol, 1) + ' mL (' + kxConcText(kxToBase(d.mix_amount, d.mix_unit) / d.mix_vol, d.mix_unit) + ')');
   if (d.dose_format) p.push('Doz ' + kxRange(d).trim());
@@ -544,7 +553,7 @@ function kxHistHtml(items) {
 function kxApprovalRow(p, act) {
   const before = p.before;
   return html`<div class="list-row kx-appr"><div class="grow" style="min-width:0">
-    <div class="lr-t">${p.title}${p.data && p.data.calc ? html` <span class="badge">Hesaplayıcı notu</span>` : ''} <span class="badge tone-${KX_TONE[p.scope]}">${KX_SCOPE[p.scope]}</span> ${before ? html`<span class="badge warn">${before.kind === 'edit' ? 'Değişiklik' : 'Kurum değişikliği'}</span>` : html`<span class="badge info">Yeni</span>`}</div>
+    <div class="lr-t">${p.title}${p.data && p.data.calc ? html` <span class="badge">Hesaplayıcı notu</span>` : p.data && p.data.kind === 'note' ? html` <span class="badge">Rehber notu</span>` : p.data && p.data.kind === 'entry' ? html` <span class="badge">Karar Rehberi</span>` : ''} <span class="badge tone-${KX_TONE[p.scope]}">${KX_SCOPE[p.scope]}</span> ${before ? html`<span class="badge warn">${before.kind === 'edit' ? 'Değişiklik' : 'Kurum değişikliği'}</span>` : html`<span class="badge info">Yeni</span>`}</div>
     <div class="lr-s">${p.by_unit}${p.hospital ? ' · ' + p.hospital : ''} · ${p.by_name} · ${fmtRel(p.updated_at)}</div>
     ${before ? html`<div class="small kx-diff"><span class="faint">Önce:</span> ${kxSummary(before.data)}</div>` : ''}
     <div class="small kx-diff"><span class="faint">${before ? 'Sonra:' : 'Öneri:'}</span> ${kxSummary(p.data)}</div>
@@ -629,17 +638,32 @@ ACT['kxs-gen'] = async (el) => {
       <div class="list" id="kxsGenL">${r.items.length ? r.items.map((it) => html`<div class="list-row"><div class="grow" style="min-width:0"><div class="lr-t">${it.title}</div><div class="lr-s">${kxSummary(it.data)}</div></div>
         <button class="btn sm icon ghost" data-act="kxs-gen-edit" data-id="${it.id}" aria-label="Düzenle">${icon('edit', 'sm')}</button><button class="btn sm icon ghost" data-act="kxs-gen-del" data-id="${it.id}" aria-label="Kaldır">${icon('trash', 'sm')}</button></div>`)
         : html`<div class="list-row small muted">Henüz genel içerik yok.</div>`}</div></div>`,
-  foot: html`<button class="btn" data-close>Kapat</button><button class="btn primary" data-act="kxs-gen-new">${icon('plus', 'sm')}<span>Ekle</span></button>` });
+  foot: html`<button class="btn" data-close>Kapat</button>${tool === 'karar' ? html`<button class="btn" data-act="kxs-import">${icon('upload', 'sm')}<span>İçe aktar</span></button>` : ''}<button class="btn primary" data-act="kxs-gen-new">${icon('plus', 'sm')}<span>Ekle</span></button>` });
   KXS.gen = { tool, items: r.items, modal: m };
 };
 const kxsGenReopen = () => { const g = KXS.gen; if (g) { g.modal.close(); ACT['kxs-gen']({ dataset: { t: g.tool } }); } };
-ACT['kxs-gen-new'] = () => (KXS.gen.tool === 'hesap' ? kxsNoteForm(null) : kxItemForm({ title: 'Genel içerik ekle', sa: true, onSave: async (data) => { const r = await api('sa.kx.save', { tool: KXS.gen.tool, data }); kxsGenReopen(); return r; } }));
-ACT['kxs-gen-edit'] = (el) => { const it = KXS.gen.items.find((x) => x.id === +el.dataset.id); if (!it) return; if (KXS.gen.tool === 'hesap') { kxsNoteForm(it); return; } kxItemForm({ title: it.title + ' · düzenle', item: it, sa: true, onSave: async (data) => { const r = await api('sa.kx.save', { tool: KXS.gen.tool, id: it.id, data }); kxsGenReopen(); return r; } }); };
+ACT['kxs-gen-new'] = () => (KXS.gen.tool === 'hesap' ? kxsNoteForm(null) : KXS.gen.tool === 'karar' ? kxsKararForm(null) : kxItemForm({ title: 'Genel içerik ekle', sa: true, onSave: async (data) => { const r = await api('sa.kx.save', { tool: KXS.gen.tool, data }); kxsGenReopen(); return r; } }));
+ACT['kxs-gen-edit'] = (el) => { const it = KXS.gen.items.find((x) => x.id === +el.dataset.id); if (!it) return; if (KXS.gen.tool === 'hesap') { kxsNoteForm(it); return; } if (KXS.gen.tool === 'karar') { kxsKararForm(it); return; } kxItemForm({ title: it.title + ' · düzenle', item: it, sa: true, onSave: async (data) => { const r = await api('sa.kx.save', { tool: KXS.gen.tool, id: it.id, data }); kxsGenReopen(); return r; } }); };
 ACT['kxs-gen-del'] = async (el) => {
   const it = KXS.gen.items.find((x) => x.id === +el.dataset.id); if (!it) return;
   if (!(await confirmDialog({ title: 'Genel içeriği kaldır', text: `“${it.title}” tüm hastanelerden kaldırılsın mı? Geçmişi saklanır.`, ok: 'Kaldır', danger: true }))) return;
   try { await api('sa.kx.delete', { id: it.id }); toast('Kaldırıldı'); kxsGenReopen(); } catch (e) { toast(e.message, 'err'); }
 };
+
+/** Panelden genel Karar Rehberi kaydı (form klinik-karar.js'te) */
+async function kxsKararForm(it) {
+  try { await kxLoadKarar(); } catch (e) { toast(e.message, 'err'); return; }
+  if (it && it.data.kind === 'note') {
+    // Genel not: yalnız metni düzenlenir (yeni genel not, birime girip kaydın altından eklenir)
+    const note = await promptDialog({ title: it.title + ' · genel not', label: 'Not', multiline: true, value: it.data.note, ok: 'Kaydet' });
+    if (!note) return;
+    try { await api('sa.kx.save', { tool: 'karar', id: it.id, data: Object.assign({}, it.data, { note }) }); toast('Kaydedildi'); kxsGenReopen(); } catch (e) { toast(e.message, 'err'); }
+    return;
+  }
+  kbEntryForm({ title: it ? it.title + ' · genel kayıt' : 'Genel rehber kaydı ekle', item: it, sa: true, cats: KXS.gen.items.map((x) => x.data.cat),
+    onSave: async (data) => { const r = await api('sa.kx.save', Object.assign({ tool: 'karar', data }, it ? { id: it.id } : {})); kxsGenReopen(); return Object.assign({ status: 'live' }, r); } });
+}
+ACT['kxs-import'] = async () => { try { await kxLoadKarar(); } catch (e) { toast(e.message, 'err'); return; } kbImportDialog(); };
 
 /** Panelden genel hesaplayıcı notu: hesaplayıcı seç + not */
 async function kxsNoteForm(it) {
@@ -692,9 +716,11 @@ async function kxsStatsLoad() {
       <tbody>${r.rows.length ? r.rows.map((x) => html`<tr>${x.kind !== 'u' ? html`<td><button type="button" class="linkish" data-act="kxs-down" data-k="${x.kind}" data-id="${x.id}" data-n="${x.name}">${x.name}</button></td>` : html`<td>${x.name}</td>`}
         <td>${x.opens}</td><td>${x.calcs}</td>${KXS.level !== 't' ? html`<td>${x.users}</td>` : ''}<td>${x.last ? fmtDate(x.last) : '—'}</td></tr>`)
         : html`<tr><td colspan="5" class="muted small">Bu dönemde kullanım yok.</td></tr>`}</tbody></table></div>
+    ${r.guides && r.guides.length ? html`<div><h4 class="small" style="margin:6px 0">En çok açılan rehber kayıtları</h4><div class="table-wrap"><table class="kx-table"><thead><tr><th>Kayıt</th><th>Açılış</th><th>Kişi</th></tr></thead>
+      <tbody>${r.guides.map((x) => html`<tr><td>${x.name}</td><td>${x.n}</td><td>${x.users}</td></tr>`)}</tbody></table></div></div>` : ''}
     ${r.calcs && r.calcs.length ? html`<div><h4 class="small" style="margin:6px 0">En çok kullanılan hesaplayıcılar</h4><div class="table-wrap"><table class="kx-table"><thead><tr><th>Hesaplayıcı</th><th>Hesaplama</th><th>Kişi</th></tr></thead>
       <tbody>${r.calcs.map((x) => html`<tr><td>${cname(x.key)}</td><td>${x.n}</td><td>${x.users}</td></tr>`)}</tbody></table></div></div>` : ''}
-    <p class="tiny faint" style="margin:0">Sayılan: aracın açılması ve “Hesapla” (Hesaplayıcılarda sonucun çıkması). Girilen değerler ve hasta bilgisi kaydedilmez. Sistem yöneticisinin birimdeki kullanımı sayılmaz. ${KXS.level === 'g' ? 'Ayrıntı için bir ' + rowKind.h + ' seçin.' : KXS.level === 'h' ? 'Kişi bazında görmek için bir birim seçin.' : ''}</p>`);
+    <p class="tiny faint" style="margin:0">Sayılan: aracın açılması ve “Hesapla” (Hesaplayıcılarda sonucun çıkması, Karar Rehberi'nde kaydın açılması). Girilen değerler ve hasta bilgisi kaydedilmez. Sistem yöneticisinin birimdeki kullanımı sayılmaz. ${KXS.level === 'g' ? 'Ayrıntı için bir ' + rowKind.h + ' seçin.' : KXS.level === 'h' ? 'Kişi bazında görmek için bir birim seçin.' : ''}</p>`);
 }
 CHANGE['kxs-stool'] = (el) => { KXS.stool = el.value; kxsStatsLoad(); };
 ACT['kxs-days'] = (el) => { KXS.days = +el.dataset.d; kxsStatsLoad(); };

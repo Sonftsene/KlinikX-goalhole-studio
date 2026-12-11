@@ -1,4 +1,4 @@
-// Klinik Araçlar (5.0.0 Doz, 5.1.0 Hesaplayıcılar) testi — uydurma verilerle.
+// Klinik Araçlar (5.0.0 Doz, 5.1.0 Hesaplayıcılar, 5.2.0 Karar Rehberi) testi — uydurma verilerle.
 // e2e.mjs (+ isteğe bağlı e2e-tenant.mjs) SONRASI aynı sitede çalışır. Sistem yöneticisi hesabı yoksa yönetici (ayse) ile açılır.
 //   node e2e-klinik.mjs http://localhost:8240/ <çıktı klasörü> <site klasörü>
 import { createRequire } from 'node:module';
@@ -66,6 +66,8 @@ const env = phpJson(`$t = nm_tenant_default(); $u = m_one('SELECT id FROM supera
 let b = await rebootS(A.p);
 if (b.mods.doz !== false) fail('doz başlangıçta açık: ' + b.mods.doz);
 if (b.mods.hesap !== false) fail('hesap başlangıçta açık: ' + b.mods.hesap);
+if (b.mods.karar !== false) fail('karar başlangıçta açık: ' + b.mods.karar);
+if (b.mods.rehber === false) fail('Telefon rehberi modülü etkilendi');
 if (!/kapalı/.test(await apiErr(A.p, 'kx.list', { tool: 'doz' }))) fail('kapalı araç sunucuda yanıt verdi');
 await A.p.goto(BASE + '#/');
 await A.p.waitForTimeout(400);
@@ -372,12 +374,115 @@ await SA.p.locator('#kxsStats td', { hasText: 'CKD-EPI' }).first().waitFor();
 await SA.p.screenshot({ path: path.join(OUT, 'k-sistem-hesap.png'), fullPage: true });
 step('istatistik: hesaplayıcı bazında kullanım (kişi sayısıyla) ve panelde adıyla liste');
 
+// ---- 12) Karar Rehberi (5.2.0) ----
+if (!/kapalı/.test(await apiErr(A.p, 'kx.list', { tool: 'karar' }))) fail('kapalı Karar Rehberi sunucuda yanıt verdi');
+await apiCall(SA.p, 'sa.modules.save', { kind: 'all', id: 0, modules: { karar: 'on' } });
+b = await rebootS(A.p);
+if (b.mods.karar !== true || b.perm.karar !== 'manage') fail('karar açılınca: ' + JSON.stringify([b.mods.karar, b.perm.karar]));
+// İçe aktarma: geçerli, hatalı, yinelenen
+const imp = [
+  { name: 'Noradrenalin', type: 'ilac', cat: 'Vazoaktif', sub: 'Vazopressör · α1 agonist', summary: 'Deneme kaydı.', sec: { when: ['Sıvıya dirençli hipotansiyon'], avoid: '- Düzeltilmemiş hipovolemi', prep: ['4 mg / 50 mL'], safety: ['Santral kateter tercih edilir', 'Ekstravazasyonda infüzyonu durdur'], mon: ['MAP, laktat'] }, tags: ['şok'], ref: 'Deneme kaynağı' },
+  { name: 'Anafilaksi akışı', type: 'akis', cat: 'Acil', sec: { steps: '1. Tetikleyiciyi kaldır\n2. Adrenalin IM\n3. Sıvı' } },
+  { name: '', cat: 'X', sec: { when: ['a'] } },
+  { name: 'Boş kayıt', cat: 'X' },
+  { name: 'Noradrenalin', cat: 'Vazoaktif', sec: { when: ['yinelenen'] } },
+];
+let ir = await apiCall(SA.p, 'sa.kx.import', { tool: 'karar', items: imp });
+if (ir.added !== 2 || ir.skipped !== 1 || ir.error_count !== 2) fail('içe aktarma: ' + JSON.stringify(ir));
+ir = await apiCall(SA.p, 'sa.kx.import', { tool: 'karar', items: [imp[0]] });
+if (ir.added !== 0 || ir.skipped !== 1) fail('ikinci içe aktarma atlamadı: ' + JSON.stringify(ir));
+ir = await apiCall(SA.p, 'sa.kx.import', { tool: 'karar', items: [Object.assign({}, imp[0], { summary: 'Güncellendi.' })], replace: 1 });
+if (ir.updated !== 1) fail('güncellemeli içe aktarma: ' + JSON.stringify(ir));
+if ((await apiErr(A.p, 'sa.kx.import', { tool: 'karar', items: imp })) === 'kabul') fail('birim yöneticisi içe aktardı');
+if (!/zaten/.test(await apiErr(SA.p, 'sa.kx.save', { tool: 'karar', data: { name: 'Noradrenalin', cat: 'Vazoaktif', sec: { when: ['x'] } } }))) fail('aynı adlı ikinci genel kayıt kabul edildi');
+L = await apiCall(A.p, 'kx.list', { tool: 'karar' });
+const nk = L.items.find((x) => x.data.key === 'noradrenalin');
+if (!nk || nk.data.summary !== 'Güncellendi.' || nk.data.sec.avoid[0] !== 'Düzeltilmemiş hipovolemi' || L.items.find((x) => x.data.key === 'anafilaksi-akisi').data.sec.steps.length !== 3) fail('içe aktarılan kayıt: ' + JSON.stringify(nk && nk.data));
+step('Karar Rehberi: genelde kapalı → açıldı; içe aktarma (2 eklendi, 2 hatalı, yinelenen atlandı, güncelleme), madde işaretleri temizlendi, birim aktaramaz');
+
+// Arayüz: liste, arama, kayıt, kişisel liste ve not
+await A.p.goto(BASE + '#/klinik/karar');
+await A.p.reload();
+await A.p.locator('#kbSide .kh-list').waitFor();
+await A.p.locator('[data-input=kb-q]').pressSequentially('nora');
+await A.p.click('[data-act=kb-pick][data-k=noradrenalin]');
+if (!/#\/klinik\/karar\/noradrenalin$/.test(A.p.url())) fail('adres güncellenmedi: ' + A.p.url());
+await A.p.locator('.kb-sec.kb-danger', { hasText: 'Düzeltilmemiş hipovolemi' }).waitFor();
+await A.p.locator('.kb-sec.kb-warn li', { hasText: 'Santral kateter' }).waitFor();
+await A.p.click('#kbMain [data-act=kb-fav]');
+if (!(await A.p.evaluate(() => (localStorage.getItem('nm-kb-fav') || '').includes('noradrenalin')))) fail('kişisel listeye eklenmedi');
+await A.p.locator('.kb-my summary').click();
+await A.p.fill('.kb-my textarea', 'Kendi notum');
+await A.p.waitForTimeout(600);
+if (!(await A.p.evaluate(() => (localStorage.getItem('nm-kb-note') || '').includes('Kendi notum')))) fail('kişisel not saklanmadı');
+// Kurum notu (birim) → onay
+await A.p.click('[data-act=kb-note-new]');
+await A.p.fill('#kbNoteF [name=note]', 'Pompa değişiminde çift pompa ile köprü yapılır.');
+await A.p.click('.modal button[form=kbNoteF]');
+await expectText(A.p, 'onayına gönderildi');
+if (!/zaten/.test(await apiErr(A.p, 'kx.save', { tool: 'karar', scope: 't', data: { kind: 'note', key: 'noradrenalin', name: 'Noradrenalin', note: 'ikinci' } }))) fail('ikinci birim notu kabul edildi');
+// Kurum değişikliği (birim) → onay
+await A.p.click('[data-act=kb-override]');
+await A.p.locator('#kbForm').waitFor();
+if ((await A.p.inputValue('#kbForm [name=name]')) !== 'Noradrenalin') fail('kurum değişikliği formu üst kaydı kopyalamadı');
+await A.p.fill('#kbForm [name=sec_prep]', '8 mg / 100 mL (birim standardı)');
+await A.p.fill('#kbForm [name=name]', 'Noradrenalin');
+await A.p.click('.modal button[form=kbForm]');
+await expectText(A.p, 'onayına gönderildi');
+// Yeni birim kaydı (arayüz) → onay
+await A.p.click('[data-act=kb-new]');
+await A.p.fill('#kbForm [name=name]', 'Deneme protokolü');
+await A.p.selectOption('#kbForm [name=type]', 'konu');
+await A.p.fill('#kbForm [name=cat]', 'Birim');
+await A.p.fill('#kbForm [name=sec_when]', 'Birim içi deneme');
+await A.p.click('.modal button[form=kbForm]');
+await expectText(A.p, 'onayına gönderildi');
+await expectText(A.p, 'Birimin önerileri');
+if ((await apiErr(E.p, 'kx.save', { tool: 'karar', scope: 't', data: { name: 'Üye', cat: 'X', sec: { when: ['x'] } } })) === 'kabul') fail('üye rehber kaydı ekledi');
+await A.p.screenshot({ path: path.join(OUT, 'k-karar.png'), fullPage: true });
+// Sistem yöneticisi onaylar
+const pk = (await apiCall(SA.p, 'sa.kx.get')).pending.filter((x) => x.tool === 'karar');
+if (pk.length !== 3) fail('onay bekleyen rehber önerisi: ' + pk.length);
+for (const p of pk) await apiCall(SA.p, 'sa.kx.decide', { id: p.id, ok: true });
+L = await apiCall(A.p, 'kx.list', { tool: 'karar' });
+const ov2 = L.items.find((x) => x.data.key === 'noradrenalin' && x.data.kind === 'entry');
+if (!ov2 || ov2.scope !== 't' || !ov2.base || ov2.data.sec.prep[0] !== '8 mg / 100 mL (birim standardı)' || ov2.base.data.sec.prep[0] !== '4 mg / 50 mL') fail('kurum değişikliği: ' + JSON.stringify(ov2 && [ov2.scope, ov2.data.sec.prep, ov2.base && ov2.base.data.sec.prep]));
+if (!L.items.some((x) => x.data.kind === 'note' && x.scope === 't')) fail('birim notu yayında değil');
+if (!/değiştirilemez/.test(await apiErr(A.p, 'kx.save', { tool: 'karar', id: ov2.id, data: Object.assign({}, ov2.data, { key: 'baska' }) }))) fail('kurum değişikliğinin anahtarı değişti');
+// Genel not (sistem yöneticisi, birimde sanal değil: panelden) → birim üye görür; telefon
+await apiCall(SA.p, 'sa.kx.save', { tool: 'karar', data: { kind: 'note', key: 'noradrenalin', name: 'Noradrenalin', note: 'Genel not: hedef MAP ≥ 65.' } });
+await E.p.goto(BASE + '#/klinik/karar/noradrenalin');
+await E.p.reload();
+await E.p.locator('.kh-note-t', { hasText: 'hedef MAP' }).waitFor();
+await E.p.locator('.kh-note-t', { hasText: 'çift pompa' }).waitFor();
+await E.p.locator('.kb-sec li', { hasText: '8 mg / 100 mL' }).waitFor();
+await E.p.click('[data-act=kb-base]');
+await E.p.locator('.kb-basebox li', { hasText: '4 mg / 50 mL' }).waitFor();
+if (await E.p.locator('[data-act=kb-note-new], [data-act=kb-new], [data-act=kb-edit]').count()) fail('üyede düzenleme düğmeleri');
+await noOverflow(E.p, 'karar rehberi');
+await E.p.screenshot({ path: path.join(OUT, 'k-karar-mobile.png'), fullPage: true });
+await E.p.click('[data-act=kb-doz]');
+await E.p.waitForURL(/#\/klinik\/doz/);
+step('Karar Rehberi arayüz: arama, kayıt (bölümler renkli), kişisel liste / not; birim notu, kurum değişikliği ve yeni kayıt onaya → onaylandı; üye genel + birim notunu, değişikliği ve üst kaydı görüyor; Doz Hesaplama’ya geçiş; telefonda taşmasız');
+
+// İstatistik ve panel
+await A.p.waitForTimeout(300);
+st = await apiCall(SA.p, 'sa.kx.stats', { days: 30, level: 'g', tool: 'karar' });
+const gk = (st.guides || []).find((x) => x.key === 'noradrenalin');
+if (!gk || gk.users !== 2 || gk.name !== 'Noradrenalin') fail('rehber istatistiği: ' + JSON.stringify(st.guides));
+await SA.p.reload();
+await expectText(SA.p, 'En çok açılan rehber kayıtları');
+await SA.p.click('[data-act=kxs-gen][data-t=karar]');
+await SA.p.locator('.modal [data-act=kxs-import]').waitFor();
+await SA.p.screenshot({ path: path.join(OUT, 'k-sistem-karar.png'), fullPage: true });
+step('istatistik: en çok açılan rehber kayıtları; panelde genel içerik ve içe aktar');
+
 // Temizlik: sonraki testler için aracı genelde kapat
 await A.p.goto(BASE + '#/');
-await apiCall(SA.p, 'sa.modules.save', { kind: 'all', id: 0, modules: { doz: 'off', hesap: 'off' } });
+await apiCall(SA.p, 'sa.modules.save', { kind: 'all', id: 0, modules: { doz: 'off', hesap: 'off', karar: 'off' } });
 await A.p.waitForTimeout(500);
 b = await rebootS(A.p).catch(async () => { await A.p.waitForLoadState(); return rebootS(A.p); }); // kapanınca açık sayfa yönlenebilir
-if (b.mods.doz !== false || b.mods.hesap !== false) fail('genelde kapatınca kapanmadı');
+if (b.mods.doz !== false || b.mods.hesap !== false || b.mods.karar !== false) fail('genelde kapatınca kapanmadı');
 
 // En sonda: birim kullanıcısı sistem uçlarını çağıramaz (401 istemcide oturum yenilemesi başlatır; bu yüzden son adım)
 if ((await apiErr(A.p, 'sa.kx.stats', {})) === 'kabul') fail('birim yöneticisi istatistikleri gördü');

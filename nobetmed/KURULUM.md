@@ -1673,3 +1673,41 @@ Klinik Araçlar'a ikinci araç: **Hesaplayıcılar**: 86 skor ve klinik formül.
 - Pompa hızı 0,5 mL/saat altında uyarı, 0,1 altında kırmızı uyarı verir.
 
 Sonraki aşamalar: Karar Rehberi, Akademi, Kan Gazı.
+
+## 114. Klinik Araçlar: Karar Rehberi (5.2.0)
+Klinik Araçlar'a üçüncü araç: **Karar Rehberi**. Kayıt türleri: **İlaç**, **Akış** (adım adım algoritma) ve **Konu**. Her kayıtta başlık, kategori, isteğe bağlı alt başlık ve özet bulunur. Kayıt şu bölümlerden oluşur; her satır bir madde olur, boş bölüm gösterilmez:
+- Ne zaman
+- Kaçının / kontrendikasyon (kırmızı)
+- Akış adımları (numaralı)
+- Uygulama ve doz
+- Hazırlama
+- Seyreltme
+- Dikkat (sarı)
+- İzlem
+- Antidot
+
+Kayıtlarda etiket ve kaynak da bulunur.
+
+**Arama ve kullanım**
+- Ad, alt başlık, kategori ve etikette arama yapılır.
+- Tür ve kategori süzgeci vardır.
+- **Listem** (yıldız) ve **kişisel not** yalnız o cihazda saklanır.
+- İlaç kaydından **“Doz Hesaplama'da aç”** ile o ilacın Doz Hesaplama ekranına geçilir.
+- Adres kaydı gösterir (ör. `#/klinik/karar/noradrenalin`).
+
+**Başlangıçta kapalıdır;** öteki araçlar gibi sistem yöneticisi açar. Yetkisi ayrıdır (Karar Rehberi). Telefon rehberinden bağımsızdır.
+
+**Düzeyler ve onay** Doz Hesaplama'daki gibidir.
+- **Kayıtlar** Genel / Hastane / Birim düzeyindedir. Kurum değişikliğinde alt düzey bir üst kaydı kopyalayıp değiştirir (ör. birimin hazırlama standardı). Kişi değişmiş kaydı görür; “… kaydı göster” ile üst kayıt da açılır.
+- **Kurum notu** kaydın altına eklenir. Notlar düzeylere göre üst üste görünür: genel not, hastane notu, birim notu.
+- **Tek kayıt kuralı:** aynı düzeyde aynı adlı ikinci kayıt ya da ikinci not açılmaz.
+- **Değişmeyenler:** not başka kayda taşınamaz; kurum değişikliğinin anahtarı değişmez.
+
+**İçe aktarma (sistem yöneticisi):** Klinik › Karar Rehberi › Genel içerik › **İçe aktar**.
+- **Dosya:** JSON, kayıt dizisi ya da `{"items": [...]}`.
+- **Alanlar:** `name`, `type` (ilac / akis / konu), `cat`, `sub`, `summary`, `sec` (`when`, `avoid`, `steps`, `admin`, `prep`, `dil`, `safety`, `mon`, `antidote`; satır dizisi ya da satırlı metin), `tags`, `ref`, isteğe bağlı `key`.
+- **Sonuç:** kayıtlar genel düzeyde yayımlanır. Aynı adlı genel kayıt atlanır; “güncelle” işaretlenirse yeni sürüm olarak güncellenir. Hatalı satırlar nedeniyle listelenir.
+
+**İstatistik:** kaydın açılması kullanım sayılır. Klinik › Kullanım istatistikleri'nde “En çok açılan rehber kayıtları” tablosu vardır.
+
+Sonraki aşamalar: Akademi, Kan Gazı.

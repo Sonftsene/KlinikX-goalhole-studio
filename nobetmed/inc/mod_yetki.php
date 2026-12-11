@@ -28,12 +28,13 @@ const NM_MODULES = [
     // Klinik Araçlar (5.0): başlangıçta kapalı; sistem yöneticisi genel / hastane / birim düzeyinde açar
     'doz' => ['Doz Hesaplama', 'Klinik Araçlar: ilaç hazırlama, seyreltme, infüzyon ve pompa hızı hesabı; genel / hastane / birim ilaç listesi', null],
     'hesap' => ['Hesaplayıcılar', 'Klinik Araçlar: skorlar ve klinik formüller (SOFA, GKS, eGFR, Wells…); genel / hastane / birim kurum notları', null],
+    'karar' => ['Karar Rehberi', 'Klinik Araçlar: ilaç ve akış kayıtları (ne zaman, kaçının, hazırlama, dikkat, izlem); genel / hastane / birim içerik, kurum notu ve değişikliği', null],
 ];
 
 /** Yerleşik olarak kapalı başlayan modüller (çok birimli kurulumda sistem yöneticisi açar) */
-const NM_MODULES_OFF = ['doz', 'hesap'];
+const NM_MODULES_OFF = ['doz', 'hesap', 'karar'];
 /** Abonelik paketinden bağımsız modüller: ücretli üyelik kararı verilene kadar Klinik Araçlar pakete bağlı değil */
-const NM_MODULES_FREE = ['doz', 'hesap'];
+const NM_MODULES_FREE = ['doz', 'hesap', 'karar'];
 
 /** Modülün yerleşik durumu (hiç ayar yokken) */
 function nm_mod_builtin(string $m): bool

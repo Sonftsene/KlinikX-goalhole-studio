@@ -147,3 +147,28 @@
 .kh-note-t { font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .kh-mine .kh-note { background: var(--surface-2); }
 @media (max-width: 900px) { .kh-grid .kx-lib { max-height: 340px; } }
+
+/* Karar Rehberi (5.2.0) */
+.kb-sum { margin: 10px 0 0; font-size: 14.5px; line-height: 1.55; }
+.kb-sec { margin-top: 12px; padding: 10px 14px; border-radius: var(--radius-sm); background: var(--surface-2); border-left: 4px solid var(--border-strong); }
+.kb-sec h3 { margin: 0 0 6px; font-size: 13px; font-weight: 700; color: var(--text-2); letter-spacing: .01em; }
+.kb-sec ul, .kb-sec ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; line-height: 1.5; }
+.kb-sec li { overflow-wrap: anywhere; }
+.kb-sec.kb-danger { background: var(--danger-soft); border-left-color: var(--danger); }
+.kb-sec.kb-danger h3 { color: var(--danger); }
+.kb-sec.kb-warn { background: var(--c-amber-bg); border-left-color: var(--c-amber); }
+.kb-sec.kb-warn h3 { color: var(--c-amber); }
+.kb-sec.kb-info { background: var(--c-sky-bg); border-left-color: var(--c-sky); }
+.kb-sec.kb-steps { background: var(--brand-soft); border-left-color: var(--brand); }
+.kb-sec.kb-steps ol { gap: 6px; }
+.kb-sec.kb-steps li::marker { font-weight: 700; color: var(--brand-text); }
+.kb-basebox { margin-top: 8px; padding: 4px 12px 12px; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); opacity: .9; }
+.kb-note-h { font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); }
+.kh-note.tone-amber { border-left: 4px solid var(--c-amber); }
+.kb-my { margin-top: 12px; }
+.kb-my summary { cursor: pointer; font-weight: 600; color: var(--text-2); padding: 6px 0; }
+.kb-my .textarea { margin-top: 6px; width: 100%; }
+.kb-fgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.kb-fgrid .field { margin: 0; }
+@media (max-width: 640px) { .kb-fgrid { grid-template-columns: minmax(0, 1fr); } }
+.tone-txt-amber { color: var(--c-amber); }
