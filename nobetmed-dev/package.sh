@@ -43,11 +43,11 @@ fi
 [ -n "${PKGDIR:-}" ] && mkdir -p "$PKGDIR" && cp -a "$tmp/." "$PKGDIR/"
 rm -f -- "$out"
 cd "$tmp"
-zip -9 -r -q "$out" .
+zip -9 -r -q -D "$out" .
 if [ "${PARTS:-}" = 1 ]; then
   base="${out%.zip}"
   rm -f -- "$base-uygulama.zip" "$base-kutuphaneler.zip"
-  zip -9 -r -q "$base-uygulama.zip" . -x 'assets/vendor/*'
-  zip -9 -r -q "$base-kutuphaneler.zip" assets/vendor
+  zip -9 -r -q -D "$base-uygulama.zip" . -x 'assets/vendor/*'
+  zip -9 -r -q -D "$base-kutuphaneler.zip" assets/vendor
 fi
 echo "$out"
