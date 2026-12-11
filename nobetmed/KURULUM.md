@@ -1647,3 +1647,29 @@ Menüde yeni bir **KLİNİK** bölümü ve ana sayfada tek bir **“Klinik Araç
 **Kullanım istatistikleri (yalnız sistem yöneticisi):** Klinik › Kullanım istatistikleri. Son 7 / 30 / 90 gün ya da 1 yıl, araç bazında; tüm hastaneler → hastane → birim → kişi düzeyine inilir: açılış, hesaplama, kullanan kişi ve birim sayısı, son kullanım, günlük grafik. Yalnız “aracı açtı” ve “Hesapla'ya bastı” sayılır; girilen değerler sayılmaz. Sistem yöneticisinin birimdeki kullanımı sayılmaz.
 
 Sonraki aşamalar: Hesaplayıcılar (skorlar), Karar Rehberi, Akademi, Kan Gazı.
+
+## 113. Klinik Araçlar: Hesaplayıcılar (5.1.0)
+Klinik Araçlar'a ikinci araç: **Hesaplayıcılar**: 86 skor ve klinik formül. Kategoriler: hemodinami, solunum / ventilatör, böbrek, asit-baz ve elektrolit, sepsis / yoğun bakım, nöroloji, sedasyon, kardiyoloji, acil, karaciğer, hematoloji, endokrin, toksikoloji, sıvı, beslenme, kadın doğum, pediatri. Örnekler: SOFA, APACHE II, NEWS2, GKS, NIHSS, eGFR (CKD-EPI 2021), MELD-Na, Wells, CURB-65, QTc, sodyum açığı, parasetamol / NAC.
+- Sonuç yazarken çıkar. Renk ve yorum, ekranda görünen yuvarlanmış değere göre verilir. Formülü ve kaynağı her hesaplayıcının altında yazar.
+- Değerler denetlenir: olağan dışı aralık, yanlış birim (ör. kreatinini µmol/L girmek) ve FiO₂ (% ya da 0,21–1) uyarı verir. Üre alanında Üre / BUN / mmol/L seçilir.
+- Arama, kategori, hazır paketler (Şok, Solunum / ventilatör, Asit-baz / elektrolit, Sedasyon, Böbrek, Travma), favoriler ve son kullanılanlar vardır. Favoriler ve son kullanılanlar cihazda saklanır.
+- Adres hesaplayıcıyı gösterir (ör. `#/klinik/hesap/sofa`). Ana sayfa kartındaki arama, eşleşen hesaplayıcıyı açar; eşleşme yoksa ilaç listesinde arar.
+- Girilen değerler kaydedilmez ve gönderilmez. Dosya (klinik-hesap.js) yalnız Hesaplayıcılar ilk açıldığında yüklenir.
+
+**Başlangıçta kapalıdır;** Doz Hesaplama gibi sistem yöneticisi açar (Klinik › “Tüm birimlerde aç / kapat” ya da Modüller). Yetkisi ayrıdır (“Hesaplayıcılar”).
+
+**Kurum notları:** her hesaplayıcının altına genel / hastane / birim düzeyinde not eklenir (ör. “eGFR < 30 ise kontrasttan önce nefroloji”). Kim ekler, onay, sürüm geçmişi ve ret nedeni Doz Hesaplama'daki gibidir.
+- Aynı düzeyde bir hesaplayıcıya tek not açılır; var olanı düzenleyin.
+- Not başka hesaplayıcıya taşınamaz.
+- Genel notlar Klinik › Hesaplayıcılar › “Genel notlar” penceresinden eklenir.
+
+**İstatistik:** Hesaplayıcılarda sonucun çıkması “hesaplama” sayılır (aynı hesaplayıcı için en çok 5 saniyede bir). Klinik › Kullanım istatistikleri'nde “En çok kullanılan hesaplayıcılar” tablosu hesaplayıcı başına hesaplama ve kişi sayısını gösterir; hastane / birim süzgeci burada da geçerlidir.
+
+**Doz Hesaplama düzeltmeleri:**
+- Çok küçük değerler 0 yerine 3 anlamlı basamakla gösterilir.
+- Tek dozda en çok uygulama hacmi boş bırakılırsa kas içi 3 mL, deri altı 1 mL alınır. Noktalara bölme yalnız kas içi / deri altında yapılır.
+- Tek dozda kayıtlı doz aralığı da denetlenir.
+- 0,1 mL'nin altındaki çekim hacmi için uyarı verilir.
+- Pompa hızı 0,5 mL/saat altında uyarı, 0,1 altında kırmızı uyarı verir.
+
+Sonraki aşamalar: Karar Rehberi, Akademi, Kan Gazı.

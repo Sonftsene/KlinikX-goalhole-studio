@@ -27,12 +27,13 @@ const NM_MODULES = [
     'ucret' => ['Fazla mesai ücreti', 'Kişinin kendi ücretini girip tahmini tutarı görmesi (yalnız kendisi görür)', 'nobet'],
     // Klinik Araçlar (5.0): başlangıçta kapalı; sistem yöneticisi genel / hastane / birim düzeyinde açar
     'doz' => ['Doz Hesaplama', 'Klinik Araçlar: ilaç hazırlama, seyreltme, infüzyon ve pompa hızı hesabı; genel / hastane / birim ilaç listesi', null],
+    'hesap' => ['Hesaplayıcılar', 'Klinik Araçlar: skorlar ve klinik formüller (SOFA, GKS, eGFR, Wells…); genel / hastane / birim kurum notları', null],
 ];
 
 /** Yerleşik olarak kapalı başlayan modüller (çok birimli kurulumda sistem yöneticisi açar) */
-const NM_MODULES_OFF = ['doz'];
+const NM_MODULES_OFF = ['doz', 'hesap'];
 /** Abonelik paketinden bağımsız modüller: ücretli üyelik kararı verilene kadar Klinik Araçlar pakete bağlı değil */
-const NM_MODULES_FREE = ['doz'];
+const NM_MODULES_FREE = ['doz', 'hesap'];
 
 /** Modülün yerleşik durumu (hiç ayar yokken) */
 function nm_mod_builtin(string $m): bool

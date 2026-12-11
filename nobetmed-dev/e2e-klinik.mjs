@@ -1,4 +1,4 @@
-// Klinik Araçlar (5.0.0) testi — uydurma verilerle.
+// Klinik Araçlar (5.0.0 Doz, 5.1.0 Hesaplayıcılar) testi — uydurma verilerle.
 // e2e.mjs (+ isteğe bağlı e2e-tenant.mjs) SONRASI aynı sitede çalışır. Sistem yöneticisi hesabı yoksa yönetici (ayse) ile açılır.
 //   node e2e-klinik.mjs http://localhost:8240/ <çıktı klasörü> <site klasörü>
 import { createRequire } from 'node:module';
@@ -65,6 +65,7 @@ const env = phpJson(`$t = nm_tenant_default(); $u = m_one('SELECT id FROM supera
 // ---- 1) Başlangıçta kapalı ----
 let b = await rebootS(A.p);
 if (b.mods.doz !== false) fail('doz başlangıçta açık: ' + b.mods.doz);
+if (b.mods.hesap !== false) fail('hesap başlangıçta açık: ' + b.mods.hesap);
 if (!/kapalı/.test(await apiErr(A.p, 'kx.list', { tool: 'doz' }))) fail('kapalı araç sunucuda yanıt verdi');
 await A.p.goto(BASE + '#/');
 await A.p.waitForTimeout(400);
@@ -277,12 +278,106 @@ const h2 = await apiCall(SA.p, 'sa.audit');
 if (!h2.items.some((x) => x.action === 'kx.cfg') || !h2.items.some((x) => x.action === 'kx.approve')) fail('sistem günlüğünde klinik kayıtları yok');
 step('birim değişikliği kaldırılınca genel değer geri geldi; sistem günlüğünde ayar ve onay kayıtları');
 
+// ---- 11) Hesaplayıcılar (5.1.0) ----
+if (!/kapalı/.test(await apiErr(A.p, 'kx.list', { tool: 'hesap' }))) fail('kapalı Hesaplayıcılar sunucuda yanıt verdi');
+await apiCall(SA.p, 'sa.modules.save', { kind: 'all', id: 0, modules: { hesap: 'on' } });
+b = await rebootS(A.p);
+if (b.mods.hesap !== true || b.perm.hesap !== 'manage') fail('hesap açılınca: ' + JSON.stringify([b.mods.hesap, b.perm.hesap]));
+await A.p.goto(BASE + '#/klinik/hesap');
+await A.p.reload();
+await A.p.locator('#khSide .kh-list').waitFor();
+if ((await A.p.locator('#khSide .kh-pick').count()) < 80) fail('hesaplayıcı listesi eksik: ' + await A.p.locator('#khSide .kh-pick').count());
+await A.p.locator('[data-input=kh-q]').pressSequentially('egfr');
+await A.p.waitForTimeout(200);
+if ((await A.p.locator('[data-input=kh-q]').inputValue()) !== 'egfr') fail('arama kutusu yazarken odağı kaybetti');
+await A.p.click('[data-act=kh-pick][data-k=ckdepi2021]');
+await A.p.locator('#khForm').waitFor();
+if (!/#\/klinik\/hesap\/ckdepi2021$/.test(A.p.url())) fail('adres güncellenmedi: ' + A.p.url());
+await expectText(A.p, 'Sonuç için girin');
+await A.p.fill('#kh_scr', '1');
+await A.p.fill('#kh_age', '60');
+await A.p.selectOption('#kh_sex', 'm');
+await A.p.locator('.kh-res .kh-val strong', { hasText: '86' }).waitFor();
+await expectText(A.p, 'G2');
+await A.p.fill('#kh_scr', '88');
+await A.p.locator('#khOut .kx-err').waitFor();
+await A.p.fill('#kh_scr', '1,0');
+await A.p.locator('.kh-res').waitFor();
+await A.p.click('.kh-head [data-act=kh-fav]');
+if (!(await A.p.evaluate(() => (localStorage.getItem('nm-kh-fav') || '').includes('ckdepi2021')))) fail('favori kaydedilmedi');
+await A.p.click('[data-act=kh-pick][data-k=ckdepi2021]');
+await A.p.screenshot({ path: path.join(OUT, 'k-hesap.png'), fullPage: true });
+// SOFA: alanlar ve değer
+await A.p.goto(BASE + '#/');
+await A.p.locator('.kx-home [name=q]').fill('sofa');
+await A.p.locator('.kx-home [name=q]').press('Enter');
+await A.p.waitForURL(/#\/klinik\/hesap\/sofa$/);
+await A.p.locator('#khForm').waitFor();
+for (const [k, x] of [['pf', '250'], ['plt', '120'], ['bili', '1,5'], ['gcs', '13'], ['cr', '2,5']]) await A.p.fill('#kh_' + k, x);
+await A.p.selectOption('#kh_cv', '3');
+await A.p.selectOption('#kh_uo', '9');
+await A.p.locator('.kh-res .kh-val strong', { hasText: '10' }).waitFor();
+await A.p.goto(BASE + '#/');
+await A.p.locator('.kx-home [name=q]').fill('noradrenalin');
+await A.p.locator('.kx-home [name=q]').press('Enter');
+await A.p.waitForURL(/#\/klinik\/doz/);
+step('hesaplayıcılar: liste, arama, seçim (adres), canlı eGFR 86 / G2, birim hatası, favori; ana sayfa araması SOFA’yı açtı (10), ilaç adı Doz Hesaplama’ya gitti');
+
+// Kurum notları: birim notu onaya, yineleme engeli, panelden genel not
+L = await apiCall(A.p, 'kx.list', { tool: 'hesap' });
+if (JSON.stringify(L.add) !== '["t"]' || !L.approval) fail('hesap ekleme düzeyi / onay: ' + JSON.stringify([L.add, L.approval]));
+await A.p.goto(BASE + '#/klinik/hesap/ckdepi2021');
+await A.p.locator('[data-act=kh-note-new]').click();
+await A.p.fill('#khNoteF [name=note]', 'Birimimizde kontrast öncesi eGFR < 30 ise nefroloji ile görüşülür.');
+await A.p.click('.modal button[form=khNoteF]');
+await expectText(A.p, 'onayına gönderildi');
+await expectText(A.p, 'Onay bekliyor');
+if (!/zaten/.test(await apiErr(A.p, 'kx.save', { tool: 'hesap', scope: 't', data: { calc: 'ckdepi2021', name: 'x', note: 'ikinci' } }))) fail('aynı hesaplayıcıya ikinci not kabul edildi');
+if (!/Geçersiz|bulunamadı|hesaplayıcı/i.test(await apiErr(A.p, 'kx.save', { tool: 'hesap', scope: 't', data: { calc: 'Bad Key!', name: 'x', note: 'y' } }))) fail('geçersiz hesaplayıcı anahtarı kabul edildi');
+if ((await apiErr(E.p, 'kx.save', { tool: 'hesap', scope: 't', data: { calc: 'gcs', name: 'GKS', note: 'üye' } })) === 'kabul') fail('üye not ekledi');
+await SA.p.reload();
+await expectText(SA.p, 'Hesaplayıcı notu');
+const pend = (await apiCall(SA.p, 'sa.kx.get')).pending.find((x) => x.tool === 'hesap' || (x.data && x.data.calc));
+if (!pend) fail('hesap notu onay listesinde yok');
+else await apiCall(SA.p, 'sa.kx.decide', { id: pend.id, ok: true });
+const gn = await apiCall(SA.p, 'sa.kx.save', { tool: 'hesap', data: { calc: 'sofa', name: 'SOFA', note: 'Genel not: SOFA günlük hesaplanır.' } });
+if (!/zaten/.test(await apiErr(SA.p, 'sa.kx.save', { tool: 'hesap', data: { calc: 'sofa', name: 'SOFA', note: 'ikinci' } }))) fail('ikinci genel not kabul edildi');
+if (!/değiştirilemez/.test(await apiErr(SA.p, 'sa.kx.save', { tool: 'hesap', id: gn.id, data: { calc: 'gcs', name: 'GKS', note: 'taşı' } }))) fail('not başka hesaplayıcıya taşındı');
+await A.p.reload();
+await A.p.locator('.kh-note-t', { hasText: 'nefroloji' }).waitFor();
+await A.p.screenshot({ path: path.join(OUT, 'k-hesap-not.png'), fullPage: true });
+await E.p.goto(BASE + '#/klinik/hesap/sofa');
+await E.p.reload();
+await E.p.locator('.kh-note-t', { hasText: 'SOFA günlük' }).waitFor();
+if (await E.p.locator('[data-act=kh-note-new]').count()) fail('üyede Not ekle düğmesi');
+await E.p.fill('#kh_pf', '90');
+await E.p.selectOption('#kh_vent', '1');
+for (const [k, x] of [['plt', '15'], ['bili', '13'], ['gcs', '5'], ['cr', '1']]) await E.p.fill('#kh_' + k, x);
+await E.p.selectOption('#kh_cv', '4');
+await E.p.selectOption('#kh_uo', '4');
+await E.p.locator('.kh-res .kh-val strong', { hasText: '24' }).waitFor();
+await noOverflow(E.p, 'hesaplayıcı');
+await E.p.screenshot({ path: path.join(OUT, 'k-hesap-mobile.png'), fullPage: true });
+step('kurum notu: birim notu onaya düştü (arayüz), yineleme / geçersiz anahtar / üye engellendi, onaylanınca birimde göründü; genel not tüm birimlere, başka hesaplayıcıya taşınamaz; telefonda SOFA 24 taşmasız');
+
+// Kullanım: hesaplayıcı bazında
+await A.p.waitForTimeout(300);
+st = await apiCall(SA.p, 'sa.kx.stats', { days: 30, level: 'g', tool: 'hesap' });
+const ck = (st.calcs || []).find((x) => x.key === 'ckdepi2021'), so = (st.calcs || []).find((x) => x.key === 'sofa');
+if (!ck || !so || so.users !== 2 || st.total.calcs < 3) fail('hesaplayıcı istatistiği: ' + JSON.stringify([st.total, st.calcs]));
+if (!/Geçersiz/.test(await apiErr(A.p, 'kx.hit', { tool: 'hesap', ev: 'c:Bad Key' }))) fail('geçersiz olay kabul edildi');
+await SA.p.reload();
+await expectText(SA.p, 'En çok kullanılan hesaplayıcılar');
+await SA.p.locator('#kxsStats td', { hasText: 'CKD-EPI' }).first().waitFor();
+await SA.p.screenshot({ path: path.join(OUT, 'k-sistem-hesap.png'), fullPage: true });
+step('istatistik: hesaplayıcı bazında kullanım (kişi sayısıyla) ve panelde adıyla liste');
+
 // Temizlik: sonraki testler için aracı genelde kapat
 await A.p.goto(BASE + '#/');
-await apiCall(SA.p, 'sa.modules.save', { kind: 'all', id: 0, modules: { doz: 'off' } });
+await apiCall(SA.p, 'sa.modules.save', { kind: 'all', id: 0, modules: { doz: 'off', hesap: 'off' } });
 await A.p.waitForTimeout(500);
 b = await rebootS(A.p).catch(async () => { await A.p.waitForLoadState(); return rebootS(A.p); }); // kapanınca açık sayfa yönlenebilir
-if (b.mods.doz !== false) fail('genelde kapatınca kapanmadı');
+if (b.mods.doz !== false || b.mods.hesap !== false) fail('genelde kapatınca kapanmadı');
 
 // En sonda: birim kullanıcısı sistem uçlarını çağıramaz (401 istemcide oturum yenilemesi başlatır; bu yüzden son adım)
 if ((await apiErr(A.p, 'sa.kx.stats', {})) === 'kabul') fail('birim yöneticisi istatistikleri gördü');

@@ -1,6 +1,6 @@
 <?php
 /**
- * Klinik Araçlar (5.0.0) — ilk araç: Doz Hesaplama.
+ * Klinik Araçlar (5.0.0) — Doz Hesaplama; 5.1.0 Hesaplayıcılar (skor ve formüller tarayıcıda; içerik = hesaplayıcıya kurum notu).
  *  - Hesaplamalar tarayıcıda yapılır; hasta bilgisi sunucuya gitmez, kaydedilmez.
  *  - İçerik (ör. ilaç hazırlama kayıtları) üç düzeyde tutulur: g genel (tüm hastaneler) | h hastane | t birim. Merkez veritabanında
  *    (kx_items) durur; bir birim kendi hastanesinin ve kendi biriminin kayıtlarını görür. Alt düzey bir üst kaydı “kurum değişikliği”
@@ -13,7 +13,7 @@
 declare(strict_types=1);
 
 /** Araçlar: anahtar = modül anahtarı (NM_MODULES) */
-const KX_TOOLS = ['doz' => 'Doz Hesaplama'];
+const KX_TOOLS = ['doz' => 'Doz Hesaplama', 'hesap' => 'Hesaplayıcılar'];
 const KX_SCOPES = ['g' => 'Genel', 'h' => 'Hastane', 't' => 'Birim'];
 const KX_RANK = ['g' => 0, 'h' => 1, 't' => 2];
 const KX_AUTHORS = ['sa' => 'Yalnız sistem yöneticisi', 'admin' => 'Birim yöneticisi', 'editor' => 'Birim yöneticisi ve yayıncı'];
@@ -160,9 +160,36 @@ function kx_clean_doz(array $d): array
     return [$name, $o];
 }
 
+/** Hesaplayıcı kurum notu: hangi hesaplayıcıya, ne not (ör. birimin eşik değeri, protokol) */
+function kx_clean_hesap(array $d): array
+{
+    $calc = (string)($d['calc'] ?? '');
+    if (!preg_match('/^[a-z0-9_]{2,32}$/', $calc)) fail('Hesaplayıcı seçilmeli.');
+    $name = kx_txt($d['name'] ?? '', 80);
+    if ($name === '') fail('Hesaplayıcı adı eksik.');
+    $note = trim(str_replace("\r", '', (string)($d['note'] ?? '')));
+    if ($note === '') fail('Not yazılmalı.');
+    if (mb_strlen($note) > 1500) fail('Not en çok 1500 karakter olabilir.');
+    return [$name, ['calc' => $calc, 'name' => $name, 'note' => $note]];
+}
+
+/** Hesaplayıcı notu: aynı düzeyde aynı hesaplayıcıya ikinci not açılmaz */
+function kx_hesap_dup(string $scope, int $sid, string $calc): void
+{
+    foreach (m_all("SELECT data FROM kx_items WHERE tool = 'hesap' AND scope = ? AND sid = ? AND status IN ('live', 'pending')", [$scope, $sid]) as $x) {
+        if ((json_decode((string)$x['data'], true)['calc'] ?? '') === $calc) fail('Bu hesaplayıcının bu düzeyde notu zaten var (ya da onay bekliyor); onu düzenleyin.', 409);
+    }
+}
+
+/** Düzenlemede notun hangi hesaplayıcıya ait olduğu değişmez */
+function kx_hesap_same(array $row, array $data): void
+{
+    if ($row['tool'] === 'hesap' && (json_decode((string)$row['data'], true)['calc'] ?? '') !== ($data['calc'] ?? '')) fail('Notun ait olduğu hesaplayıcı değiştirilemez.');
+}
+
 function kx_clean(string $tool, array $d): array
 {
-    return kx_clean_doz($d); // şimdilik tek araç
+    return $tool === 'hesap' ? kx_clean_hesap($d) : kx_clean_doz($d);
 }
 
 /* ---------------- Çıktı ---------------- */
@@ -254,6 +281,7 @@ function a_kx_save(): void
     $id = (int)(i('id') ?? 0);
     if ($id > 0) {
         $row = m_one('SELECT * FROM kx_items WHERE id = ? AND tool = ?', [$id, $tool]) ?? fail('Kayıt bulunamadı. Sayfayı yenileyin.', 404);
+        kx_hesap_same($row, $data);
         if ($row['status'] === 'pending' || $row['status'] === 'rejected') {
             // Kendi bekleyen önerisini düzeltir (reddedilen yeniden onaya gider)
             if (!$isSa && (int)$row['by_tid'] !== (int)$t['id']) fail('Bu öneriyi yalnız gönderen birim düzeltebilir.', 403);
@@ -289,6 +317,11 @@ function a_kx_save(): void
         if (!$b) fail('Değiştirilecek kayıt bulunamadı. Sayfayı yenileyin.', 404);
         if (KX_RANK[$scope] <= KX_RANK[$b['scope']]) fail('Kurum değişikliği yalnız daha alt bir düzeyde yapılır (genel → hastane → birim).');
         if (m_val("SELECT id FROM kx_items WHERE base_id = ? AND scope = ? AND sid = ? AND status = 'live'", [$baseId, $scope, $sid])) fail('Bu kaydın bu düzeyde değişikliği zaten var; onu düzenleyin.', 409);
+    }
+    // Hesaplayıcı notu: her düzeyde hesaplayıcı başına tek not (alt düzey notu üsttekinin yerine geçmez, yanında gösterilir)
+    if ($tool === 'hesap') {
+        if ($baseId !== null) fail('Hesaplayıcı notunda kurum değişikliği yok; kendi düzeyinize not ekleyin.');
+        kx_hesap_dup($scope, $sid, $data['calc']);
     }
     $live = !$needOk || $scope === 'g';
     m_q('INSERT INTO kx_items (tool, scope, sid, base_id, replaces, title, data, status, version, by_name, by_tid, by_unit, created_at, updated_at) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -388,8 +421,9 @@ function a_kx_hit(): void
 {
     $tool = kx_tool();
     [$me, $t] = kx_need($tool);
-    $ev = s('ev', 10);
-    if (!in_array($ev, KX_EVENTS, true)) fail('Geçersiz olay.');
+    $ev = s('ev', 40);
+    // Hesaplayıcılarda hesaplama olayı hangi hesaplayıcı olduğunu taşır: c:<anahtar>
+    if (!in_array($ev, KX_EVENTS, true) && !($tool === 'hesap' && preg_match('/^c:[a-z0-9_]{2,32}$/', $ev))) fail('Geçersiz olay.');
     if (!kx_on() || kx_is_sa($me) || (int)($t['id'] ?? 0) <= 0) out();
     m_q('INSERT INTO kx_usage (day, hid, tid, uid, tool, ev, n) VALUES (?, ?, ?, ?, ?, ?, 1) ON CONFLICT (day, tid, uid, tool, ev) DO UPDATE SET n = n + 1',
         [date('Y-m-d'), (int)$t['hospital_id'], (int)$t['id'], (int)$me['id'], $tool, $ev]);
@@ -485,10 +519,12 @@ function a_sa_kx_save(): void
     $id = (int)(i('id') ?? 0);
     if ($id > 0) {
         $row = m_one("SELECT * FROM kx_items WHERE id = ? AND tool = ? AND status = 'live'", [$id, $tool]) ?? fail('Kayıt bulunamadı. Sayfayı yenileyin.', 404);
+        kx_hesap_same($row, $data);
         $ver = (int)$row['version'] + 1;
         m_q('UPDATE kx_items SET title = ?, data = ?, version = ?, by_name = ?, by_tid = 0, by_unit = ?, updated_at = ? WHERE id = ?', [$title, $json, $ver, $who, $who, $now, $id]);
         kx_rev($id, $ver, $title, $json, 'edit', $who, $who, null);
     } else {
+        if ($tool === 'hesap') kx_hesap_dup('g', 0, $data['calc']);
         m_q("INSERT INTO kx_items (tool, scope, sid, base_id, replaces, title, data, status, version, by_name, by_tid, by_unit, created_at, updated_at) VALUES (?, 'g', 0, NULL, NULL, ?, ?, 'live', 1, ?, 0, ?, ?, ?)",
             [$tool, $title, $json, $who, $who, $now, $now]);
         $id = (int)merkez()->lastInsertId();
@@ -530,7 +566,7 @@ function a_sa_kx_stats(): void
     else $level = 'g';
     $sum = function (string $extra = '', array $ep = [], string $group = '') use ($w, $p): array {
         $sel = $group !== '' ? $group . ' AS k, ' : '';
-        return m_all("SELECT {$sel}SUM(CASE WHEN ev = 'open' THEN n ELSE 0 END) AS opens, SUM(CASE WHEN ev = 'calc' THEN n ELSE 0 END) AS calcs,
+        return m_all("SELECT {$sel}SUM(CASE WHEN ev = 'open' THEN n ELSE 0 END) AS opens, SUM(CASE WHEN ev = 'calc' OR ev LIKE 'c:%' THEN n ELSE 0 END) AS calcs,
             COUNT(DISTINCT tid || ':' || uid) AS users, COUNT(DISTINCT tid) AS units, MAX(day) AS last FROM kx_usage WHERE $w$extra" . ($group !== '' ? " GROUP BY $group" : ''), array_merge($p, $ep));
     };
     $num = fn(array $r): array => ['opens' => (int)($r['opens'] ?? 0), 'calcs' => (int)($r['calcs'] ?? 0), 'users' => (int)($r['users'] ?? 0), 'units' => (int)($r['units'] ?? 0), 'last' => $r['last'] ?? null];
@@ -555,7 +591,14 @@ function a_sa_kx_stats(): void
         foreach ($sum('', [], 'uid') as $r) $rows[] = ['id' => (int)$r['k'], 'name' => $names[(int)$r['k']] ?? 'Silinmiş kişi', 'kind' => 'u'] + $num($r);
     }
     usort($rows, fn($a, $b) => ($b['opens'] + $b['calcs']) <=> ($a['opens'] + $a['calcs']));
-    out(['level' => $level, 'id' => $id, 'title' => $title, 'from' => $from, 'to' => date('Y-m-d'), 'days' => $days, 'total' => $total, 'series' => (object)$series, 'tools' => $byTool, 'rows' => $rows]);
+    // En çok kullanılan hesaplayıcılar (aynı süzgeçle)
+    $calcs = [];
+    if ($tool === '' || $tool === 'hesap') {
+        foreach (m_all("SELECT ev, SUM(n) AS n, COUNT(DISTINCT tid || ':' || uid) AS users FROM kx_usage WHERE $w AND tool = 'hesap' AND ev LIKE 'c:%' GROUP BY ev ORDER BY SUM(n) DESC LIMIT 30", $p) as $r) {
+            $calcs[] = ['key' => substr((string)$r['ev'], 2), 'n' => (int)$r['n'], 'users' => (int)$r['users']];
+        }
+    }
+    out(['level' => $level, 'id' => $id, 'title' => $title, 'from' => $from, 'to' => date('Y-m-d'), 'days' => $days, 'total' => $total, 'series' => (object)$series, 'tools' => $byTool, 'rows' => $rows, 'calcs' => $calcs]);
 }
 
 return [
