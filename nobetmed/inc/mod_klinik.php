@@ -4,6 +4,7 @@
  * 5.2.0 Karar Rehberi (ilaç / akış / konu kayıtları: ne zaman, kaçının, hazırlama, uygulama, dikkat, izlem; kayda kurum notu ve kurum değişikliği).
  * 5.3.0 Akademi (eğitim videoları: alan › oynatma listesi › video; video YouTube bağlantısıdır, dosya saklanmaz; her düzey kendi alanını, listesini ve videosunu ekler).
  * 5.4.0 Doz Hesaplama hazır ilaçlar (data.pro: hazırlama seçenekleri + ilaç bilgi kartı; mcg/dk, mg/dk, ünite/dk; doz içe aktarma).
+ * 5.5.0 Kan Gazı (yorum tarayıcıda; kg.ocr: sistem yöneticisi açarsa cihaz çıktısı fotoğrafından okuma, görüntü saklanmaz).
  *  - Hesaplamalar tarayıcıda yapılır; hasta bilgisi sunucuya gitmez, kaydedilmez.
  *  - İçerik (ör. ilaç hazırlama kayıtları) üç düzeyde tutulur: g genel (tüm hastaneler) | h hastane | t birim. Merkez veritabanında
  *    (kx_items) durur; bir birim kendi hastanesinin ve kendi biriminin kayıtlarını görür. Alt düzey bir üst kaydı “kurum değişikliği”
@@ -16,7 +17,9 @@
 declare(strict_types=1);
 
 /** Araçlar: anahtar = modül anahtarı (NM_MODULES) */
-const KX_TOOLS = ['doz' => 'Doz Hesaplama', 'hesap' => 'Hesaplayıcılar', 'karar' => 'Karar Rehberi', 'akademi' => 'Akademi'];
+const KX_TOOLS = ['doz' => 'Doz Hesaplama', 'hesap' => 'Hesaplayıcılar', 'karar' => 'Karar Rehberi', 'akademi' => 'Akademi', 'kangazi' => 'Kan Gazı'];
+/** İçerik kaydı almayan araçlar (yalnız hesap / yorum) */
+const KX_NO_ITEMS = ['kangazi'];
 /** Akademi kayıt türleri: alan (ör. Yoğun bakım) › oynatma listesi › video */
 const KX_AK_KINDS = ['area' => 'Alan', 'list' => 'Oynatma listesi', 'video' => 'Video'];
 /** Karar Rehberi kaydının bölümleri: anahtar => başlık (her biri satır listesi) */
@@ -464,6 +467,7 @@ function kx_ak_children(array $row): void
 
 function kx_clean(string $tool, array $d): array
 {
+    if (in_array($tool, KX_NO_ITEMS, true)) fail('“' . KX_TOOLS[$tool] . '” içerik kaydı almaz.');
     if ($tool === 'karar') return kx_clean_rehber($d);
     if ($tool === 'akademi') { $r = kx_ak_check($d); if (is_string($r)) fail($r); return $r; }
     return $tool === 'hesap' ? kx_clean_hesap($d) : kx_clean_doz($d);
@@ -737,14 +741,14 @@ function a_sa_kx_get(): void
     $g = nm_mods_for(['hospital_id' => 0, 'id' => 0]);
     foreach (KX_TOOLS as $k => $name) $tools[] = ['key' => $k, 'name' => $name, 'on_all' => !empty($g[$k])];
     $cfg = [];
-    foreach (m_all('SELECT scope, sid, tool, k, v FROM kx_cfg') as $r) $cfg[] = ['scope' => $r['scope'], 'sid' => (int)$r['sid'], 'tool' => $r['tool'], 'k' => $r['k'], 'v' => $r['k'] === 'hosp_units' ? (json_decode((string)$r['v'], true) ?: []) : $r['v']];
+    foreach (m_all("SELECT scope, sid, tool, k, v FROM kx_cfg WHERE tool <> 'kangazi'") as $r) $cfg[] = ['scope' => $r['scope'], 'sid' => (int)$r['sid'], 'tool' => $r['tool'], 'k' => $r['k'], 'v' => $r['k'] === 'hosp_units' ? (json_decode((string)$r['v'], true) ?: []) : $r['v']];
     $hs = [];
     foreach (m_all('SELECT id, name FROM hospitals ORDER BY name') as $h) $hs[(int)$h['id']] = ['id' => (int)$h['id'], 'name' => $h['name'], 'tenants' => []];
     foreach (m_all("SELECT id, hospital_id, name FROM tenants WHERE tkey NOT LIKE 'zz%' ORDER BY name") as $t) if (isset($hs[(int)$t['hospital_id']])) $hs[(int)$t['hospital_id']]['tenants'][] = ['id' => (int)$t['id'], 'name' => $t['name']];
     $pend = array_map('kx_approval_out', m_all("SELECT * FROM kx_items WHERE status = 'pending' ORDER BY updated_at"));
     $counts = [];
     foreach (m_all("SELECT tool, scope, COUNT(*) AS n FROM kx_items WHERE status = 'live' GROUP BY tool, scope") as $r) $counts[$r['tool']][$r['scope']] = (int)$r['n'];
-    out(['tools' => $tools, 'cfg' => $cfg, 'hospitals' => array_values($hs), 'pending' => $pend, 'counts' => (object)$counts, 'authors' => KX_AUTHORS, 'formats' => KX_DOSE_FORMATS]);
+    out(['tools' => $tools, 'cfg' => $cfg, 'hospitals' => array_values($hs), 'pending' => $pend, 'counts' => (object)$counts, 'authors' => KX_AUTHORS, 'formats' => KX_DOSE_FORMATS, 'kg' => kg_cfg_out()]);
 }
 
 function a_sa_kx_cfg(): void
@@ -1007,6 +1011,167 @@ function a_sa_kx_stats(): void
     out(['level' => $level, 'id' => $id, 'title' => $title, 'from' => $from, 'to' => date('Y-m-d'), 'days' => $days, 'total' => $total, 'series' => (object)$series, 'tools' => $byTool, 'rows' => $rows, 'calcs' => $calcs, 'guides' => $guides, 'videos' => $videos]);
 }
 
+/* ---------------- Kan Gazı: görüntüden okuma (5.5.0) ----------------
+   Yorum ve hesaplar tarayıcıda yapılır; sunucu yalnız sistem yöneticisi açtıysa cihaz çıktısının fotoğrafını
+   yapay zekâ ile okuyup sayıları döndürür. Görüntü diske yazılmaz, kaydedilmez, günlüğe konmaz. */
+const KG_ENDPOINT = 'https://api.openai.com/v1/responses';
+const KG_FIELDS = ['ph' => [6.5, 8.0], 'pco2' => [5, 180], 'po2' => [5, 700], 'hco3' => [1, 60], 'be' => [-40, 40], 'so2' => [0, 100], 'cthb' => [1, 30],
+    'hct' => [1, 80], 'fcohb' => [0, 100], 'fmethb' => [0, 100], 'na' => [80, 220], 'k' => [1, 12], 'ca' => [0.1, 5], 'cl' => [50, 180],
+    'glucose' => [5, 1500], 'lactate' => [0, 30], 'anion_gap' => [-10, 60], 'mosmc' => [100, 500]];
+const KG_MODEL_DEF = 'gpt-4.1-mini';
+const KG_LIMIT_DEF = 30;
+
+function kg_key(): string
+{
+    return hash('sha256', 'kg|' . (function_exists('nm_multi') && nm_multi() ? m_setting('secret') : '') . '|' . (defined('DB_PASS') ? DB_PASS : '') . '|' . NM_ROOT, true);
+}
+function kg_enc(string $v): string { $iv = random_bytes(12); $c = openssl_encrypt($v, 'aes-256-gcm', kg_key(), OPENSSL_RAW_DATA, $iv, $tag); return base64_encode($iv . $tag . $c); }
+function kg_dec(string $v): string
+{
+    $b = base64_decode($v, true);
+    if ($b === false || strlen($b) < 29) return '';
+    $p = openssl_decrypt(substr($b, 28), 'aes-256-gcm', kg_key(), OPENSSL_RAW_DATA, substr($b, 0, 12), substr($b, 12, 16));
+    return $p === false ? '' : $p;
+}
+function kg_g(string $k, string $def = ''): string
+{
+    $v = m_val("SELECT v FROM kx_cfg WHERE scope = 'g' AND sid = 0 AND tool = 'kangazi' AND k = ?", [$k]);
+    return $v === null ? $def : (string)$v;
+}
+function kg_g_set(string $k, ?string $v): void
+{
+    if ($v === null) m_q("DELETE FROM kx_cfg WHERE scope = 'g' AND sid = 0 AND tool = 'kangazi' AND k = ?", [$k]);
+    else m_q("INSERT OR REPLACE INTO kx_cfg (scope, sid, tool, k, v) VALUES ('g', 0, 'kangazi', ?, ?)", [$k, $v]);
+}
+function kg_cfg_out(): array
+{
+    return ['ocr_on' => kg_g('ocr_on') === '1', 'key_set' => kg_g('ocr_key') !== '', 'model' => kg_g('ocr_model', KG_MODEL_DEF),
+        'limit' => (int)kg_g('ocr_limit', (string)KG_LIMIT_DEF), 'curl' => function_exists('curl_init'), 'openssl' => function_exists('openssl_encrypt')];
+}
+/** Görüntüden okuma bu kullanıcıya açık mı (araç ekranı sorar) */
+function kg_ocr_ready(): bool
+{
+    return kx_on() && kg_g('ocr_on') === '1' && kg_g('ocr_key') !== '' && function_exists('curl_init');
+}
+
+function a_sa_kg_cfg(): void
+{
+    $sa = need_sa();
+    global $IN;
+    $log = [];
+    if (array_key_exists('ocr_on', $IN)) { $on = b('ocr_on'); kg_g_set('ocr_on', $on ? '1' : null); $log[] = $on ? 'okuma açık' : 'okuma kapalı'; }
+    if (array_key_exists('model', $IN)) {
+        $m = trim((string)$IN['model']);
+        if ($m !== '' && !preg_match('/^[A-Za-z0-9][A-Za-z0-9._:-]{1,59}$/', $m)) fail('Model adı geçersiz.');
+        kg_g_set('ocr_model', $m === '' || $m === KG_MODEL_DEF ? null : $m); $log[] = 'model ' . ($m ?: KG_MODEL_DEF);
+    }
+    if (array_key_exists('limit', $IN)) {
+        $l = (int)$IN['limit'];
+        if ($l < 1 || $l > 500) fail('Günlük sınır 1–500 arasında olmalı.');
+        kg_g_set('ocr_limit', $l === KG_LIMIT_DEF ? null : (string)$l); $log[] = 'kişi başı günde ' . $l;
+    }
+    if (array_key_exists('key', $IN)) {
+        $k = trim((string)$IN['key']);
+        if ($k === '') { kg_g_set('ocr_key', null); $log[] = 'API anahtarı silindi'; }
+        else {
+            if (!function_exists('openssl_encrypt')) fail('Sunucuda OpenSSL yok; anahtar şifrelenemez.');
+            if (strlen($k) < 20 || strlen($k) > 300 || preg_match('/\s/', $k)) fail('API anahtarı geçersiz görünüyor.');
+            kg_g_set('ocr_key', kg_enc($k)); $log[] = 'API anahtarı değişti';
+        }
+    }
+    if (kg_g('ocr_on') === '1' && kg_g('ocr_key') === '') { kg_g_set('ocr_on', null); $log[] = 'anahtar olmadığından okuma kapalı'; }
+    sa_audit($sa, 'kx.cfg', 'Kan Gazı · görüntüden okuma', implode(', ', $log));
+    out(['kg' => kg_cfg_out()]);
+}
+
+/** Araç ekranı: görüntüden okuma açık mı, bugün kaç hak kaldı */
+function a_kg_info(): void
+{
+    [$me, $t] = kx_need('kangazi');
+    $ready = kg_ocr_ready();
+    $limit = max(1, (int)kg_g('ocr_limit', (string)KG_LIMIT_DEF));
+    $used = $ready ? (int)m_val("SELECT SUM(n) FROM kx_usage WHERE day = ? AND tid = ? AND uid = ? AND tool = 'kangazi' AND ev = 'ocr'", [date('Y-m-d'), (int)($t['id'] ?? 0), (int)$me['id']]) : 0;
+    out(['ocr' => $ready, 'left' => $ready && !kx_is_sa($me) ? max(0, $limit - $used) : null]);
+}
+
+/** Cihaz çıktısının fotoğrafından değerleri okur. Görüntü yalnız bu istekte bellekte durur. */
+function a_kg_ocr(): void
+{
+    [$me, $t] = kx_need('kangazi');
+    if (!kg_ocr_ready()) fail('Görüntüden okuma kapalı. Değerleri elle girin.', 403);
+    $img = (string)($GLOBALS['IN']['img'] ?? '');
+    if (!preg_match('#^data:image/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$#', $img, $mm)) fail('Görüntü okunamadı. JPEG ya da PNG fotoğraf seçin.');
+    if (strlen($mm[2]) > 4200000) fail('Görüntü çok büyük.');
+    $bin = base64_decode($mm[2], true);
+    if ($bin === false || strlen($bin) < 2000) fail('Görüntü okunamadı.');
+    $limit = max(1, (int)kg_g('ocr_limit', (string)KG_LIMIT_DEF));
+    $tid = (int)($t['id'] ?? 0);
+    $used = (int)m_val("SELECT SUM(n) FROM kx_usage WHERE day = ? AND tid = ? AND uid = ? AND tool = 'kangazi' AND ev = 'ocr'", [date('Y-m-d'), $tid, (int)$me['id']]);
+    if (!kx_is_sa($me) && $used >= $limit) fail('Bugünkü görüntüden okuma sınırınız (' . $limit . ') doldu. Değerleri elle girin.', 429);
+    $key = kg_dec(kg_g('ocr_key'));
+    if ($key === '') fail('Görüntüden okuma şu an kullanılamıyor (anahtar çözülemedi). Sistem yöneticisine bildirin.', 503);
+    $num = ['type' => ['number', 'null']];
+    $props = [];
+    foreach (array_keys(KG_FIELDS) as $f) $props[$f] = $num;
+    $schema = ['type' => 'object', 'additionalProperties' => false, 'properties' => [
+        'fields' => ['type' => 'object', 'additionalProperties' => false, 'properties' => $props, 'required' => array_keys(KG_FIELDS)],
+        'pressure_unit' => ['type' => ['string', 'null'], 'enum' => ['mmHg', 'kPa', null]],
+        'glucose_unit' => ['type' => ['string', 'null'], 'enum' => ['mg/dL', 'mmol/L', null]],
+        'notes' => ['type' => 'array', 'items' => ['type' => 'string']]],
+        'required' => ['fields', 'pressure_unit', 'glucose_unit', 'notes']];
+    $prompt = 'Bu görsel bir kan gazı cihazının çıktısıdır. Yalnız gerçekten okunabilen sayıları çıkar; tahmin etme, uydurma. Görünmeyen ya da emin olmadığın değeri null bırak. '
+        . 'Ondalık ayırıcı olarak nokta kullan. Eksi / artı işaretini koru (özellikle BE / cBase). Hastanın sıcaklığına göre düzeltilmiş (T) değerler değil, 37 °C değerlerini al. '
+        . 'Alanlar: ph, pco2, po2, hco3 (aktüel / cHCO3-), be (cBase(B) ya da BE(B); yoksa BE(ecf)), so2, cthb (g/dL), hct (%), fcohb, fmethb (%), na, k, ca (iyonize, mmol/L), cl, glucose, lactate (mmol/L), anion_gap, mosmc. '
+        . 'pressure_unit: pCO2 / pO2 birimi (mmHg ya da kPa). glucose_unit: mg/dL ya da mmol/L. Birim çevirme yapma; sayıyı cihazda yazdığı gibi ver. '
+        . 'Hasta adı, kimlik numarası, protokol numarası gibi kişisel bilgileri hiçbir alana ya da nota yazma. notes kısa olsun.';
+    $payload = ['model' => kg_g('ocr_model', KG_MODEL_DEF), 'temperature' => 0, 'max_output_tokens' => 800, 'store' => false,
+        'input' => [['role' => 'user', 'content' => [['type' => 'input_text', 'text' => $prompt], ['type' => 'input_image', 'image_url' => $img, 'detail' => 'high']]]],
+        'text' => ['format' => ['type' => 'json_schema', 'name' => 'abg_values', 'schema' => $schema, 'strict' => true]]];
+    unset($img, $bin, $GLOBALS['IN']['img']);
+    $body = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    unset($payload);
+    $ch = curl_init(KG_ENDPOINT);
+    curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_POSTFIELDS => $body, CURLOPT_TIMEOUT => 60, CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $key, 'Content-Type: application/json'], CURLOPT_SSL_VERIFYPEER => true, CURLOPT_SSL_VERIFYHOST => 2]);
+    $raw = curl_exec($ch);
+    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    unset($body);
+    // Sınır başarılı ya da başarısız her denemede sayılır (maliyet denetimi); SA sayılmaz
+    if ($tid > 0 && !kx_is_sa($me)) m_q('INSERT INTO kx_usage (day, hid, tid, uid, tool, ev, n) VALUES (?, ?, ?, ?, ?, ?, 1) ON CONFLICT (day, tid, uid, tool, ev) DO UPDATE SET n = n + 1',
+        [date('Y-m-d'), (int)$t['hospital_id'], $tid, (int)$me['id'], 'kangazi', 'ocr']);
+    if ($raw === false) fail('Okuma servisine bağlanılamadı. Değerleri elle girin.', 502);
+    $dec = json_decode((string)$raw, true);
+    if ($code < 200 || $code >= 300) {
+        $m = is_array($dec) ? (string)($dec['error']['message'] ?? '') : '';
+        error_log('kg.ocr HTTP ' . $code . ' ' . mb_substr($m, 0, 200));
+        fail($code === 401 ? 'Okuma servisi anahtarı geçersiz. Sistem yöneticisine bildirin.' : ($code === 429 ? 'Okuma servisi şu an yoğun ya da kota doldu. Biraz sonra deneyin ya da elle girin.' : 'Okuma servisi hata verdi (' . $code . '). Değerleri elle girin.'), 502);
+    }
+    $txt = null;
+    if (is_array($dec)) {
+        if (!empty($dec['output_text']) && is_string($dec['output_text'])) $txt = $dec['output_text'];
+        else foreach ((array)($dec['output'] ?? []) as $it) foreach ((array)($it['content'] ?? []) as $c) if ($txt === null && is_string($c['text'] ?? null) && $c['text'] !== '') $txt = $c['text'];
+    }
+    $res = $txt !== null ? json_decode($txt, true) : null;
+    if (!is_array($res) || !is_array($res['fields'] ?? null)) fail('Görüntüdeki değerler okunamadı. Daha net, düz bir fotoğraf deneyin ya da elle girin.', 422);
+    $fields = [];
+    foreach (KG_FIELDS as $f => [$lo, $hi]) {
+        $v = $res['fields'][$f] ?? null;
+        if (is_string($v)) $v = str_replace(',', '.', trim($v));
+        if ($v === null || $v === '' || !is_numeric($v)) continue;
+        $v = (float)$v;
+        if ($f === 'pco2' || $f === 'po2') { if (($res['pressure_unit'] ?? '') === 'kPa') $v *= 7.50062; }
+        if ($f === 'glucose' && ($res['glucose_unit'] ?? '') === 'mmol/L') $v *= 18.016;
+        if ($v < $lo || $v > $hi) continue;
+        $fields[$f] = round($v, $f === 'ph' ? 3 : 2);
+    }
+    $notes = [];
+    foreach (array_slice((array)($res['notes'] ?? []), 0, 4) as $n) if (is_string($n) && trim($n) !== '') $notes[] = mb_substr(trim($n), 0, 160);
+    if (!$fields) fail('Görüntüde kan gazı değeri bulunamadı. Daha net bir fotoğraf deneyin ya da elle girin.', 422);
+    out(['fields' => (object)$fields, 'pressure_unit' => $res['pressure_unit'] ?? null, 'glucose_unit' => $res['glucose_unit'] ?? null, 'notes' => $notes,
+        'left' => kx_is_sa($me) ? null : max(0, $limit - $used - 1)]);
+}
+
 return [
     'kx.list' => 'a_kx_list',
     'kx.save' => 'a_kx_save',
@@ -1022,4 +1187,7 @@ return [
     'sa.kx.delete' => 'a_sa_kx_delete',
     'sa.kx.import' => 'a_sa_kx_import',
     'sa.kx.stats' => 'a_sa_kx_stats',
+    'kg.info' => 'a_kg_info',
+    'kg.ocr' => 'a_kg_ocr',
+    'sa.kg.cfg' => 'a_sa_kg_cfg',
 ];

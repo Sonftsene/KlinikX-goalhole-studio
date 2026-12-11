@@ -30,12 +30,13 @@ const NM_MODULES = [
     'hesap' => ['Hesaplayıcılar', 'Klinik Araçlar: skorlar ve klinik formüller (SOFA, GKS, eGFR, Wells…); genel / hastane / birim kurum notları', null],
     'karar' => ['Karar Rehberi', 'Klinik Araçlar: ilaç ve akış kayıtları (ne zaman, kaçının, hazırlama, dikkat, izlem); genel / hastane / birim içerik, kurum notu ve değişikliği', null],
     'akademi' => ['Akademi', 'Klinik Araçlar: eğitim videoları (YouTube bağlantısı) alan › oynatma listesi › video; genel / hastane / birim içerik, izleme takibi bu cihazda', null],
+    'kangazi' => ['Kan Gazı', 'Klinik Araçlar: kan gazı yorumu (asit-baz, kompanzasyon, anyon gap, oksijenasyon, DKA / HHS); hesap tarayıcıda, kaydedilmez. Görüntüden okumayı yalnız sistem yöneticisi açar', null],
 ];
 
 /** Yerleşik olarak kapalı başlayan modüller (çok birimli kurulumda sistem yöneticisi açar) */
-const NM_MODULES_OFF = ['doz', 'hesap', 'karar', 'akademi'];
+const NM_MODULES_OFF = ['doz', 'hesap', 'karar', 'akademi', 'kangazi'];
 /** Abonelik paketinden bağımsız modüller: ücretli üyelik kararı verilene kadar Klinik Araçlar pakete bağlı değil */
-const NM_MODULES_FREE = ['doz', 'hesap', 'karar', 'akademi'];
+const NM_MODULES_FREE = ['doz', 'hesap', 'karar', 'akademi', 'kangazi'];
 
 /** Modülün yerleşik durumu (hiç ayar yokken) */
 function nm_mod_builtin(string $m): bool

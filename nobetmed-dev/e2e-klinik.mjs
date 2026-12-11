@@ -1,4 +1,4 @@
-// Klinik Araçlar (5.0.0 Doz, 5.1.0 Hesaplayıcılar, 5.2.0 Karar Rehberi, 5.3.0 Akademi, 5.4.0 hazır ilaçlar) testi — uydurma verilerle.
+// Klinik Araçlar (5.0.0 Doz, 5.1.0 Hesaplayıcılar, 5.2.0 Karar Rehberi, 5.3.0 Akademi, 5.4.0 hazır ilaçlar, 5.5.0 Kan Gazı) testi — uydurma verilerle.
 // e2e.mjs (+ isteğe bağlı e2e-tenant.mjs) SONRASI aynı sitede çalışır. Sistem yöneticisi hesabı yoksa yönetici (ayse) ile açılır.
 //   node e2e-klinik.mjs http://localhost:8240/ <çıktı klasörü> <site klasörü>
 import { createRequire } from 'node:module';
@@ -68,6 +68,7 @@ if (b.mods.doz !== false) fail('doz başlangıçta açık: ' + b.mods.doz);
 if (b.mods.hesap !== false) fail('hesap başlangıçta açık: ' + b.mods.hesap);
 if (b.mods.karar !== false) fail('karar başlangıçta açık: ' + b.mods.karar);
 if (b.mods.akademi !== false) fail('akademi başlangıçta açık: ' + b.mods.akademi);
+if (b.mods.kangazi !== false) fail('kangazi başlangıçta açık: ' + b.mods.kangazi);
 if (b.mods.rehber === false) fail('Telefon rehberi modülü etkilendi');
 if (!/kapalı/.test(await apiErr(A.p, 'kx.list', { tool: 'doz' }))) fail('kapalı araç sunucuda yanıt verdi');
 await A.p.goto(BASE + '#/');
@@ -702,12 +703,112 @@ await noOverflow(E.p, 'doz hazır ilaç');
 await E.p.screenshot({ path: path.join(OUT, 'k-doz-hazir-mobile.png'), fullPage: true });
 step('Doz hazır ilaçlar arayüz: Hesaplayıcılar → Doz Hesaplama (ilaç seçili), hazırlama seçici (güç · adet · final hacim; ilaç hacminden küçük final hacim yok, seyreltmeden yalnız uygun ilaçta, sığmayan adet reddedildi), başlangıç dozu, hazır karışım; mg/saat, mcg/kg/dk, ünite/dk doğru; bilgi kartı ve karışım kartı; kurum değişikliği kartı korur; telefonda taşmasız');
 
+// ---- 15) Kan Gazı (5.5.0) ----
+if (!/kapalı/.test(await apiErr(E.p, 'kg.info'))) fail('kapalı Kan Gazı sunucuda yanıt verdi');
+await apiCall(SA.p, 'sa.modules.save', { kind: 'all', id: 0, modules: { kangazi: 'on' } });
+b = await rebootS(E.p);
+if (b.mods.kangazi !== true) fail('kangazi açılınca: ' + JSON.stringify([b.mods.kangazi, b.perm.kangazi]));
+let kgi = await apiCall(E.p, 'kg.info');
+if (kgi.ocr !== false) fail('okuma başlangıçta açık');
+if (!/içerik kaydı almaz/.test(await apiErr(A.p, 'kx.save', { tool: 'kangazi', scope: 't', data: { title: 'x' } }))) fail('Kan Gazı içerik kaydı kabul etti');
+await E.p.goto(BASE + '#/klinik/kangazi');
+await E.p.reload();
+await E.p.locator('#kgForm').waitFor();
+if (await E.p.locator('#kgOcr .kg-ocr').count()) fail('okuma kapalıyken fotoğraf kutusu göründü');
+const kgSet = async (o) => {
+  await E.p.click('[data-act=kg-reset]');
+  for (const [k, x] of Object.entries(o)) {
+    if (k === 'sample' || k.endsWith('_u')) await E.p.selectOption(`#kgForm [name=${k}]`, x); else await E.p.fill('#kg_' + k, String(x));
+  }
+  await E.p.waitForTimeout(80);
+  return E.p.locator('#kgOut').innerText();
+};
+// a) DKA: yüksek AG metabolik asidoz + Winter'e göre ek respiratuvar asidoz, delta oranı 0,94, ağır DKA (HCO₃⁻ < 10)
+let kt = await kgSet({ ph: '7,12', pco2: 22, hco3: 7, na: 135, cl: 100, albumin: 4, glucose: 450, ketone: 5, k: '5,2' });
+for (const s of ['Yüksek anyon gap metabolik asidoz + respiratuvar asidoz', '16,5–20,5 mmHg', '0,94', 'DKA ile uyumlu (ağır)', 'saf yüksek AG asidoz', '7,13'])
+  if (!kt.includes(s)) fail('DKA örneği: “' + s + '” yok → ' + kt.slice(0, 300));
+// AG 28: K hariç
+if (!kt.includes('Anyon gap · düzeltilmiş') || !/28\s*·\s*28/.test(kt)) fail('AG 28 değil: ' + kt.slice(0, 400));
+// b) KOAH: kronik respiratuvar asidoz
+kt = await kgSet({ ph: '7,34', pco2: 60, hco3: 31 });
+if (!kt.includes('Respiratuvar asidoz') || !kt.includes('Kronik (kompanse) respiratuvar asidoza uyar') || !kt.includes('akut 26 · kronik 32')) fail('KOAH örneği: ' + kt.slice(0, 300));
+// c) Normal AG asidoz + albümin uyarısı yok (albümin girildi); düşük albüminde AG düzeltmesi yüksek AG'yi ortaya çıkarır
+kt = await kgSet({ ph: '7,30', pco2: 31, hco3: 15, na: 140, cl: 115, albumin: 4 });
+if (!kt.includes('Normal anyon gap metabolik asidoz') || kt.includes('Yüksek anyon gap')) fail('normal AG örneği: ' + kt.slice(0, 300));
+kt = await kgSet({ ph: '7,30', pco2: 31, hco3: 15, na: 140, cl: 115, albumin: 2 });
+if (!kt.includes('Yüksek anyon gap metabolik asidoz') || !/10\s*·\s*15/.test(kt)) fail('albümin düzeltmesi: ' + kt.slice(0, 400));
+// d) Oksijenasyon: P/F 160, A-a 227 (PAO₂ 307); venözde hesaplanmaz
+kt = await kgSet({ ph: '7,40', pco2: 40, hco3: 24, po2: 80, fio2: 50, age: 60 });
+if (!kt.includes('Asit-baz değerleri normal aralıkta') || !/P\/F oranı\s*160/.test(kt) || !/A-a gradyanı\s*227 mmHg/.test(kt) || !kt.includes('PAO₂ 307')) fail('oksijenasyon: ' + kt.slice(0, 500));
+kt = await kgSet({ sample: 'v', ph: '7,40', pco2: 40, hco3: 24, po2: 40, fio2: 50 });
+if (kt.includes('P/F oranı') || !kt.includes('Venöz örnek')) fail('venöz örnekte P/F hesaplandı: ' + kt.slice(0, 300));
+// e) HHS: etkin osmolalite (BUN katılmaz), düzeltilmiş Na
+kt = await kgSet({ ph: '7,36', pco2: 38, hco3: 21, na: 140, glucose: 900, ure: 107, ketone: 1 });
+if (!kt.includes('HHS ile uyumlu') || !/Etkin osmolalite\s*330 mOsm\/kg/.test(kt) || !kt.includes('Hesaplanan (BUN ile) 347,9') || !kt.includes('152,8')) fail('HHS örneği: ' + kt.slice(0, 600));
+// f) İç tutarlılık uyarısı ve yazım hatası
+kt = await kgSet({ ph: '7,10', pco2: 40, hco3: 24 });
+if (!kt.includes('uyumsuz')) fail('HH uyumsuzluğu uyarısı yok: ' + kt.slice(0, 300));
+kt = await kgSet({ ph: '74', pco2: 40, hco3: 24 });
+if (!kt.includes('pH olası değer dışında')) fail('olası olmayan pH reddedilmedi: ' + kt.slice(0, 200));
+await noOverflow(E.p, 'kan gazı');
+await E.p.screenshot({ path: path.join(OUT, 'k-kangazi-mobile.png'), fullPage: true });
+step('Kan Gazı: kapalıyken yok; DKA (Winter, AG 28, delta 0,94, ağır), KOAH kronik kompanzasyon, normal / albüminle düzeltilmiş AG, P/F ve A-a, venöz örnek, HHS (etkin osmolalite BUN’suz, düzeltilmiş Na), iç tutarlılık ve yazım hatası');
+
+// Görüntüden okuma: sistem yöneticisi açar; anahtar şifreli saklanır, geri verilmez; sınır ağa çıkmadan uygulanır
+if (!/anahtarı geçersiz/.test(await apiErr(SA.p, 'sa.kg.cfg', { key: 'kisa' }))) fail('kısa anahtar kabul edildi');
+const fakeKey = 'sk-test-' + 'x'.repeat(40);
+let kgc = await apiCall(SA.p, 'sa.kg.cfg', { ocr_on: true, key: fakeKey, limit: 1, model: 'gpt-4.1-mini' });
+if (!kgc.kg.ocr_on || !kgc.kg.key_set || kgc.kg.limit !== 1) fail('okuma ayarı: ' + JSON.stringify(kgc.kg));
+const kgRow = phpJson(`require '${path.join(SITE, 'inc/mod_klinik.php').replace(/\\/g, '/')}'; echo json_encode(['v' => m_val("SELECT v FROM kx_cfg WHERE tool = 'kangazi' AND k = 'ocr_key'"), 'dec' => kg_dec((string)m_val("SELECT v FROM kx_cfg WHERE tool = 'kangazi' AND k = 'ocr_key'"))]);`);
+if (!kgRow.v || kgRow.v.includes('sk-test') || kgRow.dec !== fakeKey) fail('anahtar şifreli saklanmadı / çözülemedi');
+const sg = await apiCall(SA.p, 'sa.kx.get');
+if (JSON.stringify(sg).includes(kgRow.v) || JSON.stringify(sg).includes('sk-test') || !sg.kg.key_set) fail('anahtar panele sızdı');
+if ((await apiErr(A.p, 'sa.kg.cfg', { ocr_on: false })) === 'kabul') fail('birim yöneticisi okuma ayarını değiştirdi');
+kgi = await apiCall(E.p, 'kg.info');
+if (kgi.ocr !== true || kgi.left !== 1) fail('okuma açıkken bilgi: ' + JSON.stringify(kgi));
+if (!/Görüntü okunamadı/.test(await apiErr(E.p, 'kg.ocr', { img: 'data:image/gif;base64,R0lGOD' }))) fail('geçersiz görüntü kabul edildi');
+// Günlük sınır dolu: istek dış servise gitmeden reddedilir
+// Elif'in birimi ve kimliği: arayüzdeki hesaplamanın kullanım satırından
+const kgIns = phpJson(`m_q("INSERT INTO kx_usage (day, hid, tid, uid, tool, ev, n) SELECT day, hid, tid, uid, 'kangazi', 'ocr', 1 FROM kx_usage WHERE tool = 'kangazi' AND ev = 'calc' AND day = ? LIMIT 1", [date('Y-m-d')]); echo json_encode((int)m_val("SELECT COUNT(*) FROM kx_usage WHERE tool = 'kangazi' AND ev = 'ocr'"));`);
+if (kgIns !== 1) fail('kullanım satırı eklenemedi: ' + kgIns);
+const big = 'data:image/jpeg;base64,' + Buffer.alloc(3000, 7).toString('base64');
+const limErr = await apiErr(E.p, 'kg.ocr', { img: big });
+if (!/sınırınız \(1\) doldu/.test(limErr)) fail('günlük sınır uygulanmadı: ' + limErr);
+// Arayüz: kimlik onayı olmadan gönderilmez; okunan değerler alana yazılır ve işaretlenir (yanıt tarayıcıda taklit edilir, dış servise gidilmez)
+await apiCall(SA.p, 'sa.kg.cfg', { limit: 30 });
+await E.p.route(/api\.php\?action=kg\.ocr/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, fields: { ph: 7.21, pco2: 58, hco3: 22.6, lactate: 3.4, na: 138 }, pressure_unit: 'mmHg', glucose_unit: null, notes: [], left: 28 }) }));
+await E.p.reload();
+await E.p.locator('#kgOcr .kg-ocr').waitFor();
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+await E.p.setInputFiles('#kgOcr input[type=file]', { name: 'kg.png', mimeType: 'image/png', buffer: png });
+await expectText(E.p, 'hasta kimliği görünmediğini onaylayın');
+if ((await E.p.inputValue('#kg_ph')) !== '') fail('onaysız fotoğraf okundu');
+await E.p.check('#kgKvkk');
+await E.p.setInputFiles('#kgOcr input[type=file]', { name: 'kg.png', mimeType: 'image/png', buffer: png });
+await expectText(E.p, '5 değer okundu');
+if ((await E.p.inputValue('#kg_ph')) !== '7,21' || (await E.p.inputValue('#kg_pco2')) !== '58') fail('okunan değerler alana yazılmadı');
+if ((await E.p.locator('#kgForm .input.kg-read').count()) !== 5) fail('okunan alanlar işaretlenmedi');
+kt = await E.p.locator('#kgOut').innerText();
+if (!kt.includes('Respiratuvar asidoz') || !kt.includes('Laktat 3,4')) fail('okuma sonrası yorum: ' + kt.slice(0, 300));
+await E.p.fill('#kg_ph', '7,22');
+if ((await E.p.locator('#kgForm .input.kg-read').count()) !== 4) fail('düzeltilen alanın işareti kalkmadı');
+if (!/bugün kalan 28/.test(await E.p.locator('#kgOcr').innerText())) fail('kalan hak güncellenmedi');
+await E.p.unroute(/api\.php\?action=kg\.ocr/);
+await E.p.screenshot({ path: path.join(OUT, 'k-kangazi-ocr-mobile.png'), fullPage: true });
+// Sistem yöneticisi paneli: düğme ve pencere; anahtar silinince okuma kapanır
+await SA.p.goto(BASE + '#/sistem/klinik').catch(() => {});
+await apiCall(SA.p, 'sa.kg.cfg', { key: '' });
+kgi = await apiCall(E.p, 'kg.info');
+if (kgi.ocr !== false) fail('anahtar silinince okuma kapanmadı');
+if (!/kapalı/.test(await apiErr(E.p, 'kg.ocr', { img: big }))) fail('kapalı okuma istek kabul etti');
+step('Kan Gazı görüntüden okuma: yalnız sistem yöneticisi açar, anahtar şifreli ve panele sızmıyor, geçersiz görüntü ve günlük sınır dış servise gitmeden reddedildi, kimlik onayı zorunlu, okunan alanlar işaretli, anahtar silinince kapandı');
+
 // Temizlik: sonraki testler için aracı genelde kapat
 await A.p.goto(BASE + '#/');
-await apiCall(SA.p, 'sa.modules.save', { kind: 'all', id: 0, modules: { doz: 'off', hesap: 'off', karar: 'off', akademi: 'off' } });
+await apiCall(SA.p, 'sa.modules.save', { kind: 'all', id: 0, modules: { doz: 'off', hesap: 'off', karar: 'off', akademi: 'off', kangazi: 'off' } });
 await A.p.waitForTimeout(500);
 b = await rebootS(A.p).catch(async () => { await A.p.waitForLoadState(); return rebootS(A.p); }); // kapanınca açık sayfa yönlenebilir
-if (b.mods.doz !== false || b.mods.hesap !== false || b.mods.karar !== false || b.mods.akademi !== false) fail('genelde kapatınca kapanmadı');
+if (b.mods.doz !== false || b.mods.hesap !== false || b.mods.karar !== false || b.mods.akademi !== false || b.mods.kangazi !== false) fail('genelde kapatınca kapanmadı');
 
 // En sonda: birim kullanıcısı sistem uçlarını çağıramaz (401 istemcide oturum yenilemesi başlatır; bu yüzden son adım)
 if ((await apiErr(A.p, 'sa.kx.stats', {})) === 'kabul') fail('birim yöneticisi istatistikleri gördü');
