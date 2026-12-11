@@ -6,9 +6,17 @@
 
 const KB_SECTIONS = [
   ['when', 'Ne zaman', ''], ['avoid', 'Kaçının / kontrendikasyon', 'danger'], ['steps', 'Akış adımları', 'steps'], ['admin', 'Uygulama ve doz', ''],
-  ['prep', 'Hazırlama', ''], ['dil', 'Seyreltme / uyumlu sıvılar', ''], ['safety', 'Dikkat', 'warn'], ['mon', 'İzlem', ''], ['antidote', 'Antidot / geri çevirme', 'info'],
+  ['prep', 'Hazırlama', ''], ['dil', 'Seyreltme / uyumlu sıvılar', ''], ['mix', 'Etkileşim / geçimsizlik', ''], ['safety', 'Dikkat', 'warn'], ['mon', 'İzlem', ''], ['antidote', 'Antidot / geri çevirme', 'info'],
 ];
 const KB_TYPES = [['ilac', 'İlaç'], ['akis', 'Akış'], ['konu', 'Konu']];
+/** Her ilaç kaydında geçerli genel güvenlik ilkeleri (kayıtlarda tek tek tekrarlanmaz) */
+const KB_GENERAL = [
+  'Uygulama öncesi hasta kimliği, endikasyon, doz, maksimum doz, damar yolu, monitörizasyon ve kurum protokolü birlikte doğrulanmalıdır.',
+  'Hazırlama ve uygulama konsantrasyonu kurum pompa kütüphanesi, KÜB/KT ve kullanılan ticari preparata göre doğrulanmalıdır.',
+  'Ampul/flakon konsantrasyonu, toplam doz ve uygulama hızı etiketlenir; yüksek riskte çift kontrol uygulanır.',
+  'Aynı enjektör/hat içinde rutin karışım yapılmaz; geçimsizlik şüphesinde ayrı lümen ve flush kullanılır.',
+  'Monitörizasyon, hasta yanıtı ve advers etki izlemi zorunludur; kayıt tek başına order değildir.',
+];
 const KB_TYPE = Object.fromEntries(KB_TYPES);
 const KB_RANK = { g: 0, h: 1, t: 2 };
 const KB = { q: '', type: '', cat: '', sel: null, list: null, base: false };
@@ -118,8 +126,11 @@ function kbMainRender() {
       <span class="tiny faint">sürüm ${x.version} · ${x.by_unit || ''} · ${fmtRel(x.updated_at)}</span>${x.pending_id ? html`<span class="badge warn">Değişiklik onay bekliyor</span>` : ''}</div>
     ${d.summary ? html`<p class="kb-sum">${d.summary}</p>` : ''}
     ${kbSecHtml(d)}
+    ${d.type === 'ilac' ? html`<details class="kb-gen"><summary class="small">Tüm ilaçlar için genel güvenlik ilkeleri</summary><ul>${KB_GENERAL.map((l) => html`<li>${l}</li>`)}</ul></details>` : ''}
     ${(d.tags || []).length ? html`<div class="row wrap" style="gap:6px;margin-top:10px">${d.tags.map((t) => html`<span class="badge">${t}</span>`)}</div>` : ''}
-    ${d.ref ? html`<div class="kx-formula small"><b>Kaynak</b><div class="muted">${d.ref}</div></div>` : ''}
+    ${d.ref || (d.refs || []).length || d.evidence || d.reviewed ? html`<div class="kx-formula small"><b>Kaynak</b>${d.ref ? html`<div class="muted">${d.ref}</div>` : ''}
+      ${(d.refs || []).length ? html`<ul class="kb-refs">${d.refs.map((r) => html`<li>${r.url ? html`<a href="${r.url}" target="_blank" rel="noopener noreferrer">${r.label}</a>` : r.label}${r.note ? html` <span class="faint">· ${r.note}</span>` : ''}</li>`)}</ul>` : ''}
+      ${d.evidence || d.reviewed ? html`<div class="tiny faint" style="margin-top:6px">${d.evidence ? 'Kanıt: ' + d.evidence : ''}${d.evidence && d.reviewed ? ' · ' : ''}${d.reviewed ? 'Son gözden geçirme: ' + fmtDate(d.reviewed) : ''}</div>` : ''}</div>` : ''}
     ${x.base ? html`<div style="margin-top:10px"><button type="button" class="btn sm ghost" data-act="kb-base">${icon(KB.base ? 'chevD' : 'chevR', 'sm')}<span>${KB.base ? 'Üst kaydı gizle' : KX_SCOPE[x.base.scope] + ' kaydı göster (değişiklikten önceki)'}</span></button>
       ${KB.base ? html`<div class="kb-basebox">${x.base.data.summary ? html`<p class="kb-sum">${x.base.data.summary}</p>` : ''}${kbSecHtml(x.base.data)}</div>` : ''}</div>` : ''}
     <div class="row wrap" style="gap:6px;margin-top:12px">
@@ -170,6 +181,9 @@ function kbEntryForm({ title, item = null, base = null, scopes = [], sa = false,
       <div class="kb-fgrid">${KB_SECTIONS.map(([k, l]) => html`<label class="field"><span>${l}</span><textarea class="textarea" name="sec_${k}" rows="${k === 'steps' ? 5 : 3}">${((d.sec || {})[k] || []).join('\n')}</textarea></label>`)}</div>
       <div class="kx-3" style="grid-template-columns:1fr 2fr"><label class="field"><span>Etiketler <span class="faint">· virgülle</span></span><input class="input" name="tags" maxlength="300" value="${(d.tags || []).join(', ')}" placeholder="şok, vazopressör"></label>
         <label class="field"><span>Kaynak <span class="faint">· isteğe bağlı</span></span><input class="input" name="ref" maxlength="400" value="${d.ref || ''}" placeholder="Ör. Kılavuz adı, yılı"></label></div>
+      <label class="field"><span>Kaynak bağlantıları <span class="faint">· her satır “Ad | https://…”</span></span><textarea class="textarea" name="refs" rows="3">${(d.refs || []).map((r) => r.label + (r.url ? ' | ' + r.url : '')).join('\n')}</textarea></label>
+      <div class="kx-3" style="grid-template-columns:2fr 1fr"><label class="field"><span>Kanıt düzeyi <span class="faint">· isteğe bağlı</span></span><input class="input" name="evidence" maxlength="200" value="${d.evidence || ''}" placeholder="Ör. KÜB/KT + güncel kılavuz"></label>
+        <label class="field"><span>Son gözden geçirme</span><input class="input" type="date" name="reviewed" value="${d.reviewed || ''}"></label></div>
       <p class="tiny faint" style="margin:0">Hasta bilgisi yazmayın.${needOk ? ' Kaydettiğinizde sistem yöneticisinin onayına gider.' : ''}</p>
       <div class="small err hidden" data-err></div></form>`,
   foot: html`<button class="btn" data-close>Vazgeç</button><button class="btn primary" type="submit" form="kbForm">${needOk ? 'Onaya gönder' : 'Yayımla'}</button>` });
@@ -178,7 +192,11 @@ function kbEntryForm({ title, item = null, base = null, scopes = [], sa = false,
     submitForm(ev.currentTarget, async (fd) => {
       const sec = {};
       KB_SECTIONS.forEach(([k]) => { sec[k] = fd['sec_' + k] || ''; });
-      const data = { kind: 'entry', name: fd.name, type: fd.type, cat: fd.cat, sub: fd.sub, summary: fd.summary, sec, tags: fd.tags, ref: fd.ref };
+      // Kaynak bağlantıları: her satır "Ad | https://…"
+      const refs = String(fd.refs || '').split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const m = l.split('|'); const url = (m.length > 1 ? m.pop() : /^https?:/i.test(l) ? l : '').trim(); return { label: (m.length && url !== l ? m.join('|') : l).trim(), url }; });
+      const old = d.refs || [];
+      refs.forEach((r) => { const o = old.find((x) => x.url && x.url === r.url && x.label === r.label); if (o && o.note) r.note = o.note; });
+      const data = { kind: 'entry', name: fd.name, type: fd.type, cat: fd.cat, sub: fd.sub, summary: fd.summary, sec, tags: fd.tags, ref: fd.ref, refs, evidence: fd.evidence, reviewed: fd.reviewed };
       if (item) data.key = item.data.key; else if (base) data.key = base.data.key;
       const r = await onSave(data, fd.scope);
       m.close();

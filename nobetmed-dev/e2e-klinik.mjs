@@ -381,7 +381,7 @@ b = await rebootS(A.p);
 if (b.mods.karar !== true || b.perm.karar !== 'manage') fail('karar açılınca: ' + JSON.stringify([b.mods.karar, b.perm.karar]));
 // İçe aktarma: geçerli, hatalı, yinelenen
 const imp = [
-  { name: 'Noradrenalin', type: 'ilac', cat: 'Vazoaktif', sub: 'Vazopressör · α1 agonist', summary: 'Deneme kaydı.', sec: { when: ['Sıvıya dirençli hipotansiyon'], avoid: '- Düzeltilmemiş hipovolemi', prep: ['4 mg / 50 mL'], safety: ['Santral kateter tercih edilir', 'Ekstravazasyonda infüzyonu durdur'], mon: ['MAP, laktat'] }, tags: ['şok'], ref: 'Deneme kaynağı' },
+  { name: 'Noradrenalin', type: 'ilac', cat: 'Vazoaktif', sub: 'Vazopressör · α1 agonist', summary: 'Deneme kaydı.', sec: { when: ['Sıvıya dirençli hipotansiyon'], avoid: '- Düzeltilmemiş hipovolemi', prep: ['4 mg / 50 mL'], safety: ['Santral kateter tercih edilir', 'Ekstravazasyonda infüzyonu durdur'], mon: ['MAP, laktat'], mix: ['Alkali çözeltilerle aynı hattan verilmez'] }, tags: ['şok'], ref: 'Deneme kaynağı', refs: [{ label: 'Deneme kılavuzu', url: 'https://example.org/kilavuz', note: 'Kılavuz' }], evidence: 'Deneme kanıtı', reviewed: '2026-05-09' },
   { name: 'Anafilaksi akışı', type: 'akis', cat: 'Acil', sec: { steps: '1. Tetikleyiciyi kaldır\n2. Adrenalin IM\n3. Sıvı' } },
   { name: '', cat: 'X', sec: { when: ['a'] } },
   { name: 'Boş kayıt', cat: 'X' },
@@ -394,6 +394,8 @@ if (ir.added !== 0 || ir.skipped !== 1) fail('ikinci içe aktarma atlamadı: ' +
 ir = await apiCall(SA.p, 'sa.kx.import', { tool: 'karar', items: [Object.assign({}, imp[0], { summary: 'Güncellendi.' })], replace: 1 });
 if (ir.updated !== 1) fail('güncellemeli içe aktarma: ' + JSON.stringify(ir));
 if ((await apiErr(A.p, 'sa.kx.import', { tool: 'karar', items: imp })) === 'kabul') fail('birim yöneticisi içe aktardı');
+ir = await apiCall(SA.p, 'sa.kx.import', { tool: 'karar', items: [{ name: 'Kötü bağlantı', cat: 'X', sec: { when: ['a'] }, refs: [{ label: 'x', url: 'javascript:alert(1)' }] }, { name: 'Kötü tarih', cat: 'X', sec: { when: ['a'] }, reviewed: '09.05.2026' }] });
+if (ir.added !== 0 || ir.error_count !== 2) fail('geçersiz kaynak bağlantısı/tarih kabul edildi: ' + JSON.stringify(ir));
 if (!/zaten/.test(await apiErr(SA.p, 'sa.kx.save', { tool: 'karar', data: { name: 'Noradrenalin', cat: 'Vazoaktif', sec: { when: ['x'] } } }))) fail('aynı adlı ikinci genel kayıt kabul edildi');
 L = await apiCall(A.p, 'kx.list', { tool: 'karar' });
 const nk = L.items.find((x) => x.data.key === 'noradrenalin');
@@ -409,6 +411,10 @@ await A.p.click('[data-act=kb-pick][data-k=noradrenalin]');
 if (!/#\/klinik\/karar\/noradrenalin$/.test(A.p.url())) fail('adres güncellenmedi: ' + A.p.url());
 await A.p.locator('.kb-sec.kb-danger', { hasText: 'Düzeltilmemiş hipovolemi' }).waitFor();
 await A.p.locator('.kb-sec.kb-warn li', { hasText: 'Santral kateter' }).waitFor();
+await A.p.locator('.kb-sec', { hasText: 'Etkileşim / geçimsizlik' }).waitFor();
+if ((await A.p.locator('.kb-refs a[href="https://example.org/kilavuz"][rel~=noopener]').count()) !== 1) fail('kaynak bağlantısı gösterilmedi');
+if (!/Deneme kanıtı/.test(await A.p.locator('#kbMain').innerText())) fail('kanıt düzeyi gösterilmedi');
+if ((await A.p.locator('#kbMain .kb-gen').count()) !== 1) fail('ilaç kaydında genel güvenlik ilkeleri yok');
 await A.p.click('#kbMain [data-act=kb-fav]');
 if (!(await A.p.evaluate(() => (localStorage.getItem('nm-kb-fav') || '').includes('noradrenalin')))) fail('kişisel listeye eklenmedi');
 await A.p.locator('.kb-my summary').click();

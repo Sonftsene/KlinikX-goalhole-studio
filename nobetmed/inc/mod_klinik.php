@@ -17,7 +17,7 @@ declare(strict_types=1);
 const KX_TOOLS = ['doz' => 'Doz Hesaplama', 'hesap' => 'Hesaplayıcılar', 'karar' => 'Karar Rehberi'];
 /** Karar Rehberi kaydının bölümleri: anahtar => başlık (her biri satır listesi) */
 const KX_RB_SECTIONS = ['when' => 'Ne zaman', 'avoid' => 'Kaçının / kontrendikasyon', 'steps' => 'Akış adımları', 'admin' => 'Uygulama ve doz', 'prep' => 'Hazırlama',
-    'dil' => 'Seyreltme / uyumlu sıvılar', 'safety' => 'Dikkat', 'mon' => 'İzlem', 'antidote' => 'Antidot / geri çevirme'];
+    'dil' => 'Seyreltme / uyumlu sıvılar', 'mix' => 'Etkileşim / geçimsizlik', 'safety' => 'Dikkat', 'mon' => 'İzlem', 'antidote' => 'Antidot / geri çevirme'];
 const KX_RB_TYPES = ['ilac' => 'İlaç', 'akis' => 'Akış', 'konu' => 'Konu'];
 const KX_SCOPES = ['g' => 'Genel', 'h' => 'Hastane', 't' => 'Birim'];
 const KX_RANK = ['g' => 0, 'h' => 1, 't' => 2];
@@ -257,6 +257,22 @@ function kx_rb_check(array $d)
     }
     $o['tags'] = array_slice($tags, 0, 12);
     $o['ref'] = kx_txt($d['ref'] ?? '', 400);
+    // Bağlantılı kaynaklar: [{label, url, note}] — yalnız http(s)
+    $refs = [];
+    foreach (is_array($d['refs'] ?? null) ? $d['refs'] : [] as $r) {
+        if (!is_array($r)) continue;
+        $label = kx_txt($r['label'] ?? '', 150);
+        $url = trim((string)($r['url'] ?? ''));
+        if ($url !== '' && (!preg_match('~^https?://[^\s<>"]+$~i', $url) || strlen($url) > 500)) return 'Kaynak bağlantısı geçersiz: ' . ($label ?: $url);
+        if ($label === '' && $url === '') continue;
+        $refs[] = ['label' => $label !== '' ? $label : $url, 'url' => $url, 'note' => kx_txt($r['note'] ?? '', 200)];
+    }
+    if (count($refs) > 12) return 'En çok 12 kaynak eklenebilir.';
+    if ($refs) $o['refs'] = $refs;
+    $ev = kx_txt($d['evidence'] ?? '', 200);
+    if ($ev !== '') $o['evidence'] = $ev;
+    $rv = (string)($d['reviewed'] ?? '');
+    if ($rv !== '') { if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $rv)) return 'Gözden geçirme tarihi YYYY-AA-GG olmalı.'; $o['reviewed'] = $rv; }
     return [$name, $o];
 }
 

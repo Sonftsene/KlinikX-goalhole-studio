@@ -37,6 +37,7 @@ Bu dosya, önceki geliştirme sohbetinin özetidir. Yeni oturumda önce bunu, so
 - Önceki siteden ClinicCalc kodu okunamadı. Hesaplayıcılar yayımlanmış özgün formüllerden yeniden yazıldı; kapsam olarak eski sitenin listesi (87 anahtar) esas alındı.
 
 **5.2.0: Karar Rehberi.**
+- **Eski veri:** eski sitenin KararRehberiPro `_data/seed_data.php` dosyası (89 kayıt) yerelde içe aktarma JSON'una çevrildi (scratchpad tools/phparr.py: PHP dizisini çalıştırmadan okur; tools/krp2kb.py: dönüştürür). Dosya ve dönüştürücüler depoya KONMAZ. Eşleme: routes → admin (akışta steps), when_use → when, avoid, prep, diluents → dil, mixing → mix, safety; references + prospectus_url → refs; evidence_level → evidence; last_reviewed_at → reviewed. ≥20 kayıtta birebir tekrarlanan 5 genel satır atıldı → istemcide KB_GENERAL kutusu. Başlığında Akış/Yaklaşım geçenler ve algo_* → akis.
 - **Modül anahtarı `karar`:** `rehber` Telefon rehberinin anahtarı, karıştırmayın.
 - **İstemci:** assets/js/klinik-karar.js, sonradan yüklenir (kxLoadScript). Önek `kb`/`KB`; `kr` önekini kura.js kullanıyor, çakışma yüzünden ilk denemede sayfa açılmadı.
 - **Sunucu (mod_klinik.php):**

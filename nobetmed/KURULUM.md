@@ -1682,11 +1682,12 @@ Klinik Araçlar'a üçüncü araç: **Karar Rehberi**. Kayıt türleri: **İlaç
 - Uygulama ve doz
 - Hazırlama
 - Seyreltme
+- Etkileşim / geçimsizlik
 - Dikkat (sarı)
 - İzlem
 - Antidot
 
-Kayıtlarda etiket ve kaynak da bulunur.
+Kayıtlarda etiket, kaynak, kaynak bağlantıları (yalnız http/https, en çok 12), kanıt düzeyi ve son gözden geçirme tarihi de bulunur. İlaç kayıtlarının altında açılır bir **“Tüm ilaçlar için genel güvenlik ilkeleri”** kutusu vardır; bu ortak uyarılar kayıtlarda tek tek tekrarlanmaz.
 
 **Arama ve kullanım**
 - Ad, alt başlık, kategori ve etikette arama yapılır.
@@ -1705,7 +1706,8 @@ Kayıtlarda etiket ve kaynak da bulunur.
 
 **İçe aktarma (sistem yöneticisi):** Klinik › Karar Rehberi › Genel içerik › **İçe aktar**.
 - **Dosya:** JSON, kayıt dizisi ya da `{"items": [...]}`.
-- **Alanlar:** `name`, `type` (ilac / akis / konu), `cat`, `sub`, `summary`, `sec` (`when`, `avoid`, `steps`, `admin`, `prep`, `dil`, `safety`, `mon`, `antidote`; satır dizisi ya da satırlı metin), `tags`, `ref`, isteğe bağlı `key`.
+- **Alanlar:** `name`, `type` (ilac / akis / konu), `cat`, `sub`, `summary`, `sec` (`when`, `avoid`, `steps`, `admin`, `prep`, `dil`, `mix`, `safety`, `mon`, `antidote`; satır dizisi ya da satırlı metin), `tags`, `ref`, `refs` (`[{label, url, note}]`), `evidence`, `reviewed` (YYYY-AA-GG), isteğe bağlı `key`.
+- **Eski siteden aktarma:** eski Karar Rehberi'nin 89 kaydı (68 ilaç, 21 akış) bu biçime çevrilmiş bir dosya olarak sistem yöneticisine ayrıca verilir; depoda bulunmaz. Klinik içerik olduğu gibi aktarılır; yalnız her kayıtta birebir tekrarlanan beş genel uyarı satırı (yukarıdaki genel ilkeler kutusuna taşındı) ve içeriksiz kalıp özetler atılır.
 - **Sonuç:** kayıtlar genel düzeyde yayımlanır. Aynı adlı genel kayıt atlanır; “güncelle” işaretlenirse yeni sürüm olarak güncellenir. Hatalı satırlar nedeniyle listelenir.
 
 **İstatistik:** kaydın açılması kullanım sayılır. Klinik › Kullanım istatistikleri'nde “En çok açılan rehber kayıtları” tablosu vardır.

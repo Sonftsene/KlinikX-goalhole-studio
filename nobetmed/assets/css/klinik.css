@@ -172,3 +172,8 @@
 .kb-fgrid .field { margin: 0; }
 @media (max-width: 640px) { .kb-fgrid { grid-template-columns: minmax(0, 1fr); } }
 .tone-txt-amber { color: var(--c-amber); }
+.kb-refs { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; }
+.kb-refs a { color: var(--brand-text); overflow-wrap: anywhere; }
+.kb-gen { margin-top: 12px; padding: 8px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border); }
+.kb-gen summary { cursor: pointer; font-weight: 600; color: var(--text-2); }
+.kb-gen ul { margin: 8px 0 2px; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; line-height: 1.5; }
