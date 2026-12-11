@@ -1,4 +1,5 @@
 // 4.23: destek talepleri — e2e.mjs ve e2e-tenant.mjs (sistem yöneticisi hesabı) SONRASI, çok birimli (SQLite) kurulumda.
+import { fileURLToPath } from 'node:url'; // Windows'ta da doğru yol (pathname /D:/… verir)
 // Üye konuya göre ayrılır (teknik → sistem yöneticisi, birim konusu → birim sorumlusu), sorumlu (yönetici/yayıncı) sistem yöneticisine yazar,
 // birim sorumlusu iletir, sistem yöneticisi yanıtlar / iç not / birime aktarır / hazır yanıt; giriş yapamayan kişi giriş ekranından yazar.
 //   node e2e-destek.mjs http://localhost:8240/ <çıktı klasörü> <site klasörü>
@@ -14,7 +15,7 @@ const { chromium } = require('playwright');
 const BASE = process.argv[2] || 'http://localhost:8240/';
 const OUT = process.argv[3] || '.';
 const SITE = process.argv[4];
-const DEV = path.dirname(new URL(import.meta.url).pathname);
+const DEV = path.dirname(fileURLToPath(import.meta.url));
 const errors = [];
 const step = (s) => console.log('✓', s);
 const fail = (s) => { errors.push(s); console.log('✗', s); };

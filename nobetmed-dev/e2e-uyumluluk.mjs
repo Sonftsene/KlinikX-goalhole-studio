@@ -1,9 +1,10 @@
 // Eski iPhone / Safari uyumluluğu (4.31.4): iOS 15 – 16.3'te dosyanın tamamını ya da bir özelliği bozan yazımlar yasak.
+import { fileURLToPath } from 'node:url'; // Windows'ta da doğru yol (pathname /D:/… verir)
 // Örn. düzenli ifadede geriye bakma (?<! … ) iOS 16.4 öncesinde sözdizimi hatasıdır: dosya hiç çalışmaz (İstekler sekmesi kayboluyordu).
 //   node e2e-uyumluluk.mjs <adres> <çıktı> <site klasörü>
 import fs from 'node:fs';
 import path from 'node:path';
-const SITE = process.argv[4] || path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'nobetmed');
+const SITE = process.argv[4] || path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'nobetmed');
 const files = [...fs.readdirSync(path.join(SITE, 'assets/js')).filter((f) => f.endsWith('.js')).map((f) => path.join(SITE, 'assets/js', f)), path.join(SITE, 'sw.js'), path.join(SITE, 'assets/theme.js')];
 const rules = [
   [/\(\?<[=!]/, 'düzenli ifadede geriye bakma (lookbehind) — iOS 16.4'],

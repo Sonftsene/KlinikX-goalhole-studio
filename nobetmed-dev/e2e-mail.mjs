@@ -1,4 +1,5 @@
 // E-posta, ilk yönetici ve gizlilik testleri.
+import { fileURLToPath } from 'node:url'; // Windows'ta da doğru yol (pathname /D:/… verir)
 // Önce: config.php içinde INITIAL_ADMIN_* dolu bir kopya ve sahte SMTP sunucusu (fake-smtp.py) çalışıyor olmalı.
 // ADMIN_EMAIL=... ADMIN_PASS=... node e2e-mail.mjs <site adresi> <eml klasörü> <smtp portu> <ekran görüntüsü klasörü>
 import { createRequire } from 'node:module';
@@ -14,7 +15,7 @@ const SMTP_PORT = process.argv[4] || '2525';
 const OUT = process.argv[5] || '.';
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'yonetici@ornek.com';
 const ADMIN_PASS = process.env.ADMIN_PASS || 'GeciciSifre1!';
-const FX = path.join(path.dirname(new URL(import.meta.url).pathname), 'fixtures');
+const FX = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
 const errors = [];
 const step = (s) => console.log('✓', s);
 const check = (cond, msg) => { if (!cond) errors.push(msg); };

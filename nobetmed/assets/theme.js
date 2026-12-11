@@ -18,7 +18,7 @@
   // Hız: yazı tipi sayfa çizimini bekletmesin (sonradan yüklenir, o ana dek sistem yazı tipi)
   try {
     var fl = document.createElement('link'); fl.rel = 'stylesheet';
-    fl.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap';
+    fl.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap';
     document.head.appendChild(fl);
   } catch (e) { /* */ }
   // Hız: açılış verisi (boot) uygulama dosyaları yüklenirken paralel istenir; main.js start() bunu kullanır

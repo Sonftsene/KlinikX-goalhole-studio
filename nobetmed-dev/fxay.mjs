@@ -1,11 +1,12 @@
 // Test listelerini içinde bulunulan aya taşır (fixay.py). Testler “bugün / yarın kim nöbette” gibi adımlarda gerçek
+import { fileURLToPath } from 'node:url'; // Windows'ta da doğru yol (pathname /D:/… verir)
 // tarihe bakar; sabit Kasım 2026 listeleri ay değişince boş kalır. Nöbet günü 08:00’de başladığı için ay, (şimdi − 8 saat) ayıdır.
 //   import { fxMonth } from './fxay.mjs'; path = fxMonth('personel-nobet-kasim-2026.xlsx')
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-const DIR = path.dirname(new URL(import.meta.url).pathname);
+const DIR = path.dirname(fileURLToPath(import.meta.url));
 export function fxYm(now = new Date()) {
   const d = new Date(now.getTime() - 8 * 3600e3);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;

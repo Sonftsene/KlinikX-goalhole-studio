@@ -1,8 +1,9 @@
 // Canlı önizleme sayfasını üretir: node build-preview.mjs <çıktı.html>
+import { fileURLToPath } from 'node:url'; // Windows'ta da doğru yol (pathname /D:/… verir)
 // Uygulamanın gerçek CSS/JS dosyalarını tek sayfada birleştirir ve sunucu yerine demo-api.js kullanır.
 import fs from 'node:fs';
 import path from 'node:path';
-const here = path.dirname(new URL(import.meta.url).pathname);
+const here = path.dirname(fileURLToPath(import.meta.url));
 const app = path.join(here, '..', 'nobetmed', 'assets');
 const out = process.argv[2] || path.join(here, 'nobetmed-onizleme.html');
 // İsteğe bağlı: node build-preview.mjs cikti.html <klasör> — o klasördeki .xlsx dosyaları nöbet listesi olarak kullanılır

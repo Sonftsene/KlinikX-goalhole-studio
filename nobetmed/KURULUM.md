@@ -1804,3 +1804,15 @@ Telefonda (ekran 900 px ve altı) Klinik Araçlar daha az kaydırma ve daha az y
 - **Kan Gazı:** Asit-baz grubu açık, diğer gruplar ("isteğe bağlı") kapalı gelir; dokununca açılır. Fotoğraftan okunan değer olan grup kendiliğinden açılır.
 - **Alt sonuç çubuğu:** Hesaplayıcılar ve Kan Gazı'nda sonuç ekranın dışında kalınca altta renkli küçük bir çubuk sonucu gösterir (ör. "Sonuç · Respiratuvar asidoz…"); dokununca sonuca kaydırır, sonuç göründüğünde kaybolur.
 
+## 122. Cam görünüm (5.9.0)
+
+Sitenin görünümü yenilendi; açık ve koyu temada aynı düzen:
+
+- **Zemin ve kartlar:** açık temada açık gri-mavi zemin üstünde yumuşak renk bulutları, kartlar yarı saydam (cam). Koyu temada gece mavisi zemin. Üst çubuk ve telefondaki alt menü arkasını bulanıklaştırır. Cihazda "saydamlığı azalt" açıksa düz yüzeyler, "hareketi azalt" açıksa kıpırtısız zemin kullanılır.
+- **Vurgu rengi:** varsayılan mor → mavi geçiş (birincil düğmeler, seçili sekmeler, takvimde bugün). Görünüm ayarlarında renk paleti seçen kişide palet rengi korunur; zemin bulutları da o renge döner.
+- **Ana sayfa:** tarih üstte, altında karşılama ve ikinci satırda **"2 gün sonra nöbettesin"** (Bugün / Yarın / Şu an nöbettesin). Sıradaki nöbet koyu kapsülde, yeşil canlı noktayla. Altında **aylık özet halkası**: bu ayın nöbet saati / gereken saat (Takvimim'deki aylık hesapla aynı; resmî tatil ve izin düşülür), nöbet sayısı, tamamlanan nöbetler ve fazla mesai ya da eksik saat. Halkaya dokununca Takvimim açılır. Bu ay nöbeti olmayan kişide halka görünmez.
+- **Kısayollar:** yönetici "Ana sayfa düzeni" kaydetmediyse renkli büyük simgeler varsayılandır. "Standart" düzen kaydedilmişse eskisi gibi küçük düğmeler kalır.
+- **Telefon alt menüsü:** seçili sekmenin simgesi renkli yuvarlak zeminde, yazılar okunaklı; sütunlar düğme sayısına göre eşit bölünür (yazı paylaşımı kapalıyken sağda boşluk kalmaz). Menü kutucuklarında da renkli simgeler.
+- Tarayıcı çubuğu rengi (theme-color) yeni vurgu rengidir. Yazı tipi Inter (400–800).
+
+  - Test: e2e-klinik, e2e-tema, e2e-prefs, e2e-anasayfa, e2e-tasarim, e2e-duzen, audit-mobil.

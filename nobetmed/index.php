@@ -36,7 +36,7 @@ $boot = json_encode(['v' => $v, 'csrf' => $_SESSION['csrf'], 'share' => (string)
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
-  <meta name="theme-color" content="#1f8f80">
+  <meta name="theme-color" content="#5b47f0">
   <title><?= htmlspecialchars($org !== '' ? $org . ' · dupcii' : 'dupcii') ?></title>
   <meta name="description" content="<?= htmlspecialchars($ogDesc) ?>">
   <?= nm_og_tags($ogTitle, $ogDesc) ?>
@@ -47,7 +47,7 @@ $boot = json_encode(['v' => $v, 'csrf' => $_SESSION['csrf'], 'share' => (string)
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="assets/app.css?v=<?= $v ?>">
-<?php foreach (['placement', 'requests', 'market', 'prefs', 'sohbet', 'klinik'] as $css): ?>
+<?php foreach (['placement', 'requests', 'market', 'prefs', 'sohbet', 'klinik', 'cam'] as $css): ?>
   <link rel="stylesheet" href="assets/css/<?= $css ?>.css?v=<?= $v ?>">
 <?php endforeach; ?>
   <script id="nm-boot" type="application/json"><?= $boot ?></script>

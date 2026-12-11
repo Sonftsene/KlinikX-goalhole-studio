@@ -1,4 +1,5 @@
 // Listede aylar (4.48.0): ay ekleme, güncel ay, sıradaki ay, geçmiş aylar, ayı kaldırma, dosyadaki ayı sorma — uydurma verilerle.
+import { fileURLToPath } from 'node:url'; // Windows'ta da doğru yol (pathname /D:/… verir)
 // e2e.mjs ... e2e-prefs.mjs SONRASI aynı sitede çalışır:
 //   node e2e-listeay.mjs http://localhost:8240/ <çıktı klasörü> <site klasörü>
 import { createRequire } from 'node:module';
@@ -7,7 +8,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const BASE = process.argv[2] || 'http://localhost:8240/';
 const OUT = process.argv[3] || '.';
-const FX = path.join(path.dirname(new URL(import.meta.url).pathname), 'fixtures');
+const FX = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
 const errors = [];
 const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP localhost 127.0.0.1'] });
 const step = (s) => console.log('✓', s);

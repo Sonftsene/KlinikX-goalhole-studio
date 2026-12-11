@@ -156,8 +156,9 @@ function heroHtml() {
   const now = new Date();
   const pend = (c.pending_posts || 0) + (isAdmin() ? c.pending_users || 0 : 0);
   return html`<section class="hero" data-home="hero">
-    <div class="hero-head"><div><h1>${greeting()}, ${first}${typeof proGreetHtml === 'function' ? proGreetHtml() : ''}</h1><p>${now.getDate()} ${TR_MONTHS[now.getMonth()]} ${now.getFullYear()}, ${TR_DAYS[now.getDay()]}</p></div></div>
+    <div class="hero-head"><div><h1>${greeting()}, ${first}${typeof proGreetHtml === 'function' ? proGreetHtml() : ''}<span class="hero-when" id="heroWhen"></span></h1><p>${now.getDate()} ${TR_MONTHS[now.getMonth()]} ${now.getFullYear()}, ${TR_DAYS[now.getDay()]}</p></div></div>
     <a class="hero-shift" id="heroShift" href="#/nobetim"><span class="hs-ico tone-slate">${icon('calendar')}</span><span class="grow"><span class="skel" style="display:block;height:18px;width:62%"></span><span class="skel" style="display:block;height:13px;width:40%;margin-top:8px"></span></span></a>
+    <a class="hero-sum" id="heroSum" href="#/nobetim"></a>
     ${heroChipsBig() ? html`<div class="hc-card"><div class="hc-head"><h2>Kısayollar</h2>${chipCanEdit() ? html`<button type="button" class="hc-edit" data-act="chips-edit">Düzenle</button>` : ''}</div>
       <div class="${heroChipsCls()}" style="${heroChipsStyle()}" data-home="chips">${heroChipsHtml()}</div></div>`
     : html`<div class="${heroChipsCls()}" style="${heroChipsStyle()}" data-home="chips">${heroChipsHtml()}</div>`}
@@ -212,7 +213,8 @@ function heroChipsHtml() {
   return html`${chipList().map(one)}${chipCanEdit() ? html`<button type="button" class="hchip ghost" data-act="chips-edit" aria-label="Kısayolları düzenle" title="Kısayolları düzenle">${icon('edit', 'sm')}</button>` : ''}`;
 }
 /** Büyük kısayollar (4.62.0 tasarım): renkli simge kutusu + kısa ad; sayı simgenin köşesinde rozet */
-function heroChipsBig() { const L = S.ui_layout; return !!(L && L.chips_big); }
+// 5.9.0: yönetici düzen kaydetmediyse renkli büyük simgeler varsayılan; “Standart” düzeni seçen birimde küçük düğmeler kalır
+function heroChipsBig() { const L = S.ui_layout; return !L || !!L.chips_big; }
 const HC_TINT = ['v', 'b', 'g', 'o', 'p', 't'];
 function hcTint(id, label) {
   const k = trLower(String(label || id));
@@ -227,13 +229,15 @@ function hcTint(id, label) {
 }
 function heroTilesHtml(cat, pend) {
   const c = S.counts;
-  const tile = (href, act, ic, label, n, tint) => {
-    const inner = html`<span class="hc-ic t-${tint}">${ic}${n ? html`<span class="hc-badge">${n > 99 ? '99+' : n}</span>` : ''}</span><span class="hc-l">${label}</span>`;
+  // key: canlı sayı (data-count) — sayı değişince rozet de güncellenir, 0 olunca gizlenir (5.9.0)
+  const tile = (href, act, ic, label, n, tint, key) => {
+    const badge = key ? html`<span class="hc-badge" data-count="${key}"${n ? '' : raw(' hidden')}>${n > 99 ? '99+' : n || 0}</span>` : n ? html`<span class="hc-badge">${n > 99 ? '99+' : n}</span>` : '';
+    const inner = html`<span class="hc-ic t-${tint}">${ic}${badge}</span><span class="hc-l">${label}</span>`;
     return act ? html`<button type="button" class="hchip hc-tile" data-act="${act}" data-filter="unread">${inner}</button>` : html`<a class="hchip hc-tile" href="${href}">${inner}</a>`;
   };
   const one = (id) => {
-    if (id === 'todo') return tile('#/okunacak', '', icon(c.todo ? 'alert' : 'checkCircle'), 'Okunacak', c.todo, 'p');
-    if (id === 'unread') return tile('', 'feed-filter', icon('bell'), 'Yeni içerik', c.unread, 'p');
+    if (id === 'todo') return tile('#/okunacak', '', icon(c.todo ? 'alert' : 'checkCircle'), 'Okunacak', c.todo, 'p', 'todo');
+    if (id === 'unread') return tile('', 'feed-filter', icon('bell'), 'Yeni içerik', c.unread, 'p', 'unread');
     if (id === 'pend') return (isPublisher() || canPublishPost()) && pend ? tile(c.pending_posts ? '#/yonetim/onaylar' : '#/yonetim/kullanicilar', '', icon('inbox'), 'Onay bekleyen', pend, 'o') : '';
     const x = cat.find((k) => k.id === id);
     if (!x || !x.href) return '';
@@ -242,7 +246,7 @@ function heroTilesHtml(cat, pend) {
   return html`${chipList().map(one)}`;
 }
 /** Büyük kısayol kutuları: boyut (s/m/l/xl) ve telefonda yan yana kutu sayısı — yöneticinin “Herkes için ana sayfa” ayarı (4.56.0) */
-function heroChipsCls() { const L = S.ui_layout; return 'hero-chips' + (L && L.chips_big ? ' big hs-' + (L.chips_size || 'm') + (L.chips_cols ? ' hs-cols' : '') : ''); }
+function heroChipsCls() { const L = S.ui_layout; return 'hero-chips' + (heroChipsBig() ? ' big hs-' + ((L && L.chips_size) || 'm') + (L && L.chips_cols ? ' hs-cols' : '') : ''); }
 function heroChipsStyle() { const L = S.ui_layout; return L && L.chips_big && L.chips_cols ? '--hc-cols:' + L.chips_cols : ''; }
 function heroChipsRefresh() { const el = $('[data-home="chips"]'); if (el) { el.className = heroChipsCls(); el.setAttribute('style', heroChipsStyle()); setHTML(el, heroChipsHtml()); } }
 ACT['chips-edit'] = () => {
@@ -355,10 +359,59 @@ function heroShiftHtml(my) {
   return hsCard('next', 'Sıradaki nöbet · ' + when, n.code, dateLabel(n.date).replace(/^(Bugün|Yarın) · /, ''), nDesc + monthTxt,
     sp && d <= 1 && sp[0] > Date.now() ? html`<small>başlamasına</small><b>${hsDur(sp[0] - Date.now())}</b>` : '');
 }
+/** Karşılamanın ikinci satırı: “2 gün sonra nöbettesin” (5.9.0) */
+function heroWhenHtml(my) {
+  const ent = (my && my.has_data && my.entries) || [];
+  if (!ent.length) return '';
+  if (currentShift(ent)) return html`<b>Şu an</b> nöbettesin`;
+  const n = nextShift(ent);
+  if (!n) return '';
+  const d = daysUntil(n.date);
+  return d <= 0 ? html`<b>Bugün</b> nöbettesin` : d === 1 ? html`<b>Yarın</b> nöbettesin` : html`<b>${d} gün sonra</b> nöbettesin`;
+}
+/** Aylık özet halkası (5.9.0): bu ayın nöbet saati / gereken saat (Takvimim’deki hesapla aynı), tamamlanan nöbetler */
+function heroSumHtml(my) {
+  const ent = (my && my.has_data && my.entries) || [];
+  const now = new Date(), y = now.getFullYear(), mo = now.getMonth() + 1, pre = `${y}-${pad(mo)}`, today = ymd(now);
+  const mon = ent.filter((e) => e.kind === 'shift' && e.date && e.date.startsWith(pre));
+  if (!mon.length || typeof summarizeMonth !== 'function') return '';
+  const sm = summarizeMonth(ent, y, mo, holidayMapOrNull());
+  if (!sm || !sm.shifts) return '';
+  const seen = new Set();
+  let done = 0;
+  mon.forEach((e) => {
+    const k = e.date + '|' + e.code;
+    if (seen.has(k)) return;
+    seen.add(k);
+    const sp = hsSpan(e);
+    if (sp ? sp[1] <= now : e.date < today) done++;
+  });
+  done = Math.min(done, sm.shifts);
+  const num = (x) => String(Math.round(x * 10) / 10).replace('.', ',');
+  const req = sm.requiredHours > 0 ? sm.requiredHours : 0;
+  const frac = req ? Math.min(1, sm.hours / req) : done / sm.shifts;
+  const dash = Math.round(345.6 * frac * 10) / 10;
+  const ot = req ? Math.round(sm.overtime * 10) / 10 : null;
+  return html`<svg class="hsum-ring" viewBox="0 0 124 124" role="img" aria-label="${num(sm.hours)} saat${req ? ' / ' + num(req) + ' saat' : ''}">
+      <defs><linearGradient id="hsumG" x1="0" y1="0" x2="1" y2="1"><stop class="a" offset="0"/><stop class="b" offset=".55"/><stop class="c" offset="1"/></linearGradient></defs>
+      <circle class="tr" cx="62" cy="62" r="55" fill="none" stroke-width="12"/>
+      <circle class="v" cx="62" cy="62" r="55" fill="none" stroke="url(#hsumG)" stroke-width="12" stroke-linecap="round" stroke-dasharray="${dash} 345.6" transform="rotate(-90 62 62)"/>
+      <text x="62" y="64" text-anchor="middle" font-size="30" font-weight="700" letter-spacing="-1">${num(sm.hours)}</text>
+      <text class="s" x="62" y="84" text-anchor="middle" font-size="11.5" font-weight="500">${req ? '/ ' + num(req) + ' sa' : 'saat'}</text></svg>
+    <span class="hsum-rows"><span class="hsum-t">${TR_MONTHS[mo - 1]} özeti</span>
+      <span class="hsum-r"><span>Nöbet</span><b>${sm.shifts}</b></span>
+      <span class="hsum-r"><span>Tamamlanan</span><b>${done} / ${sm.shifts}</b></span>
+      ${ot === null ? '' : ot > 0 ? html`<span class="hsum-r"><span>Fazla mesai</span><b class="up">+${num(ot)} sa</b></span>` : ot < 0 ? html`<span class="hsum-r"><span>Eksik saat</span><b>${num(-ot)} sa</b></span>` : html`<span class="hsum-r"><span>Gereken saat</span><b>Tamam</b></span>`}
+    </span>`;
+}
 async function loadHomeExtras() {
   const [my, day] = await Promise.all([loadMyShifts(true), api('shifts.day', { date: ymd(new Date()) }).catch(() => null)]);
   const k = $('#heroShift');
   if (k) setHTML(k, heroShiftHtml(my));
+  const hw = $('#heroWhen');
+  if (hw) setHTML(hw, heroWhenHtml(my));
+  const hsu = $('#heroSum');
+  if (hsu) setHTML(hsu, heroSumHtml(my));
   if (k && typeof mountCountdown === 'function') mountCountdown(k, my);
   const tc = $('#todayCard');
   if (tc && day) setHTML(tc, todayCardHtml(day, true));

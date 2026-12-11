@@ -1,4 +1,5 @@
 // Uçtan uca test: node e2e.mjs http://127.0.0.1:8088/ <çıktı klasörü>
+import { fileURLToPath } from 'node:url'; // Windows'ta da doğru yol (pathname /D:/… verir)
 import { createRequire } from 'node:module';
 import { fxMonth, fxYm } from './fxay.mjs'; // listeler içinde bulunulan aya taşınır
 const require = createRequire(import.meta.url);
@@ -6,7 +7,7 @@ const { chromium } = require('playwright');
 import path from 'node:path';
 const BASE = process.argv[2] || 'http://127.0.0.1:8088/';
 const OUT = process.argv[3] || '.';
-const DIR = path.dirname(new URL(import.meta.url).pathname);
+const DIR = path.dirname(fileURLToPath(import.meta.url));
 const FX = path.join(DIR, 'fixtures');
 import fs from 'node:fs';
 import os from 'node:os';

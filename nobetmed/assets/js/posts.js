@@ -225,7 +225,7 @@ async function refreshCounts() {
     S.counts = r.counts;
     renderNav();
     updateNotifBadge();
-    $$('[data-count]').forEach((el) => { el.textContent = S.counts[el.dataset.count] || 0; });
+    $$('[data-count]').forEach((el) => { const n = S.counts[el.dataset.count] || 0; if (el.classList.contains('hc-badge')) { el.textContent = n > 99 ? '99+' : n; el.hidden = !n; } else el.textContent = n; });
     if (FEED && document.body.contains(FEED.host) && !FEED.loading) renderFeed();
   } catch (e) { /* sessiz */ }
 }

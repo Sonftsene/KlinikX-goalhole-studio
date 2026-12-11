@@ -140,7 +140,8 @@ try {
   await M.p.reload(); await M.p.waitForFunction(() => typeof S !== 'undefined' && S.me);
   await homeReady(M.p);
   // “+” yalnız içerik ekleyebilen üyede (4.62.0: üyeler başlangıçta ekleyemez)
-  if (await M.p.locator('.hero-chips.big').count() || (await vis(M.p, '#bottomNav .plus')) !== (await M.p.evaluate(() => canCompose()))) fail('düzen kaldırılınca eski hâline dönmedi');
+  // 5.9.0: düzen yokken varsayılan renkli büyük kısayollar (Sade’nin kilidi ve gizlemeleri kalkar)
+  if (!(await M.p.locator('.hero-chips.big').count()) || (await vis(M.p, '#bottomNav .plus')) !== (await M.p.evaluate(() => canCompose()))) fail('düzen kaldırılınca eski hâline dönmedi');
   if (!(await M.p.locator('[data-act=chips-edit]').count())) fail('düzen kaldırılınca kısayol düzenleme geri gelmedi');
   step('herkes için düzen kaldırıldı: kısayol düzenleme, “+” ve üst simgeler geri geldi');
 } catch (e) {

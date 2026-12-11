@@ -1,4 +1,5 @@
 // Tanıtım + yasal sayfalar, aydınlatma metni, Verilerim (KVKK), sunucu dışı yedek (4.17) — uçtan uca.
+import { fileURLToPath } from 'node:url'; // Windows'ta da doğru yol (pathname /D:/… verir)
 // Çok birimli (SQLite) kurulumda e2e-tenant / e2e-hastane SONRASI; tek birimli (MySQL) kurulumda temel testlerden sonra çalışır.
 //   node e2e-yasal.mjs http://localhost:8240/ <çıktı klasörü> <site klasörü>
 import { createRequire } from 'node:module';
@@ -12,7 +13,7 @@ const { chromium } = require('playwright');
 const BASE = process.argv[2] || 'http://localhost:8240/';
 const OUT = process.argv[3] || '.';
 const SITE = process.argv[4];
-const DEV = path.dirname(new URL(import.meta.url).pathname);
+const DEV = path.dirname(fileURLToPath(import.meta.url));
 const errors = [];
 const step = (s) => console.log('✓', s);
 const fail = (s) => { errors.push(s); console.log('✗', s); };

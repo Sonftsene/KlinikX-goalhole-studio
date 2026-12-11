@@ -1,4 +1,5 @@
 // Liste adı ↔ hesap kalıcı bağı, bağlı adın korunması, ana sayfa kısayolları, kura silme kuralı (4.44.0) — uydurma verilerle.
+import { fileURLToPath } from 'node:url'; // Windows'ta da doğru yol (pathname /D:/… verir)
 // e2e.mjs ... e2e-prefs.mjs SONRASI aynı sitede çalışır (elif@test.com şifresi orada değişir):
 //   node e2e-adbag.mjs http://localhost:8240/ <çıktı klasörü> <site klasörü>
 import { createRequire } from 'node:module';
@@ -110,7 +111,7 @@ try {
   await A.p.locator('#mdCard .md-styles').waitFor({ timeout: 10000 });
   await A.p.click('#mdCard [data-act=md-style][data-k=bant]');
   await A.p.click('#mdCard [data-act=md-col][data-c="#1d4ed8"]');
-  await A.p.setInputFiles('#mdCard input[data-change=md-logo]', path.join(path.dirname(new URL(import.meta.url).pathname), 'fixture.png'));
+  await A.p.setInputFiles('#mdCard input[data-change=md-logo]', path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixture.png'));
   await expectText(A.p, 'E-posta logosu yüklendi');
   await A.p.locator('#mdCard .md-logo img').waitFor();
   await A.p.evaluate(() => { const r = document.querySelector('#mdCard [data-input=md-w]'); r.value = '90'; r.dispatchEvent(new Event('input', { bubbles: true })); });

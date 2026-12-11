@@ -1,4 +1,5 @@
 // Birim değiştirme (4.63.0) — uydurma verilerle.
+import { fileURLToPath } from 'node:url'; // Windows'ta da doğru yol (pathname /D:/… verir)
 // e2e.mjs, e2e-features.mjs, e2e-tenant.mjs SONRASI aynı sitede çalışır (sistem yöneticisi orada açılır):
 //   node e2e-tasima.mjs http://localhost:8240/ <çıktı klasörü> <site klasörü>
 // Kurgu: sistem yöneticisi iki hastanede üç birim açar (Kaynak Servis, Hedef Servis — aynı hastane; Uzak Servis — başka hastane).
@@ -101,7 +102,7 @@ try {
   // fotoğraf (dosya + kayıt) — taşınınca yeni birimin klasörüne kopyalanmalı
   const avName = 'a1b2c3d4e5f60718.png';
   const kUp = path.join(SITE, 'uploads/b', K, 'avatars'); fs.mkdirSync(kUp, { recursive: true });
-  fs.copyFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), 'fixture.png'), path.join(kUp, avName));
+  fs.copyFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixture.png'), path.join(kUp, avName));
   php(`q('UPDATE users SET avatar = ? WHERE id = ?', ['${avName}', ${idDeniz}]);`, K);
   // açık değişim teklifi: taşınınca kapanmalı
   php(`q("INSERT INTO swap_requests (roster_id, kind, from_user, from_name, from_date, from_code, to_name, status, created_at) VALUES (1, 'swap', ${idDeniz}, 'Deniz Aksoy', '2030-01-05', 'N', 'Ece Tan', 'pending', ?)", [now()]);`, K);

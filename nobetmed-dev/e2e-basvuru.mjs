@@ -1,4 +1,5 @@
 // Birim açma başvurusu ve doğrulama (4.16) — uçtan uca.
+import { fileURLToPath } from 'node:url'; // Windows'ta da doğru yol (pathname /D:/… verir)
 // e2e-tenant.mjs ve e2e-hastane.mjs SONRASI aynı sitede çalışır (sistem yöneticisi, ana birim ve Dahiliye birimi orada açılır).
 // Ana birime sahte SMTP sunucusu (fake-smtp.py) bağlanır; doğrulama kodları ve bildirim e-postaları oradan okunur. Sonunda ayarlar geri alınır.
 //   node e2e-basvuru.mjs http://localhost:8240/ <çıktı klasörü> <site klasörü>
@@ -13,7 +14,7 @@ const { chromium } = require('playwright');
 const BASE = process.argv[2] || 'http://localhost:8240/';
 const OUT = process.argv[3] || '.';
 const SITE = process.argv[4];
-const DEV = path.dirname(new URL(import.meta.url).pathname);
+const DEV = path.dirname(fileURLToPath(import.meta.url));
 const errors = [];
 const step = (s) => console.log('✓', s);
 const fail = (s) => { errors.push(s); console.log('✗', s); };

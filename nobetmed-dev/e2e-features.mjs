@@ -1,4 +1,5 @@
 // Yeni özelliklerin uçtan uca testi. e2e.mjs'den SONRA aynı sunucuda çalıştırılır:
+import { fileURLToPath } from 'node:url'; // Windows'ta da doğru yol (pathname /D:/… verir)
 //   node e2e-features.mjs http://localhost:8088/ <çıktı klasörü> <site klasörü>
 // (localhost: parmak izi/passkey testi IP adresinde çalışmaz)
 import { createRequire } from 'node:module';
@@ -88,7 +89,7 @@ step(`nöbetlerim: ${days} gün, ay özeti "${stat.replace(/\s+/g, ' ')}", ICS $
 
 // 3) Profil: fotoğraf, ünvan, telefon, bildirim tercihi
 await m.goto(BASE + '#/profil');
-await m.setInputFiles('#profBody input[data-change=av-file]', path.join(path.dirname(new URL(import.meta.url).pathname), 'fixture.png'));
+await m.setInputFiles('#profBody input[data-change=av-file]', path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixture.png'));
 await m.locator('.modal .av-preview img').waitFor();
 await m.click('.modal [data-ok]');
 await expectText(m, 'Profil fotoğrafınız kaydedildi');
@@ -454,15 +455,15 @@ step('profil fotoğrafı rehberde görünüyor; yönetici kaldırabiliyor');
 // 21) Logo ve favicon ayarı + boyut; telefonda üst çubukta logo
 await a.goto(BASE + '#/yonetim/ayarlar/genel');
 await a.locator('#brandCard').waitFor();
-await a.setInputFiles('#brandCard input[data-change=brand-logo][data-k=logo]', path.join(path.dirname(new URL(import.meta.url).pathname), 'fixture.png'));
+await a.setInputFiles('#brandCard input[data-change=brand-logo][data-k=logo]', path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixture.png'));
 await expectText(a, 'Açık mod logosu güncellendi');
-await a.setInputFiles('#brandCard input[data-change=brand-logo][data-k=logo_dark]', path.join(path.dirname(new URL(import.meta.url).pathname), 'fixtures', 'kurum-logosu.png'));
+await a.setInputFiles('#brandCard input[data-change=brand-logo][data-k=logo_dark]', path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'kurum-logosu.png'));
 await expectText(a, 'Koyu mod logosu güncellendi');
 const themeLogo = async (t) => a.evaluate((th) => { document.documentElement.setAttribute('data-theme', th); const v = [...document.querySelectorAll('.sidebar .brand-img')].filter((i) => getComputedStyle(i).display !== 'none'); return v.length === 1 ? v[0].getAttribute('src') : 'yok:' + v.length; }, t);
 const lightSrc = await themeLogo('light'), darkSrc = await themeLogo('dark');
 await themeLogo('light');
 if (!/f=logo&/.test(lightSrc) || !/f=logo_dark&/.test(darkSrc)) fail(`tema logoları: ${lightSrc} / ${darkSrc}`);
-await a.setInputFiles('#brandCard input[data-change=brand-icon]', path.join(path.dirname(new URL(import.meta.url).pathname), 'fixture.png'));
+await a.setInputFiles('#brandCard input[data-change=brand-icon]', path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixture.png'));
 await expectText(a, 'Favicon ve uygulama simgesi güncellendi');
 await a.locator('#brandCard input[data-input=brand-h]').fill('48');
 await expectText(a, 'Logo boyutu kaydedildi');
