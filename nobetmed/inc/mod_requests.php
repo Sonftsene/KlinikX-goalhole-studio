@@ -458,6 +458,7 @@ function a_req_mine(): void
 {
     $me = need_user();
     $p = rq_period(i('period_id'));
+    rq_auto_approve([$p]); // listede karşılanan istekler (4.66.19)
     out(rq_mine_out($p, rq_target($me, $p), $me));
 }
 
@@ -567,6 +568,7 @@ function a_req_board(): void
 {
     $me = need_user();
     $p = rq_period(i('period_id'));
+    rq_auto_approve([$p]); // listede karşılanan istekler (4.66.19)
     $rows = all('SELECT id, user_id, name, roster_id, date, kind, status FROM shift_requests WHERE period_id = ? ORDER BY date', [(int)$p['id']]);
     $rosters = rq_nobet_rosters();
     $people = [];
@@ -777,7 +779,74 @@ function rq_day_order(array $list, array $persons, int $excess, $draw): array
 function a_req_panel(): void
 {
     $me = need_publisher();
-    out(rq_panel_data(rq_period(i('period_id')), $me));
+    $p = rq_period(i('period_id'));
+    rq_auto_approve([$p]);
+    out(rq_panel_data($p, $me));
+}
+
+/**
+ * Listede karşılanan istekler kendiliğinden onaylanır (4.66.19): ayın nöbet listesi geldi, kişi o ayın listesinde var ve
+ * istediği günde nöbeti yok (boşluk / yıllık izin isteği yerine getirilmiş) → bekleyen istek onaylanır, kişiye bildirilir.
+ * Yalnız BEKLEYEN istekler: sorumlunun reddettiği istek değiştirilmez. Liste sonradan değişip o güne nöbet yazılırsa
+ * mevcut uyum denetimi (rq_job 3) “onaylı isteğinize nöbet yazılmış” der.
+ * @param array|null $periods Yalnız bu dönemler (null: geçen aydan bu yana tüm dönemler)
+ * @return int onaylanan istek sayısı
+ */
+function rq_auto_approve(?array $periods = null): int
+{
+    if ($periods === null) $periods = all('SELECT * FROM req_periods WHERE ym >= ?', [date('Y-m', strtotime(date('Y-m-01') . ' -1 month'))]);
+    $now = now();
+    $approved = [];
+    foreach ($periods as $p) {
+        $rows = all("SELECT * FROM shift_requests WHERE period_id = ? AND status = 'pending' ORDER BY date, id", [(int)$p['id']]);
+        if (!$rows) continue;
+        $scope = array_values(array_filter(array_map('intval', rq_scope_rosters($p))));
+        if (!$scope) continue;
+        $byYm = [];
+        foreach ($rows as $r) $byYm[substr((string)$r['date'], 0, 7)][] = $r;
+        foreach ($byYm as $ym => $list) {
+            if (!rq_valid_ym($ym) || !rq_month_has_roster($scope, $ym)) continue;
+            // O ayın listesindeki kişiler (nöbetli ya da nöbetsiz satırı olan herkes) ve nöbetleri
+            // Listenin kapsadığı günler: yarım yüklenmiş listede (ör. yalnız ilk 15 gün) sonraki günler “nöbetsiz” sayılmaz
+            $people = [];
+            $covered = [];
+            foreach (all('SELECT DISTINCT s.name, s.date FROM roster_shifts s JOIN rosters r ON r.id = s.roster_id AND r.parsed_file_id = s.file_id WHERE s.roster_id IN (' . implode(',', $scope) . ') AND s.date >= ? AND s.date <= ?',
+                [$ym . '-01', rq_month_end($ym)]) as $x) {
+                $covered[(string)$x['date']] = true;
+                if (function_exists('rules_is_excluded') && rules_is_excluded((string)$x['name'])) continue;
+                $people[swap_key((string)$x['name'])] = (string)$x['name'];
+            }
+            $shifts = rq_month_shifts($scope, $ym);
+            foreach ($list as $r) {
+                if (empty($covered[(string)$r['date']])) continue; // liste o günü kapsamıyor
+                $k = rq_find_key((string)$r['name'], $people);
+                if ($k === null || isset($shifts[$k][$r['date']])) continue; // listede yok ya da o gün nöbeti var
+                $m = rq_meta($r['meta']);
+                $m['auto_ok'] = $now;
+                // Aynı anda iki istek: yalnız hâlâ bekleyen satır güncellenir
+                $n = q("UPDATE shift_requests SET status = 'approved', reason = NULL, decided_by = NULL, decided_at = ?, meta = ? WHERE id = ? AND status = 'pending'",
+                    [$now, json_encode($m, JSON_UNESCAPED_UNICODE), (int)$r['id']])->rowCount();
+                if ($n) $approved[] = $r + ['_ym' => $p['ym']];
+            }
+        }
+    }
+    if (!$approved) return 0;
+    $users = [];
+    foreach (rq_users() as $u) $users[(int)$u['id']] = $u;
+    $byUser = [];
+    foreach ($approved as $r) if ((int)$r['user_id'] > 0) $byUser[(int)$r['user_id'] . '|' . $r['_ym']][] = $r;
+    foreach ($byUser as $key => $list) {
+        [$uid, $ym] = explode('|', $key);
+        if (!isset($users[(int)$uid])) continue;
+        $mn = rq_month_name($ym);
+        $days = array_map(fn($r) => (int)substr($r['date'], 8, 2), $list);
+        $kinds = array_unique(array_map(fn($r) => RQ_SHORT[$r['kind']] ?? '', $list));
+        $txt = rq_ranges($days) . ' ' . $mn . ' (' . implode(', ', array_map(fn($k) => $k === 'B' ? 'boşluk' : 'yıllık izin', $kinds)) . ')';
+        notify_users([$users[(int)$uid]], 'request', "$mn isteğiniz onaylandı", $txt . ' nöbet listesinde karşılandığı için kendiliğinden onaylandı.', '#/istekler');
+    }
+    $names = array_values(array_unique(array_map(fn($r) => $r['name'], $approved)));
+    audit(null, 'req.auto', 'Listede karşılanan istekler onaylandı', count($approved) . ' istek · ' . implode(', ', array_slice($names, 0, 4)) . (count($names) > 4 ? ' …' : ''));
+    return count($approved);
 }
 
 /** Onay / ret / beklemeye al (tekli veya toplu). Kişiye tek bildirim. */
@@ -900,6 +969,9 @@ function rq_job(bool $force): ?array
             $done['closed'] = ($done['closed'] ?? 0) + 1;
         }
     }
+    // 2b) Listede karşılanan bekleyen istekler kendiliğinden onaylanır (4.66.19)
+    $auto = rq_auto_approve();
+    if ($auto) $done['auto_approved'] = $auto;
     // 3) Uyum: ayın listesi geldiyse onaylı isteğe rağmen nöbet yazılmış mı (kişiye ve sorumlulara bir kez)
     $minYm = date('Y-m', strtotime(date('Y-m-01') . ' -1 month'));
     $found = [];

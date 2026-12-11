@@ -183,7 +183,8 @@ ACT['me-menu'] = (el) => openMenu(el, [
 ]);
 async function logout() {
   // Ortak cihazlarda başkasının bildirimleri gelmesin
-  if (typeof pushDisable === 'function' && S.settings.push_ready) { try { await Promise.race([pushDisable(), new Promise((r) => setTimeout(r, 2500))]); } catch (e) { /* */ } }
+  // (4.66.19) pushLogout: “kişi kapattı” sayılmaz; aynı kişi yeniden girince bildirim kendiliğinden geri gelir
+  if (typeof pushLogout === 'function' && S.settings.push_ready) { try { await Promise.race([pushLogout(), new Promise((r) => setTimeout(r, 2500))]); } catch (e) { /* */ } }
   try { await api('auth.logout'); } catch (e) { /* */ }
   S.me = null;
   offlineCacheClear();

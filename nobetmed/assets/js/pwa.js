@@ -128,11 +128,16 @@ function _nmSameKey(sub, keyBytes) {
 }
 
 /* Bu cihazda bildirim açıktı mı / kişi kendisi mi kapattı (sessiz onarım yalnızca açık olan ama düşen aboneliği geri getirir) */
-function _nmPushMark(endpoint) { try { if (endpoint) { localStorage.setItem('nm-push-ep', endpoint); localStorage.removeItem('nm-push-off'); } else { localStorage.removeItem('nm-push-ep'); localStorage.setItem('nm-push-off', '1'); } } catch (e) { /* */ } }
+function _nmPushMark(endpoint) { try { if (endpoint) { localStorage.setItem('nm-push-ep', endpoint); localStorage.removeItem('nm-push-off'); localStorage.removeItem('nm-push-out'); } else { localStorage.removeItem('nm-push-ep'); localStorage.removeItem('nm-push-out'); localStorage.setItem('nm-push-off', '1'); } } catch (e) { /* */ } }
+/** Bu cihazda oturumu açık kişinin kimliği (birim + kişi): çıkışta abonelik kimin için kaldırıldı */
+function _nmPushOwner() { return typeof S !== 'undefined' && S.me ? ((S.tenant && S.tenant.b) || '') + ':' + S.me.id : ''; }
 function _nmPushWasOn() {
   try {
     // Kişi bildirimi bu cihazda kendisi kapattıysa (pushDisable) dokunma
     if (localStorage.getItem('nm-push-off') === '1') return false;
+    // Çıkışta kaldırılan abonelik (4.66.19): aynı kişi yeniden girince sessizce geri gelir; ortak cihaza başka biri girerse gelmez
+    const out = localStorage.getItem('nm-push-out');
+    if (out) return out === _nmPushOwner();
     // İzin verili: kişi bu cihazda bildirimi açmış demektir. Abonelik yoksa düşmüştür (güncelleme, tarayıcı temizliği,
     // eski sürümden kalan eksik kayıt) → sessizce yeniden bağla. Eskiden yalnız yerel kayıt (nm-push-ep) varsa onarılıyordu;
     // kayıt yoksa “bağlantı kopmuş” uyarısı çıkıyordu (4.66.15).
@@ -249,6 +254,28 @@ async function pushDisable() {
   const reg = await navigator.serviceWorker.getRegistration();
   const sub = reg && reg.pushManager ? await reg.pushManager.getSubscription() : null;
   if (!sub) return true;
+  const endpoint = sub.endpoint;
+  try { await sub.unsubscribe(); } catch (e) { /* */ }
+  try { await api('push.unsubscribe', { endpoint }); } catch (e) { /* sunucu sonraki gönderimde 410 alıp siler */ }
+  return true;
+}
+
+/**
+ * Çıkışta çağrılır (4.66.19): ortak cihazda başkasına bildirim gitmesin diye abonelik kaldırılır, ama “kişi kapattı” sayılmaz.
+ * Eskiden pushDisable kullanılıyordu: cihaz “kapattı” diye işaretlendiği için aynı kişi geri girince sessiz onarım hiç
+ * çalışmıyor, “bağlantı kopmuş” uyarısı çıkıyordu. Kişi bu cihazda bildirimi kendisi kapatmışsa o işaret korunur.
+ */
+async function pushLogout() {
+  const owner = _nmPushOwner();
+  if (!('serviceWorker' in navigator)) return true;
+  const reg = await navigator.serviceWorker.getRegistration();
+  const sub = reg && reg.pushManager ? await reg.pushManager.getSubscription() : null;
+  // Abonelik yoksa (bu kişi bu cihazda bildirimi hiç açmadı) önceki sahibin işaretine dokunulmaz
+  if (!sub) return true;
+  try {
+    if (localStorage.getItem('nm-push-off') !== '1' && owner) localStorage.setItem('nm-push-out', owner);
+    localStorage.removeItem('nm-push-ep');
+  } catch (e) { /* */ }
   const endpoint = sub.endpoint;
   try { await sub.unsubscribe(); } catch (e) { /* */ }
   try { await api('push.unsubscribe', { endpoint }); } catch (e) { /* sunucu sonraki gönderimde 410 alıp siler */ }

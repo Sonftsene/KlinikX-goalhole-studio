@@ -1613,3 +1613,18 @@ Nöbet listesinde değişiklik olunca (değişim / devir, oflama, izin, listeden
 - Listede yokken çağrılan ya da “nöbete gelecek” kişi listeye girerse nöbetçi sayılır.
 - Diğer kişilerin elle yapılmış yerleşimine dokunulmaz. Geçmiş günler değişmez (sayımlar korunur).
 - Bugün ya da yarın yeni yerleşen kişiye bildirim gider; her değişiklik işlem günlüğüne “yerleşim kendiliğinden güncellendi” olarak yazılır. Taraf sayıları (geçişler) yeni yerleşime göre hesaplanır.
+
+## 111. Telefon bildirimi çıkış-girişte kopmaz; listede karşılanan istekler kendiliğinden onaylanır (4.66.19)
+**Çıkış yapıp yeniden girince bildirim bağlantısı artık kopmaz.** Eskiden “Çıkış yap” diyen herkesin o cihazdaki bildirimi “kişi kapattı” sayılıyordu; tekrar girince “bildirim bağlantısı kopmuş” uyarısı çıkıyor ve kişi “Bildirimleri aç”a basana kadar o telefona bildirim gitmiyordu.
+- Çıkışta bağlantı yine kaldırılır (telefonu başkası kullanırsa ona sizin bildirimleriniz gitmez).
+- Aynı kişi aynı cihazda yeniden girince bağlantı izin sormadan ve uyarısız kendiliğinden geri gelir.
+- Aynı cihaza başka biri girerse bağlantı onun adına kendiliğinden kurulmaz.
+- Kişi bildirimi o cihazda kendisi kapattıysa çıkış-girişten sonra da kapalı kalır.
+
+**iPhone / iPad: uygulama açıkken gelen bildirim artık her zaman gösterilir.** Apple, gösterilmeyen bildirimlerden sonra telefonun bildirim aboneliğini iptal eder. Ana ekrana eklenmiş uygulama Safari olarak tanınmadığı için uygulama açıkken gelen bildirimler gösterilmiyor ve abonelik bir süre sonra düşebiliyordu. Bu sürümle telefonlar servis çalışanını bir kez yeniler (sayfa bir kez kendiliğinden yenilenebilir).
+
+**Nöbet istekleri: listede karşılanan istek kendiliğinden onaylanır.** Ayın nöbet listesi geldiğinde, bekleyen bir boşluk ya da yıllık izin isteğinin günü listede o kişi için nöbetsiz görünüyorsa istek kendiliğinden onaylanır ve kişiye “listede karşılandığı için kendiliğinden onaylandı” bildirimi gider.
+- Yalnız bekleyen istekler: sorumlunun reddettiği isteğe dokunulmaz.
+- Kişi o ayın listesinde yoksa ya da liste o günü kapsamıyorsa (ör. yalnız ayın ilk yarısı yüklendiyse) istek beklemede kalır.
+- O gün nöbeti olan isteğe dokunulmaz (sorumlu karar verir).
+- Denetim İstekler sayfaları açılınca ve zamanlanmış görevde (5 dakikada bir) yapılır; işlem günlüğüne “Listede karşılanan istekler onaylandı” olarak yazılır.

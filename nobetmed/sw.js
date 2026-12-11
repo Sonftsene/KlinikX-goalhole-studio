@@ -5,7 +5,8 @@
 // bu dosyanın baytları değişince yeniden kurar; her yeniden kurulumda iPhone'da bildirim aboneliği düşüp izin yeniden
 // isteniyordu. Uygulama dosyaları (?v=sürüm) önbellekte sürüm sürüm yenilenir (assetStrategy + WARM). SW_CODE yalnız BU
 // DOSYANIN mantığı değiştiğinde artırılır (paketleyici sürümle aynı olmasını değil, var olmasını denetler).
-const SW_CODE = '1';
+// '2' (4.66.19): Apple cihazında her push görünür bildirim (mustShowAlways)
+const SW_CODE = '2';
 const VERSION = 'c' + SW_CODE;
 self.__NM_SW_VERSION = VERSION;
 
@@ -257,10 +258,16 @@ async function fetchPending() {
   return { items: [] };
 }
 
-/** Safari (iPhone/Mac) her push için görünür bildirim ister; diğerlerinde uygulama öndeyse yalnız uygulama içi kart */
+/**
+ * Apple (iPhone/iPad/Mac) her push için görünür bildirim ister: gösterilmeyen birkaç push'tan sonra aboneliği iptal eder.
+ * Diğerlerinde uygulama öndeyse yalnız uygulama içi kart. (SW_CODE 2) Ana ekrana eklenen iPhone uygulamasının kimlik
+ * yazısında “Safari” geçmez; eskiden yalnız “Safari” arandığı için uygulama açıkken gelen bildirim gösterilmiyor, abonelik düşüyordu.
+ */
 function mustShowAlways() {
-  const ua = (self.navigator && self.navigator.userAgent) || '';
-  return /Safari/.test(ua) && !/Chrome|Chromium|CriOS|Android|Edg|Firefox/.test(ua);
+  const nav = self.navigator || {};
+  const ua = nav.userAgent || '';
+  if (/Chrome|Chromium|CriOS|Android|Edg|Firefox|FxiOS/.test(ua)) return false;
+  return /iPhone|iPad|iPod|Macintosh|Safari/.test(ua) || nav.vendor === 'Apple Computer, Inc.';
 }
 
 function safeIcon(u) {
