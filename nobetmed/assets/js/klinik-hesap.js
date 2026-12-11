@@ -1030,6 +1030,7 @@ function khMainRender(keep) {
   if (!el) return;
   const c = KH_BY[KH.sel];
   if (!c) {
+    kxPicked('khMain', false); kxFloat(null); el.classList.add('kx-home');
     const rec = khRecent().map((k) => KH_BY[k]).filter(Boolean).slice(0, 6), fav = khFavs().map((k) => KH_BY[k]).filter(Boolean).slice(0, 6);
     const tiles = (L) => html`<div class="kh-tiles">${L.map((x) => html`<button type="button" class="kh-tile" data-act="kh-pick" data-k="${x.key}"><b>${x.name}</b><span class="tiny faint">${x.cat}</span></button>`)}</div>`;
     setHTML(el, html`<h2 class="kh-title">Hesaplayıcılar</h2><p class="small muted">${KH_CALCS.length} skor ve formül. Listeden seçin ya da arayın. Hesaplar cihazınızda yapılır; girilen değerler kaydedilmez ve gönderilmez.</p>
@@ -1039,13 +1040,14 @@ function khMainRender(keep) {
   }
   const prev = keep && $('#khForm') ? formData($('#khForm')) : null;
   const fav = khFavs().includes(c.key);
-  setHTML(el, html`<div class="kh-head"><div class="grow" style="min-width:0"><div class="kx-kicker">${c.cat}</div><h2 class="kh-title">${c.name}</h2></div>
+  kxPicked('khMain', true); el.classList.remove('kx-home');
+  setHTML(el, html`${kxBackHtml('hesap', 'Tüm hesaplayıcılar')}<div class="kh-head"><div class="grow" style="min-width:0"><div class="kx-kicker">${c.cat}</div><h2 class="kh-title">${c.name}</h2></div>
       <button type="button" class="btn sm ghost kh-star ${fav ? 'on' : ''}" data-act="kh-fav" data-k="${c.key}" aria-pressed="${fav ? 'true' : 'false'}">${fav ? '★ Favoride' : '☆ Favori'}</button></div>
     <p class="small muted" style="margin:4px 0 12px">${c.desc}</p>
     <form id="khForm" class="kx-form kh-form" autocomplete="off" data-nodirty data-input="kh-calc" data-change="kh-calc" data-form="kh-calc">${c.f.map(khField)}
       <div class="kx-actions"><button class="btn" type="button" data-act="kh-reset">Temizle</button></div></form>
     <div id="khOut" aria-live="polite"></div>
-    <div class="kx-formula small"><b>Formül</b><div class="muted">${c.formula}</div><b style="display:block;margin-top:6px">Kaynak</b><div class="muted">${c.ref}</div></div>
+    <details class="kx-formula small"><summary><b>Formül ve kaynak</b></summary><div class="muted" style="margin-top:6px">${c.formula}</div><b style="display:block;margin-top:6px">Kaynak</b><div class="muted">${c.ref}</div></details>
     <p class="tiny faint" style="margin-top:10px">Hesap sonucu klinik kararın yerine geçmez; değerleri ve birimleri kontrol edin. Girilen değerler kaydedilmez.</p>
     <div id="khNotes"></div>`);
   if (prev) { const f = $('#khForm'); for (const [k, x] of Object.entries(prev)) { const n = f.elements[k]; if (!n) continue; if (n.type === 'checkbox') n.checked = x; else n.value = x; } }
@@ -1088,10 +1090,10 @@ function khCompute(submit) {
   let r;
   try {
     const { v, missing } = khRead(c, form);
-    if (missing.length) { KH.result = null; setHTML(out, html`<div class="kh-wait small muted">${icon('info', 'sm')}<span>Sonuç için girin: ${missing.join(', ')}</span></div>`); return; }
+    if (missing.length) { KH.result = null; kxFloat(null); setHTML(out, html`<div class="kh-wait small muted">${icon('info', 'sm')}<span>Sonuç için girin: ${missing.join(', ')}</span></div>`); return; }
     r = c.calc(v);
   } catch (e) {
-    KH.result = null;
+    KH.result = null; kxFloat(null);
     setHTML(out, html`<div class="kx-err" role="alert">${e.message || 'Hesaplanamadı.'}</div>`);
     return;
   }
@@ -1102,6 +1104,7 @@ function khCompute(submit) {
     ${(r.notes || []).map((t) => html`<div class="kx-note">${icon('info', 'sm')}<span>${t}</span></div>`)}
     <div class="kx-copy"><span class="small grow">${copy}</span><button type="button" class="btn sm" data-act="kx-copy" data-t="${copy}">${icon('copy', 'sm')}<span>Kopyala</span></button></div>`);
   // Kullanım: hesaplayıcı başına 5 sn'de bir; son kullanılanlar listesi
+  kxFloat('#khOut', `${r.v}${r.u ? ' ' + r.u : ''}${r.txt ? ' · ' + r.txt : ''}`, r.band);
   kxHit('hesap', 'c:' + c.key);
   const rec = khRecent().filter((k) => k !== c.key); rec.unshift(c.key); khLsSet('nm-kh-recent', rec.slice(0, 12));
   if (submit) toast('Hesaplandı');

@@ -105,6 +105,8 @@ function kbMainRender() {
   const el = $('#kbMain');
   if (!el || !KB.list) return;
   const L = KB.list, x = KB.sel ? kbByKey(KB.sel) : null;
+  kxPicked('kbMain', !!x);
+  el.classList.toggle('kx-home', !x && kbEntries().length > 0);
   if (!x) {
     const n = kbEntries().length, favs = kbFavs().map(kbByKey).filter(Boolean).slice(0, 8);
     const sa = L.sa;
@@ -119,7 +121,7 @@ function kbMainRender() {
   const dozOn = kxTools().some((t) => t.key === 'doz') && d.type === 'ilac';
   const myNotes = (L.mine || []).filter((p) => p.data.kind === 'note' && p.data.key === d.key);
   kxHit('karar', 'r:' + d.key);
-  setHTML(el, html`<div class="kh-head"><div class="grow" style="min-width:0"><div class="kx-kicker">${KB_TYPE[d.type] || ''} · ${d.cat}</div><h2 class="kh-title">${d.name}</h2>
+  setHTML(el, html`${kxBackHtml('karar', 'Tüm kayıtlar')}<div class="kh-head"><div class="grow" style="min-width:0"><div class="kx-kicker">${KB_TYPE[d.type] || ''} · ${d.cat}</div><h2 class="kh-title">${d.name}</h2>
       ${d.sub ? html`<div class="small muted" style="margin-top:2px">${d.sub}</div>` : ''}</div>
     <button type="button" class="btn sm ghost kh-star ${fav ? 'on' : ''}" data-act="kb-fav" data-k="${d.key}" aria-pressed="${fav ? 'true' : 'false'}">${fav ? '★ Listemde' : '☆ Listeme ekle'}</button></div>
     <div class="row wrap" style="gap:6px;margin:8px 0 4px">${kxSrcBadge(x)}${x.base ? html`<span class="badge warn">Kurum değişikliği · ${KX_SCOPE[x.base.scope]} kayıttan</span>` : ''}

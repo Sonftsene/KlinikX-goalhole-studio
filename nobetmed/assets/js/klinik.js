@@ -12,7 +12,9 @@
           Karar Rehberi'nden ilacın ad parçalarıyla açılması.
    5.7.0: Doz Hesaplama yeni düzen: renkli hesap türü sekmeleri, ilaç başlık kartı, yazdıkça öneren ilaç araması, gruplu doz önerisi
           kartları (erişkin / pediatri), renkli form bölümleri, büyük sonuç kartı ve güvenlik kontrolü; telefona tam uyum.
-   5.7.1: İlaç baş harfi kutusu Türkçede uygunsuz iki harf oluşturmaz (Amiodaron → “A”). Kan Gazı: kamera ve galeri ayrı düğme, BE normali −3 … +3. */
+   5.7.1: İlaç baş harfi kutusu Türkçede uygunsuz iki harf oluşturmaz (Amiodaron → “A”). Kan Gazı: kamera ve galeri ayrı düğme, BE normali −3 … +3.
+   5.8.0: Telefonda düzen: liste ↔ ayrıntı ayrı ekran (Listeye dön), alan ipuçları dokununca,
+          formül / kaynak katlanır, Kan Gazı isteğe bağlı grupları katlanır, canlı sonuçta alt sonuç çubuğu. */
 'use strict';
 
 ICON_PATHS.flask = 'M9 3h6 M10 3v6l-5.6 9.7A1.5 1.5 0 0 0 5.7 21h12.6a1.5 1.5 0 0 0 1.3-2.3L14 9V3 M7.2 15h9.6';
@@ -154,9 +156,10 @@ async function kxPage(view, key, sub, sub2) {
   const tool = kxTool(key) && tools.some((t) => t.key === key) ? key : tools[0].key;
   if (KX.tool !== tool) { KX.tool = tool; KX.sel = null; KX.list = null; }
   setHTML(view, html`<div class="kx-page">
-    <div class="page-head"><div><div class="kx-kicker">Klinik</div><h1>Klinik Araçlar</h1></div></div>
+    <div class="page-head kx-phead"><div><div class="kx-kicker">Klinik</div><h1>Klinik Araçlar</h1></div></div>
     ${tools.length > 1 ? html`<div class="seg kx-tabs" role="tablist">${tools.map((t) => html`<a role="tab" class="${t.key === tool ? 'on' : ''}" href="#/klinik/${t.key}" aria-selected="${String(t.key === tool ? 'true' : 'false')}">${t.name}</a>`)}</div>` : ''}
     <div id="kxBody"></div></div>`);
+  { const on = $('.kx-tabs a.on'), bar = $('.kx-tabs'); if (on && bar && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = on.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2; }
   kxHit(tool, 'open');
   if (tool === 'doz') return kxDozMount($('#kxBody'));
   if (tool === 'hesap' || tool === 'karar' || tool === 'akademi' || tool === 'kangazi') {
@@ -347,6 +350,34 @@ function kxInit(t) {
   const a = s.charAt(0).toLocaleUpperCase('tr-TR'), b = (s.charAt(1) || '').toLocaleLowerCase('tr-TR');
   return KX_INIT_BAD.has((a + b).toLocaleLowerCase('tr-TR')) ? a : a + b;
 }
+/* ---- Telefonda düzen (5.8.0) ----
+   Liste ve ayrıntı ayrı ekran: bir kayıt seçilince liste gizlenir, ayrıntının başında “Listeye dön” düğmesi çıkar (yalnız ≤ 900 px).
+   Canlı hesaplarda sonuç ekranın dışındaysa altta küçük sonuç çubuğu: dokununca sonuca kayar. */
+const kxMobile = () => matchMedia('(max-width: 900px)').matches;
+function kxPicked(id, on) { const m = $('#' + id), g = m && m.closest('.kx-grid'); if (g) g.classList.toggle('kx-picked', !!on); }
+function kxBackHtml(t, label) { return html`<button type="button" class="kx-back" data-act="kx-back" data-t="${t}">${icon('chevL', 'sm')}<span>${label}</span></button>`; }
+ACT['kx-back'] = (el) => {
+  const t = el.dataset.t;
+  if (t === 'hesap' && typeof KH === 'object') { KH.sel = null; try { history.replaceState(null, '', '#/klinik/hesap'); } catch (e) { /* */ } khMainRender(); khSideRender(); }
+  else if (t === 'karar' && typeof KB === 'object') { KB.sel = null; try { history.replaceState(null, '', '#/klinik/karar'); } catch (e) { /* */ } kbMainRender(); kbSideRender(); }
+  else if (t === 'doz') { KX.sel = null; KX.prep = null; kxCalcRender(kxKeep()); kxLibRender(); }
+  kxFloat(null);
+  window.scrollTo(0, 0);
+};
+let kxFloatObs = null;
+function kxFloat(outSel, text, band) {
+  let f = $('#kxFloat');
+  if (kxFloatObs) { kxFloatObs.disconnect(); kxFloatObs = null; }
+  const out = outSel && $(outSel), page = $('.kx-page');
+  if (!out || !text || !page || !kxMobile() || typeof IntersectionObserver !== 'function') { if (f) f.remove(); return; }
+  if (!f) { f = document.createElement('button'); f.type = 'button'; f.id = 'kxFloat'; f.className = 'kx-float hidden'; page.appendChild(f); }
+  f.dataset.band = band || 'info';
+  setHTML(f, html`<span class="kx-float-k">Sonuç</span><b class="ellipsis">${text}</b>${icon('chevD', 'sm')}`);
+  f.onclick = () => out.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  kxFloatObs = new IntersectionObserver((es) => { for (const e of es) f.classList.toggle('hidden', e.isIntersecting || e.boundingClientRect.top < 0); });
+  kxFloatObs.observe(out);
+}
+
 /** Ampul / tablet kısa yazımı: “1 mg / 1 mL”, “500 mg tablet” */
 function kxStockTxt(d) { return d.pro && d.pro.solid ? kxFmt(d.stock_amount, 4) + ' ' + kxUnitText(d.stock_unit) + ' tablet' : kxFmt(d.stock_amount, 4) + ' ' + kxUnitText(d.stock_unit) + ' / ' + kxFmt(d.stock_vol, 2) + ' mL'; }
 
@@ -393,11 +424,11 @@ function kxCalcRender(keep) {
   const srch = html`<div class="kxb-ac"><label class="kx-search">${icon('search', 'sm')}<input class="input" type="search" id="kxAc" data-input="kx-ac" role="combobox" aria-expanded="false" aria-controls="kxAcL" aria-autocomplete="list" aria-label="İlaç ara" placeholder="${KX.sel ? 'Başka ilaç ara' : 'İlaç adı ya da grubu yazın'}" autocomplete="off"></label>
     <div class="kxb-acl hidden" id="kxAcL" role="listbox" aria-label="İlaç önerileri"></div></div>`;
   setHTML(box, html`<div class="kx-modes kxb-tabs" role="tablist" aria-label="Hesap türü">${KX_MODES.map((x) => html`<button type="button" role="tab" aria-selected="${String(x.id === m.id)}" class="tone-txt-${KX_MODE_UI[x.id][1]} ${x.id === m.id ? 'on' : ''}" data-act="kx-mode" data-m="${x.id}">${icon(KX_MODE_UI[x.id][0], 'sm')}<span>${x.name}</span></button>`)}</div>
-    <p class="small muted" style="margin:10px 0 0">${m.desc}</p>
+    <p class="small muted kx-intro" style="margin:10px 0 0">${m.desc}</p>
     ${KX.sel ? html`<section class="kxb-drug kx-chosen" aria-label="Seçili ilaç"><span class="kxb-ico tone-${kxTone(d.group)}" aria-hidden="true">${kxInit(KX.sel.title)}</span>
         <div class="kxb-dm"><div class="kxb-dt"><b>${KX.sel.title}</b>${kxSrcBadge(KX.sel)}</div>
           <div class="kxb-tags">${d.group ? html`<span class="kxb-tag tone-${kxTone(d.group)}">${d.group}</span>` : ''}<span class="kxb-tag tone-slate">${kxStockTxt(d)}</span>${d.route ? html`<span class="kxb-tag tone-sky">${d.route}</span>` : ''}</div></div>
-        <button type="button" class="btn sm ghost" data-act="kx-unsel">Temizle</button>${srch}</section>`
+        <div class="kxb-da"><button type="button" class="btn sm ghost kx-mob" data-act="kx-info">${icon('info', 'sm')}<span>Bilgi</span></button><button type="button" class="btn sm ghost" data-act="kx-unsel">Temizle</button></div>${srch}</section>`
     : html`<section class="kxb-drug kxb-none" aria-label="İlaç seçimi"><span class="kxb-ico tone-slate" aria-hidden="true">${icon('pill')}</span>
         <div class="kxb-dm"><b>İlaç seçin</b><div class="small muted">Yazdıkça ilaçlar önerilir. İlaç seçmeden değerleri elle de girebilirsiniz.</div></div>${srch}</section>`}
     ${m.id === 'pump' && kxPrepForms() ? html`<div class="kx-prep" id="kxPrep">${kxPrepHtml()}</div>` : ''}
@@ -410,14 +441,17 @@ function kxCalcRender(keep) {
       <div class="kx-actions"><button class="btn primary" type="submit">${icon('calc', 'sm')}<span>Hesapla</span></button><button class="btn" type="button" data-act="kx-clear">Temizle</button></div></form>
     <div id="kxErr" class="kx-err hidden" role="alert"></div>
     <div id="kxOut" aria-live="polite"></div>
-    <div class="kx-formula small"><b>Formül</b><div class="muted">${m.formula}</div></div>
+    <details class="kx-formula small"><summary><b>Formül</b></summary><div class="muted" style="margin-top:6px">${m.formula}</div></details>
     <p class="tiny faint" style="margin:10px 0 0">Hesap sonucu klinik kararın yerine geçmez. Endikasyon, en yüksek doz, geçimlilik ve kurum protokolünü uygulamadan önce doğrulayın; mümkünse ikinci kişiyle kontrol edin. Hasta bilgisi kaydedilmez.</p>`);
-  const tb = $('.kxb-tabs'), ton = tb && tb.querySelector('.on'); if (ton && tb.scrollWidth > tb.clientWidth) tb.scrollLeft = Math.max(0, ton.offsetLeft - 8); // telefonda seçili sekme görünür
+  const tb = $('.kxb-tabs'), ton = tb && tb.querySelector('.on'); if (ton && tb.scrollWidth > tb.clientWidth) tb.scrollLeft = Math.max(0, ton.offsetLeft - (tb.clientWidth - ton.offsetWidth) / 2); // telefonda seçili sekme ortada
+  kxPicked('kxCalc', !!KX.sel);
   const ac = $('#kxAc'), acl = $('#kxAcL');
   if (ac) {
     ac.addEventListener('keydown', kxAcKey);
     ac.addEventListener('focus', () => { if (ac.value.trim()) kxAcRender(ac.value); });
-    ac.addEventListener('blur', () => setTimeout(kxAcClose, 180));
+    // Kapanış yalnız bu kutu hâlâ sayfadaysa ve odağı geri almadıysa: Enter ile seçimde form yeniden çizilir, eski kutunun
+    // gecikmeli kapanışı yeni kutunun öneri listesini kapatmasın
+    ac.addEventListener('blur', () => setTimeout(() => { if (ac.isConnected && document.activeElement !== ac) kxAcClose(); }, 180));
     acl.addEventListener('mousedown', (e) => e.preventDefault()); // öneriye tıklarken arama kutusu odağı kaybetmesin
   }
 }
@@ -632,6 +666,7 @@ function kxKeep() {
 }
 ACT['kx-mode'] = (el) => { const k = kxKeep(); KX.mode = el.dataset.m; KX.dapply = true; kxCalcRender(k); };
 ACT['kx-clear'] = () => { KX.sel = null; KX.prep = null; kxCalcRender(); };
+ACT['kx-info'] = () => { const d = $('.kx-detail'); if (d) d.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 ACT['kx-unsel'] = () => { KX.sel = null; KX.prep = null; kxCalcRender(kxKeep()); kxLibRender(); };
 FORMS['kx-calc'] = (f) => {
   const m = kxMode(), v = formData(f), err = $('#kxErr'), out = $('#kxOut');
@@ -724,7 +759,7 @@ function kxLibRender() {
   setHTML(side, html`
     ${L.approvals && L.approvals.length ? html`<div class="card"><div class="card-head"><h3>${icon('checkCircle', 'sm')} Onay bekleyenler <span class="badge warn">${L.approvals.length}</span></h3></div>
       <div class="list">${L.approvals.map((p) => kxApprovalRow(p, 'kx-decide'))}</div></div>` : ''}
-    <div class="card">
+    <div class="card kx-libcard">
       <div class="card-head"><h3>${icon('list', 'sm')} İlaç listesi</h3>${L.add.length ? html`<button class="btn sm primary" data-act="kx-new">${icon('plus', 'sm')}<span>İçerik ekle</span></button>` : ''}</div>
       <div class="card-pad stack" style="padding-top:0;gap:10px">
         <label class="kx-search">${icon('search', 'sm')}<input class="input" type="search" data-input="kx-q" value="${KX.q}" aria-label="İlaç listesinde ara" placeholder="İlaç ya da grup ara"></label>

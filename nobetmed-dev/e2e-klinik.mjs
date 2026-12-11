@@ -749,8 +749,15 @@ await E.p.locator('#kxAcL .kxb-acn').waitFor();
 await E.p.press('#kxAc', 'Escape');
 await noOverflow(E.p, 'doz yeni düzen');
 await E.p.screenshot({ path: path.join(OUT, 'k-doz-b-mobile.png'), fullPage: true });
+// 5.8.0: telefonda ilaç seçiliyken ilaç listesi gizli (başka ilaç üstteki aramadan); Temizle listeyi geri getirir
+if (await E.p.locator('.kx-libcard').isVisible()) fail('telefonda ilaç seçiliyken ilaç listesi göründü');
+await E.p.click('#kxCalc [data-act=kx-unsel]');
+await E.p.locator('.kx-libcard').waitFor();
+await E.p.click('[data-act=kx-pick] >> text=Deneme Midazolam');
+await E.p.locator('.kx-libcard').waitFor({ state: 'hidden' });
 // Başka ilaca geçince önceki doz taşınmaz; tek doz önerisi olmayan infüzyon ilacı pompa hızında açılır
-await E.p.click('[data-act=kx-pick] >> text=Deneme KCl');
+await E.p.fill('#kxAc', 'kcl');
+await E.p.click('#kxAcL .kxb-aci >> text=Deneme KCl');
 await E.p.waitForTimeout(150);
 dzs = await E.p.evaluate(() => KX.mode);
 if (dzs !== 'pump' || (await E.p.inputValue('#kxForm [name=target]')) !== '10') fail('KCl pompa hızında açılmadı: ' + dzs);
@@ -777,8 +784,13 @@ await E.p.goto(BASE + '#/klinik/kangazi');
 await E.p.reload();
 await E.p.locator('#kgForm').waitFor();
 if (await E.p.locator('#kgOcr .kg-ocr').count()) fail('okuma kapalıyken fotoğraf kutusu göründü');
+// 5.8.0: telefonda yalnız Asit-baz grubu açık, isteğe bağlı gruplar kapalı gelir; dokununca açılır
+if ((await E.p.locator('#kgForm details.kg-grp[open]').count()) !== 1) fail('telefonda isteğe bağlı kan gazı grupları kapalı gelmedi');
+await E.p.click('#kgForm details.kg-grp:nth-of-type(2) > summary');
+if ((await E.p.locator('#kgForm details.kg-grp[open]').count()) !== 2) fail('kan gazı grubu dokununca açılmadı');
 const kgSet = async (o) => {
   await E.p.click('[data-act=kg-reset]');
+  await E.p.evaluate(() => { for (const d of document.querySelectorAll('#kgForm details.kg-grp')) d.open = true; });
   for (const [k, x] of Object.entries(o)) {
     if (k === 'sample' || k.endsWith('_u')) await E.p.selectOption(`#kgForm [name=${k}]`, x); else await E.p.fill('#kg_' + k, String(x));
   }

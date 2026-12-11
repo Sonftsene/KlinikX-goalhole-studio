@@ -278,7 +278,8 @@
 .kxb-drug.kxb-none { grid-template-areas: "ico main main" "ac ac ac"; background: var(--surface-2); }
 .kxb-drug > .kxb-ico { grid-area: ico; }
 .kxb-dm { grid-area: main; min-width: 0; }
-.kxb-drug > .btn { grid-area: act; }
+.kxb-drug > .btn, .kxb-drug > .kxb-da { grid-area: act; }
+.kxb-da { display: flex; gap: 6px; align-items: center; }
 .kxb-ico { width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center; flex: none; font-weight: 800; font-size: 17px; }
 .kxb-ico.sm { width: 34px; height: 34px; border-radius: 10px; font-size: 13px; }
 .kxb-dt { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -344,7 +345,7 @@
   .kxb-tabs button { flex: 0 0 auto; font-size: 13px; }
   .kxb-drug { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "ico main" "act act" "ac ac"; padding: 12px; }
   .kxb-drug.kxb-none { grid-template-areas: "ico main" "ac ac"; }
-  .kxb-drug > .btn { justify-self: start; }
+  .kxb-drug > .btn, .kxb-drug > .kxb-da { justify-self: start; }
   .kxb-ico { width: 44px; height: 44px; font-size: 15px; }
   .kxb-dt b, .kxb-none .kxb-dm > b { font-size: 18px; }
   .kxb-pre, .kxb-g, .kxb-safe { padding: 12px; }
@@ -359,3 +360,43 @@
 }
 @media (max-width: 360px) { .kxb-gf, .kxb-cards { grid-template-columns: minmax(0, 1fr); } }
 .kxb-drug.kx-chosen { font-size: 14px; }
+
+/* ================= Telefonda düzen (5.8.0) =================
+   Liste ↔ ayrıntı ayrı ekran, alan ipuçları yalnız alana dokununca, katlanır gruplar, alt sonuç çubuğu */
+.kx-back, .kx-mob { display: none; }
+.kx-formula > summary, .kg-grp > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px; }
+.kx-formula > summary::-webkit-details-marker, .kg-grp > summary::-webkit-details-marker { display: none; }
+.kx-formula > summary::before, .kg-grp > summary::before { content: ''; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s; opacity: .6; flex: none; }
+.kx-formula[open] > summary::before, .kg-grp[open] > summary::before { transform: rotate(45deg); }
+.kg-grp > summary { margin: 0 0 10px; min-height: 32px; }
+.kg-grp:not([open]) > summary { margin-bottom: 0; }
+.kg-gn { font-weight: 500; }
+.kx-float { display: none; }
+@media (max-width: 900px) {
+  .kx-grid.kx-picked > .kx-side { display: none; }
+  .kx-grid.kxb.kx-picked > .kx-side { display: flex; }
+  .kx-grid.kxb.kx-picked .kx-libcard { display: none; }
+  .kx-grid:not(.kx-picked) > .kx-calc.kx-home { display: none; }
+  .kx-grid:not(.kx-picked) .kx-lib { max-height: none; }
+  .kx-back { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; margin: -6px 0 8px -6px; padding: 0 10px 0 4px; border: 0; border-radius: 10px; background: transparent; color: var(--brand-text); font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; }
+  .kx-back:active { background: var(--surface-2); }
+  .kx-mob { display: inline-flex; }
+  .kx-float { position: fixed; z-index: 29; left: 12px; right: 12px; bottom: calc(70px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 14px; border: 0; border-radius: 14px;
+    background: #0b7a75; color: #fff; font: inherit; text-align: left; box-shadow: var(--shadow-lg); cursor: pointer; }
+  .kx-float.hidden { display: none; }
+  .kx-float[data-band="danger"] { background: #b42318; }
+  .kx-float[data-band="warn"] { background: #b54708; }
+  .kx-float b { flex: 1; min-width: 0; font-size: 14px; }
+  .kx-float-k { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; opacity: .8; flex: none; }
+}
+@media (max-width: 640px) {
+  .kx-phead { margin-bottom: 8px; }
+  .kx-phead .kx-kicker { display: none; }
+  .kx-phead h1 { font-size: 20px; }
+  .kx-tabs { margin-bottom: 12px; } /* sekmeler sitenin genel kuralıyla alt satıra geçer (prefs.css: gizli sekme yok) */
+  .kx-tabs a { height: 36px; justify-content: center; font-size: 13px; }
+  .kx-intro { display: none; }
+  /* alan ipuçları: yalnız alana dokununca (yazarken) görünür */
+  .kx-f > .tiny.faint { display: none; }
+  .kx-f:focus-within > .tiny.faint { display: block; }
+}

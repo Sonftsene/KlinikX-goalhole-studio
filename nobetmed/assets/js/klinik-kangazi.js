@@ -50,12 +50,12 @@ function kgField([id, l, u, hint, opt]) {
 function kgMainRender() {
   const el = $('#kgMain'); if (!el) return;
   setHTML(el, html`<div class="kh-head"><div class="grow" style="min-width:0"><div class="kx-kicker">Klinik</div><h2 class="kh-title">Kan gazı yorumu</h2></div></div>
-    <p class="small muted" style="margin:4px 0 12px">pH, PaCO₂ ve HCO₃⁻ ile asit-baz yorumu; diğer değerler girildikçe anyon gap, delta oranı, oksijenasyon, osmolalite ve DKA / HHS değerlendirmesi eklenir. Hesaplar cihazınızda yapılır, kaydedilmez.</p>
+    <p class="small muted kx-intro" style="margin:4px 0 12px">pH, PaCO₂ ve HCO₃⁻ ile asit-baz yorumu; diğer değerler girildikçe anyon gap, delta oranı, oksijenasyon, osmolalite ve DKA / HHS değerlendirmesi eklenir. Hesaplar cihazınızda yapılır, kaydedilmez.</p>
     <div id="kgOcr"></div>
     <form id="kgForm" class="stack" autocomplete="off" data-nodirty data-input="kg-calc" data-change="kg-calc" style="gap:14px">
       <label class="field kx-f" style="max-width:320px"><span class="small">Örnek</span><select class="select" name="sample">
         <option value="a">Arteriyel</option><option value="v">Venöz</option><option value="c">Kapiller (arterializé)</option></select></label>
-      ${KG_GROUPS.map(([t, fs]) => html`<div><h3 class="kh-sub" style="margin-top:0">${t}</h3><div class="kx-form">${fs.map(kgField)}</div></div>`)}
+      ${KG_GROUPS.map(([t, fs], gi) => html`<details class="kg-grp" ${gi === 0 || !kxMobile() ? 'open' : ''}><summary class="kh-sub">${t}${gi ? html` <span class="tiny faint kg-gn">isteğe bağlı</span>` : ''}</summary><div class="kx-form">${fs.map(kgField)}</div></details>`)}
       <div class="kx-actions"><button class="btn" type="button" data-act="kg-reset">Temizle</button></div></form>
     <div id="kgOut" aria-live="polite"></div>
     <details class="kx-formula small"><summary><b>Kurallar ve formüller</b></summary><div class="muted" style="margin-top:6px">
@@ -139,7 +139,7 @@ CHANGE['kg-photo'] = async (el) => {
     toast(n + ' değer okundu. Lütfen her birini cihaz çıktısıyla karşılaştırın.' + (r.pressure_unit === 'kPa' ? ' Basınçlar kPa’dan mmHg’ye çevrildi.' : '') + (r.glucose_unit === 'mmol/L' ? ' Glukoz mg/dL’ye çevrildi.' : ''));
   } catch (e) { toast(e.message, 'err'); if (e.status === 429 && KG.info) KG.info.left = 0; } finally { KG.busy = false; kgOcrRender(); }
 };
-function kgMarkRead() { for (const i of $$('#kgForm .input')) i.classList.toggle('kg-read', !!KG.read[i.name]); }
+function kgMarkRead() { for (const i of $$('#kgForm .input')) { i.classList.toggle('kg-read', !!KG.read[i.name]); if (KG.read[i.name]) { const g = i.closest('details'); if (g) g.open = true; } } }
 ACT['kg-reset'] = () => { KG.read = {}; KG.res = null; kgMainRender(); };
 CHANGE['kg-calc'] = (form, ev) => { const el = ev && ev.target; if (el && el.name && KG.read[el.name]) { delete KG.read[el.name]; el.classList.remove('kg-read'); } kgCompute(); };
 
@@ -309,7 +309,7 @@ function kgCompute() {
   if (!form || !el) return;
   const { v, bad } = kgRead();
   if (v.ph == null || v.pco2 == null || v.hco3 == null) {
-    KG.res = null;
+    KG.res = null; kxFloat(null);
     setHTML(el, html`${bad.length ? html`<div class="kh-res band-warn"><div class="kh-txt">${bad.join(' · ')}</div></div>` : ''}<p class="small muted" style="margin:12px 0 0">Yorum için pH, PaCO₂ ve HCO₃⁻ girin.</p>`);
     return;
   }
@@ -323,6 +323,7 @@ function kgCompute() {
     <div class="kg-sum"><div class="row wrap" style="justify-content:space-between;gap:8px;align-items:center"><b class="small">Yorum adımları</b>
       <button type="button" class="btn sm" data-act="kg-copy">${icon('copy', 'sm')}<span>Özeti kopyala</span></button></div>
       <dl>${r.steps.map(([a, b]) => html`<dt>${a}</dt><dd>${b}</dd>`)}</dl></div>`);
+  kxFloat('#kgOut', r.head, r.band);
   kxHit('kangazi', 'calc');
 }
 ACT['kg-copy'] = async () => {

@@ -1792,3 +1792,15 @@ Klinik Araçlar'da **Kan Gazı** sekmesi (modül anahtarı `kangazi`; başlangı
 - **Kan Gazı fotoğrafı:** "Cihaz çıktısından oku" kutusunda iki düğme var: **Kamerayla çek** ve **Galeriden seç**. Önceden tek düğme telefonda yalnız kamerayı açıyordu.
 - **Baz açığı (BE) normal aralığı** −3 … +3 mmol/L olarak gösterilir (alan ipucu ve normal değerler tablosu).
 - Kullanıcıya görünen yazılarda "yapay zekâ" ifadesi geçmez; fotoğraf notu: "Fotoğraf yalnız değerleri okumak için gönderilir; sunucuda saklanmaz."
+
+## 121. Klinik Araçlar telefonda sade düzen (5.8.0)
+
+Telefonda (ekran 900 px ve altı) Klinik Araçlar daha az kaydırma ve daha az yazıyla kullanılır:
+
+- **Liste ve ayrıntı ayrı ekran:** Hesaplayıcılar ve Karar Rehberi önce yalnız listeyi gösterir. Bir kayda dokununca liste gizlenir, kayıt ekranın en üstünde açılır; başta **‹ Tüm hesaplayıcılar** / **‹ Tüm kayıtlar** düğmesi listeye döndürür. Masaüstünde düzen değişmedi (liste yanda).
+- **Doz Hesaplama:** ilaç seçiliyken ilaç listesi gizlenir (başka ilaç için ilaç kartındaki arama kullanılır, **Temizle** listeyi geri getirir). İlaç kartındaki **Bilgi** düğmesi ilaç bilgi kartına kaydırır. Hesap türü sekmelerinde seçili sekme ortada durur.
+- **Sekmeler** (Doz Hesaplama, Hesaplayıcılar, Karar Rehberi, Akademi, Kan Gazı) sitenin genel kuralına uyar: sığmayınca alt satıra geçer, hiçbiri gizlenmez; telefonda dokunma alanı büyüdü.
+- **Daha az yazı:** sayfa başlığı küçüldü; açıklama paragrafları telefonda gizlenir; alanların altındaki ipucu (normal aralık vb.) yalnız o alana dokununca görünür; **Formül ve kaynak** katlanır bölümdedir.
+- **Kan Gazı:** Asit-baz grubu açık, diğer gruplar ("isteğe bağlı") kapalı gelir; dokununca açılır. Fotoğraftan okunan değer olan grup kendiliğinden açılır.
+- **Alt sonuç çubuğu:** Hesaplayıcılar ve Kan Gazı'nda sonuç ekranın dışında kalınca altta renkli küçük bir çubuk sonucu gösterir (ör. "Sonuç · Respiratuvar asidoz…"); dokununca sonuca kaydırır, sonuç göründüğünde kaybolur.
+
