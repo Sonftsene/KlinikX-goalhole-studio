@@ -1766,3 +1766,13 @@ Klinik Araçlar'da **Kan Gazı** sekmesi (modül anahtarı `kangazi`; başlangı
 - Kullanıcı fotoğraf seçmeden önce fotoğrafta hasta adı / kimlik / protokol numarası görünmediğini onaylar. Fotoğraf tarayıcıda küçültülür (en uzun kenar 1600 px), yalnız okuma isteğinde OpenAI'a gönderilir (`store: false`); sunucuda diske yazılmaz, günlüğe konmaz. Okunan değerler alanlara yazılır ve sarıyla işaretlenir; kullanıcı düzelttiği alanın işareti kalkar.
 - kPa basınçlar ve mmol/L glukoz sunucuda çevrilir; olası olmayan değerler atılır. Günlük sınır her denemede sayılır (kullanım istatistiğinde `ocr`); sınır dolunca dış servise istek gitmez.
 - KVKK: sağlık verisi yurt dışına aktarımı söz konusu olduğundan açmadan önce kurumun KVKK değerlendirmesi ve aydınlatma metni gerekir; açılmazsa araç elle girişle tam çalışır.
+
+## 118. Doz Hesaplama: doz önerileri ve Karar Rehberi bağlantısı (5.6.0)
+- **Karar Rehberi → Doz Hesaplama:** "Doz Hesaplama'da aç" ilacı ad parçalarıyla bulur ("Adrenalin (Epinefrin)" → Adrenalin, "Midazolam" → Dormicum / Midazolam). Bulamazsa adla arar; tek sonuç varsa onu açar.
+- **Doz önerileri:** ilaç kaydında `pro.doses` varsa Tek doz / Günlük doz ekranında "Önerilen doz" seçicisi çıkar (ör. Arrest · erişkin, Anafilaksi · pediatri (IM)). Seçilen öneri doz, birim, yol, süre ve gerekirse kendi ampulünü forma yükler. Sonuçta:
+  - kilo × doz en yüksek tek dozu aşarsa uyarı ve sınır dozun hacmi;
+  - en düşük tek dozun altındaysa uyarı;
+  - en hızlı uygulama hızına göre en kısa süre (ör. fenitoin 50 mg/dk);
+  - önerilen aralık dışı uyarısı.
+- **Yeni birimler:** mEq (potasyum, bikarbonat) ve mL (lipid emülsiyon, hipertonik salin, kan ürünleri); pompa biçimleri mEq/saat, mEq/kg/saat, mL/saat, mL/kg/saat, mL/kg/dk. Tablet ilaçlarda (`pro.solid`) sonuç tablet sayısıdır.
+- **İçe aktarma:** `doz-ilaclar-ice-aktar.json` artık 70 ilaç (Karar Rehberi'ndeki 68 ilacın hepsi + Precedex, Remifentanil). Doz Hesaplama › Genel içerik › İçe aktar'da **"Aynı adlı genel ilaç varsa güncelle"** işaretlenerek aktarılır; önceki 15 ilaç önerileriyle güncellenir. Ampul / flakon kurumda farklıysa kayıt kurum değişikliğiyle düzenlenir.

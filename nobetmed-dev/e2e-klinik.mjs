@@ -620,9 +620,15 @@ const dzImp = [
   { name: 'Deneme Vazopressin', group: 'Vazopresör', stock_amount: 20, stock_unit: 'unit', stock_vol: 1, mix_amount: 20, mix_unit: 'unit', mix_vol: 50, dose_format: 'unitmin', dose_min: 0.01, dose_max: 0.04 },
   { name: 'Hatalı form', stock_amount: 4, stock_unit: 'mg', stock_vol: 4, pro: dzPro([{ label: 'x', strengths: [{ label: 'x', amount: 4, unit: 'unit', vol: 4 }] }]) },
   { name: '', stock_amount: 1, stock_unit: 'mg', stock_vol: 1 },
+  // 5.6.0: tek doz önerileri (en yüksek tek doz), mEq birimi ve mEq/saat
+  { name: 'Deneme Adenozin', group: 'Antiaritmik', stock_amount: 6, stock_unit: 'mg', stock_vol: 2, route: 'IV',
+    pro: { sub: 'AV nodal blokör', start: 'wizard', doses: [{ label: 'Erişkin 1. doz', mode: 'wizard', unit: 'mg', def: 6, route: 'IV' }, { label: 'Pediatri', mode: 'wizard', unit: 'mg', kg: true, def: 0.1, cap: 6, route: 'IV', note: 'Hızlı bolus' }] } },
+  { name: 'Deneme KCl', group: 'Elektrolit', stock_amount: 10, stock_unit: 'meq', stock_vol: 10, mix_amount: 20, mix_unit: 'meq', mix_vol: 500, dose_format: 'meqh', dose_min: 1, dose_max: 20, pro: { dose_def: 10 } },
+  { name: 'Hatalı öneri', stock_amount: 6, stock_unit: 'mg', stock_vol: 2, pro: { doses: [{ label: 'x', unit: 'unit', def: 1 }] } },
+  { name: 'Hatalı öneri aralığı', stock_amount: 6, stock_unit: 'mg', stock_vol: 2, pro: { doses: [{ label: 'x', unit: 'mg', def: 9, min: 1, max: 6 }] } },
 ];
 ir = await apiCall(SA.p, 'sa.kx.import', { tool: 'doz', items: dzImp });
-if (ir.added !== 3 || ir.error_count !== 2 || !/uyumlu/.test(ir.errors[0].error)) fail('doz içe aktarma: ' + JSON.stringify(ir));
+if (ir.added !== 5 || ir.error_count !== 4 || !/uyumlu/.test(ir.errors[0].error) || !/birimi stok birimiyle/.test(ir.errors[2].error) || !/aralığın dışında/.test(ir.errors[3].error)) fail('doz içe aktarma: ' + JSON.stringify(ir));
 ir = await apiCall(SA.p, 'sa.kx.import', { tool: 'doz', items: dzImp.slice(0, 1) });
 if (ir.skipped !== 1 || ir.added) fail('aynı adlı ilaç atlanmadı: ' + JSON.stringify(ir));
 if ((await apiErr(A.p, 'sa.kx.import', { tool: 'doz', items: dzImp })) === 'kabul') fail('birim yöneticisi doz içe aktardı');
@@ -630,7 +636,10 @@ L = await apiCall(A.p, 'kx.list', { tool: 'doz' });
 const dzm = L.items.find((x) => x.title === 'Deneme Midazolam');
 if (!dzm || !dzm.data.pro || dzm.data.pro.forms[0].neat !== true || dzm.data.pro.forms[0].finals.join() !== '20,50,100' || (dzm.data.pro.forms[0].strengths || []).map((s) => s.amount + s.unit + s.vol).join() !== '5mg5,50mg10' || dzm.data.pro.lists.warn[0] !== 'Solunum depresyonu') fail('hazır ilaç kartı: ' + JSON.stringify(dzm && dzm.data.pro));
 if (L.items.find((x) => x.title === 'Deneme Vazopressin').data.dose_format !== 'unitmin') fail('ünite/dk biçimi saklanmadı');
-step('Doz Hesaplama hazır ilaçlar: içe aktarma (3 eklendi, 2 hatalı: birim uyumsuz form, adsız), aynı ad atlandı, birim aktaramaz; ünite/dk biçimi');
+const dza = L.items.find((x) => x.title === 'Deneme Adenozin');
+if (!dza || dza.data.pro.start !== 'wizard' || dza.data.pro.doses.length !== 2 || dza.data.pro.doses[1].cap !== 6 || dza.data.pro.doses[1].kg !== true) fail('doz önerileri saklanmadı: ' + JSON.stringify(dza && dza.data.pro));
+if (L.items.find((x) => x.title === 'Deneme KCl').data.dose_format !== 'meqh') fail('mEq/saat biçimi saklanmadı');
+step('Doz Hesaplama hazır ilaçlar: içe aktarma (5 eklendi, 4 hatalı: birim uyumsuz form, adsız, öneri birimi, öneri aralığı), aynı ad atlandı, birim aktaramaz; ünite/dk, mEq/saat biçimi; tek doz önerileri');
 
 // Arayüz: Hesaplayıcılar'dan ilaç → Doz Hesaplama pompa hızı, hazırlama seçici
 await A.p.goto(BASE + '#/klinik/hesap');
@@ -701,6 +710,40 @@ await E.p.locator('#kxPrep').waitFor();
 if ((await E.p.inputValue('#kxPrep [data-k=s]')) !== '0' || (await E.p.inputValue('#kxPrep [data-k=n]')) !== '10') fail('birim standardı (10 × 5 mg / 50 mL) seçiciye yansımadı');
 await noOverflow(E.p, 'doz hazır ilaç');
 await E.p.screenshot({ path: path.join(OUT, 'k-doz-hazir-mobile.png'), fullPage: true });
+// 5.6.0: Karar Rehberi'nden ad parçasıyla açılış (parantezli ad), tek doz önerisi, en yüksek tek doz; mEq/saat pompa
+await E.p.goto(BASE + '#/klinik/hesap');
+await E.p.reload();
+await E.p.locator('[data-act=kh-doz]', { hasText: 'Deneme Adenozin' }).waitFor();
+await E.p.evaluate(() => { KX.want = 'Deneme Adenozin (Adenosin)'; KX.sel = null; KX.q = ''; location.hash = '#/klinik/doz'; });
+await E.p.locator('#kxDose select').waitFor();
+let dzs = await E.p.evaluate(() => [KX.sel && KX.sel.title, KX.mode]);
+if (dzs[0] !== 'Deneme Adenozin' || dzs[1] !== 'wizard') fail('Karar adıyla ilaç açılmadı: ' + JSON.stringify(dzs));
+if ((await E.p.inputValue('#kxForm [name=dose]')) !== '6' || (await E.p.inputValue('#kxForm [name=doseMode]')) !== 'fixed') fail('erişkin önerisi forma yüklenmedi');
+await E.p.click('#kxForm button[type=submit]');
+await E.p.locator('#kxOut .kx-res.primary', { hasText: '2 mL' }).waitFor();
+await E.p.selectOption('#kxDose select', '1');
+await E.p.waitForTimeout(150);
+if ((await E.p.inputValue('#kxForm [name=dose]')) !== '0,1' || (await E.p.inputValue('#kxForm [name=doseMode]')) !== 'perKg') fail('pediatri önerisi forma yüklenmedi');
+await E.p.fill('#kxForm [name=weight]', '80');
+await E.p.click('#kxForm button[type=submit]');
+await E.p.locator('#kxOut .kx-res.primary', { hasText: '2,667 mL' }).waitFor();
+await E.p.locator('#kxOut .kx-note.danger', { hasText: 'en yüksek tek doz 6 mg' }).waitFor();
+await E.p.locator('#kxOut .kx-note.danger', { hasText: '= 2 mL' }).waitFor();
+await E.p.locator('#kxOut .kx-note', { hasText: 'Hızlı bolus' }).waitFor();
+// Başka ilaca geçince önceki doz taşınmaz; tek doz önerisi olmayan infüzyon ilacı pompa hızında açılır
+await E.p.click('[data-act=kx-pick] >> text=Deneme KCl');
+await E.p.waitForTimeout(150);
+dzs = await E.p.evaluate(() => KX.mode);
+if (dzs !== 'pump' || (await E.p.inputValue('#kxForm [name=target]')) !== '10') fail('KCl pompa hızında açılmadı: ' + dzs);
+await E.p.click('#kxForm button[type=submit]');
+await E.p.locator('#kxOut .kx-res.primary', { hasText: '250 mL/saat' }).waitFor(); // 10 mEq/saat ÷ (20 mEq / 500 mL)
+// Ad eşleşmezse tek sonuçlu arama o ilacı açar
+await E.p.goto(BASE + '#/klinik/hesap');
+await E.p.evaluate(() => { KX.want = 'Adenozin'; KX.sel = null; KX.q = ''; location.hash = '#/klinik/doz'; });
+await E.p.locator('.kx-chosen').waitFor();
+if ((await E.p.evaluate(() => KX.sel && KX.sel.title)) !== 'Deneme Adenozin') fail('tek sonuçlu aramada ilaç açılmadı');
+step('Doz önerileri: Karar adından (parantezli) eşleşen ilaç tek dozda açılır; öneri forma yüklenir; 80 kg pediatride en yüksek tek doz uyarısı ve sınır hacmi; ilaç değişince doz taşınmaz; mEq/saat pompa hızı; tek sonuçlu aramada ilaç açılır');
+
 step('Doz hazır ilaçlar arayüz: Hesaplayıcılar → Doz Hesaplama (ilaç seçili), hazırlama seçici (güç · adet · final hacim; ilaç hacminden küçük final hacim yok, seyreltmeden yalnız uygun ilaçta, sığmayan adet reddedildi), başlangıç dozu, hazır karışım; mg/saat, mcg/kg/dk, ünite/dk doğru; bilgi kartı ve karışım kartı; kurum değişikliği kartı korur; telefonda taşmasız');
 
 // ---- 15) Kan Gazı (5.5.0) ----

@@ -154,7 +154,8 @@ function kbMainRender() {
 }
 ACT['kb-catpick'] = (el) => { KB.cat = el.dataset.v; KB.type = ''; kbSideRender(); const s = $('#kbSide'); if (s && window.innerWidth <= 900) s.scrollIntoView({ behavior: 'smooth' }); };
 ACT['kb-base'] = () => { KB.base = !KB.base; kbMainRender(); };
-ACT['kb-doz'] = () => { const x = kbByKey(KB.sel); if (!x) return; KX.q = x.data.name; KX.sel = null; location.hash = '#/klinik/doz'; };
+// Doz Hesaplama'da ad parçalarıyla eşleşen ilaç açılır (ör. “Adrenalin (Epinefrin)” → Adrenalin)
+ACT['kb-doz'] = () => { const x = kbByKey(KB.sel); if (!x) return; KX.want = x.data.name; KX.q = ''; KX.sel = null; KX.prep = null; KX.pick = null; location.hash = '#/klinik/doz'; };
 let kbMyT = null;
 CHANGE['kb-my'] = (el) => {
   clearTimeout(kbMyT);

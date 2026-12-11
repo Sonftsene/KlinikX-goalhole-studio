@@ -967,10 +967,10 @@ async function kxHesapMount(box, key) {
 /** İlaç doz hesapları: Doz Hesaplama'daki hazır ilaçlar burada da listelenir, tıklayınca o ilaçla Doz Hesaplama açılır */
 async function khDozLoad() {
   if (!kxTools().some((t) => t.key === 'doz')) { KH.doz = null; return; }
-  try { const L = await api('kx.list', { tool: 'doz' }); KH.doz = L.items.filter((x) => x.data.dose_format && x.data.mix_amount != null); } catch (e) { KH.doz = null; }
+  try { const L = await api('kx.list', { tool: 'doz' }); KH.doz = L.items.filter((x) => (x.data.dose_format && x.data.mix_amount != null) || (x.data.pro && x.data.pro.doses && x.data.pro.doses.length)); } catch (e) { KH.doz = null; }
   khSideRender();
 }
-ACT['kh-doz'] = (el) => { KX.pick = +el.dataset.id; KX.q = ''; KX.sel = null; KX.prep = null; KX.mode = 'pump'; location.hash = '#/klinik/doz'; };
+ACT['kh-doz'] = (el) => { KX.pick = +el.dataset.id; KX.q = ''; KX.sel = null; KX.prep = null; location.hash = '#/klinik/doz'; };
 function khSideRender() {
   const el = $('#khSide');
   if (!el) return;
@@ -994,11 +994,11 @@ function khSideRender() {
 function khDozHtml() {
   if (!KH.doz || !KH.doz.length || KH.filter === 'fav' || KH.filter === 'recent') return '';
   const q = khNorm(KH.q).trim();
-  const L = KH.doz.filter((x) => !q || q.split(/\s+/).every((w) => khNorm(x.title + ' ' + (x.data.group || '') + ' ilaç doz infüzyon pompa').includes(w)));
+  const L = KH.doz.filter((x) => !q || q.split(/\s+/).every((w) => khNorm(x.title + ' ' + (x.data.group || '') + ' ilaç doz infüzyon pompa tek doz bolus').includes(w)));
   if (!L.length) return '';
   return html`<div class="card"><div class="card-head"><h3>${icon('flask', 'sm')} İlaç doz hesapları <span class="tiny faint">${L.length}</span></h3></div>
-    <p class="tiny faint" style="margin:-4px 16px 8px">Hazır hazırlama seçenekleriyle pompa hızı; Doz Hesaplama'da açılır.</p>
-    <div class="list kx-lib kh-list" role="list">${L.map((x) => html`<div class="list-row kx-row" role="listitem"><button type="button" class="kh-pick grow" data-act="kh-doz" data-id="${x.id}"><span class="lr-t ellipsis">${x.title}</span><span class="lr-s ellipsis">${[x.data.group, kxFmtLabel(x.data.dose_format)].filter(Boolean).join(' · ')}</span></button>${kxSrcBadge(x)}</div>`)}</div></div>`;
+    <p class="tiny faint" style="margin:-4px 16px 8px">Pompa hızı, tek doz ve günlük doz; Doz Hesaplama'da açılır.</p>
+    <div class="list kx-lib kh-list" role="list">${L.map((x) => html`<div class="list-row kx-row" role="listitem"><button type="button" class="kh-pick grow" data-act="kh-doz" data-id="${x.id}"><span class="lr-t ellipsis">${x.title}</span><span class="lr-s ellipsis">${[x.data.group, x.data.dose_format && x.data.mix_amount != null ? kxFmtLabel(x.data.dose_format) : '', x.data.pro && x.data.pro.doses && x.data.pro.doses.length ? 'tek doz' : ''].filter(Boolean).join(' · ')}</span></button>${kxSrcBadge(x)}</div>`)}</div></div>`;
 }
 const khNoteCount = (k) => (KH.list ? KH.list.items.filter((x) => x.data && x.data.calc === k).length : 0);
 CHANGE['kh-q'] = (el) => { KH.q = el.value; const pos = el.selectionStart; khSideRender(); const n = $('[data-input=kh-q]'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { /* */ } } };

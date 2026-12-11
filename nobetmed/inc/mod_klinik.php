@@ -5,6 +5,7 @@
  * 5.3.0 Akademi (eğitim videoları: alan › oynatma listesi › video; video YouTube bağlantısıdır, dosya saklanmaz; her düzey kendi alanını, listesini ve videosunu ekler).
  * 5.4.0 Doz Hesaplama hazır ilaçlar (data.pro: hazırlama seçenekleri + ilaç bilgi kartı; mcg/dk, mg/dk, ünite/dk; doz içe aktarma).
  * 5.5.0 Kan Gazı (yorum tarayıcıda; kg.ocr: sistem yöneticisi açarsa cihaz çıktısı fotoğrafından okuma, görüntü saklanmaz).
+ * 5.6.0 Doz Hesaplama: ilaç başına doz önerileri (pro.doses), açılış hesabı (pro.start), tablet (pro.solid); mEq ve mL birimleri.
  *  - Hesaplamalar tarayıcıda yapılır; hasta bilgisi sunucuya gitmez, kaydedilmez.
  *  - İçerik (ör. ilaç hazırlama kayıtları) üç düzeyde tutulur: g genel (tüm hastaneler) | h hastane | t birim. Merkez veritabanında
  *    (kx_items) durur; bir birim kendi hastanesinin ve kendi biriminin kayıtlarını görür. Alt düzey bir üst kaydı “kurum değişikliği”
@@ -30,9 +31,12 @@ const KX_SCOPES = ['g' => 'Genel', 'h' => 'Hastane', 't' => 'Birim'];
 const KX_RANK = ['g' => 0, 'h' => 1, 't' => 2];
 const KX_AUTHORS = ['sa' => 'Yalnız sistem yöneticisi', 'admin' => 'Birim yöneticisi', 'editor' => 'Birim yöneticisi ve yayıncı'];
 const KX_EVENTS = ['open', 'calc'];
-const KX_UNITS = ['mg', 'mcg', 'g', 'unit'];
+const KX_UNITS = ['mg', 'mcg', 'g', 'unit', 'meq', 'ml'];
+/** Tek doz önerilerinde uygulama yolları (istemcideki KX_ROUTES ile aynı) */
+const KX_ROUTES = ['IV', 'IM', 'SC', 'IO', 'PO', 'IN', 'INH'];
 const KX_DOSE_FORMATS = ['mcgkgmin' => 'mcg/kg/dk', 'mcgkgh' => 'mcg/kg/saat', 'mgkgmin' => 'mg/kg/dk', 'mgkgh' => 'mg/kg/saat', 'unitkgmin' => 'ünite/kg/dk',
-    'unitkgh' => 'ünite/kg/saat', 'mcgmin' => 'mcg/dk', 'mgmin' => 'mg/dk', 'unitmin' => 'ünite/dk', 'mgh' => 'mg/saat', 'mcgh' => 'mcg/saat', 'unith' => 'ünite/saat', 'mgkg' => 'mg/kg (tek doz)', 'mcgkg' => 'mcg/kg (tek doz)', 'mg' => 'mg (sabit doz)'];
+    'unitkgh' => 'ünite/kg/saat', 'mcgmin' => 'mcg/dk', 'mgmin' => 'mg/dk', 'unitmin' => 'ünite/dk', 'mgh' => 'mg/saat', 'mcgh' => 'mcg/saat', 'unith' => 'ünite/saat',
+    'meqh' => 'mEq/saat', 'meqkgh' => 'mEq/kg/saat', 'mlh' => 'mL/saat', 'mlkgh' => 'mL/kg/saat', 'mlkgmin' => 'mL/kg/dk', 'mgkg' => 'mg/kg (tek doz)', 'mcgkg' => 'mcg/kg (tek doz)', 'mg' => 'mg (sabit doz)'];
 
 /* ---------------- Bağlam ve ayarlar ---------------- */
 
@@ -134,7 +138,10 @@ function kx_num($v, string $label, bool $req, float $min = 0.0): ?float
 class KxErr extends Exception {}
 function kx_fail(string $m): void { if (!empty($GLOBALS['kx_throw'])) throw new KxErr($m); fail($m); }
 
-function kx_unit_family(string $u): string { return $u === 'unit' ? 'unit' : 'mass'; }
+/** Birim ailesi: mg / mcg / g birbirine çevrilir; ünite, mEq ve mL ayrı ailedir */
+function kx_unit_family(string $u): string { return in_array($u, ['unit', 'meq', 'ml'], true) ? $u : 'mass'; }
+/** Doz biçiminin birim ailesi (ör. unitkgh → unit, meqh → meq, mlkgmin → ml) */
+function kx_fmt_family(string $f): string { return preg_match('/^(unit|meq|ml)/', $f, $m) ? $m[1] : 'mass'; }
 
 function kx_txt($v, int $max): string
 {
@@ -165,7 +172,7 @@ function kx_clean_doz(array $d): array
     $df = (string)($d['dose_format'] ?? '');
     if ($df !== '') {
         if (!isset(KX_DOSE_FORMATS[$df])) kx_fail('Doz biçimi geçersiz.');
-        if ((strpos($df, 'unit') === 0) !== ($su === 'unit')) kx_fail('Doz biçimi stok birimiyle uyumlu olmalı.');
+        if (kx_fmt_family($df) !== kx_unit_family($su)) kx_fail('Doz biçimi stok birimiyle uyumlu olmalı.');
         $dmin = kx_num($d['dose_min'] ?? null, 'En düşük doz', false);
         $dmax = kx_num($d['dose_max'] ?? null, 'En yüksek doz', false);
         if ($dmin !== null && $dmax !== null && $dmin > $dmax) kx_fail('En düşük doz en yüksekten büyük olamaz.');
@@ -241,6 +248,40 @@ function kx_doz_pro($p, string $stockUnit): ?array
         if ($l !== '') $mix[] = ['label' => $l, 'summary' => kx_txt($x['summary'] ?? '', 200)];
     }
     if ($mix) $o['mixes'] = $mix;
+    // 5.6.0: açılış hesabı, katı form (tablet) ve tek doz / günlük doz önerileri
+    $start = (string)($p['start'] ?? '');
+    if (in_array($start, ['wizard', 'daily', 'pump'], true)) $o['start'] = $start;
+    if (!empty($p['solid'])) $o['solid'] = true;
+    $doses = [];
+    foreach (is_array($p['doses'] ?? null) ? $p['doses'] : [] as $x) {
+        if (!is_array($x) || count($doses) >= 10) continue;
+        $label = kx_txt($x['label'] ?? '', 80);
+        if ($label === '') kx_fail('Doz önerisinin adı girilmeli.');
+        $mode = (string)($x['mode'] ?? 'wizard');
+        if (!in_array($mode, ['wizard', 'daily'], true)) kx_fail('Doz önerisinde hesap türü geçersiz: ' . $label);
+        $u = (string)($x['unit'] ?? '');
+        if (!in_array($u, KX_UNITS, true) || kx_unit_family($u) !== kx_unit_family($stockUnit)) kx_fail('Doz önerisinin birimi stok birimiyle uyumlu olmalı: ' . $label);
+        $mn = $pos($x['min'] ?? null, 1000000); $mx = $pos($x['max'] ?? null, 1000000); $def = $pos($x['def'] ?? null, 1000000);
+        if ($def === null) kx_fail('Doz önerisinde varsayılan doz girilmeli: ' . $label);
+        if ($mn !== null && $mx !== null && $mn > $mx) kx_fail('Doz önerisinde en düşük doz en yüksekten büyük: ' . $label);
+        if (($mn !== null && $def < $mn - 1e-9) || ($mx !== null && $def > $mx + 1e-9)) kx_fail('Doz önerisinde varsayılan doz aralığın dışında: ' . $label);
+        $route = (string)($x['route'] ?? 'IV');
+        if (!in_array($route, KX_ROUTES, true)) kx_fail('Doz önerisinde uygulama yolu geçersiz: ' . $label);
+        $per = null;
+        if ($mode === 'daily') { $per = is_numeric($x['per_day'] ?? null) ? (int)$x['per_day'] : 0; if ($per < 1 || $per > 24) kx_fail('Günlük doz önerisinde günde doz sayısı 1–24 olmalı: ' . $label); }
+        $cap = $pos($x['cap'] ?? null, 1000000); $floor = $pos($x['floor'] ?? null, 1000000);
+        $stk = null; // bu öneride farklı ampul (ör. adrenalin arrest 1 mg / 10 mL, IM 1 mg / 1 mL)
+        if (is_array($x['stock'] ?? null)) {
+            $su2 = (string)($x['stock']['unit'] ?? ''); $sa = $pos($x['stock']['amount'] ?? null, 1000000); $sv = $pos($x['stock']['vol'] ?? null, 5000);
+            if (!in_array($su2, KX_UNITS, true) || kx_unit_family($su2) !== kx_unit_family($stockUnit) || $sa === null || $sv === null) kx_fail('Doz önerisinin ampul bilgisi geçersiz: ' . $label);
+            $stk = ['amount' => $sa, 'unit' => $su2, 'vol' => $sv];
+        }
+        if ($cap !== null && $floor !== null && $floor > $cap) kx_fail('Doz önerisinde en düşük tek doz en yüksekten büyük: ' . $label);
+        $doses[] = ['label' => $label, 'mode' => $mode, 'unit' => $u, 'kg' => $mode === 'daily' ? true : !empty($x['kg']), 'min' => $mn, 'max' => $mx, 'def' => $def,
+            'cap' => $cap, 'floor' => $floor, 'route' => $route, 'time' => $pos($x['time'] ?? null, 1440), 'rate_max' => $pos($x['rate_max'] ?? null, 1000000),
+            'per_day' => $per, 'note' => kx_txt($x['note'] ?? '', 240), 'stock' => $stk];
+    }
+    if ($doses) $o['doses'] = $doses;
     return $o;
 }
 
