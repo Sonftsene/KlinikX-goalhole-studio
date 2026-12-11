@@ -1743,8 +1743,8 @@ Sonraki aşama: hazır ilaçlar (§116), Kan Gazı.
 ## 116. Doz Hesaplama: hazır ilaçlar (5.4.0)
 Eski sitenin ilaç hesaplayıcıları (Noradrenalin, Dopamin, Nitrogliserin, Dormicum / Midazolam, Precedex, Propofol, Morfin, Fentanil, Remifentanil, Vazopressin, Amiodaron, Regüler İnsülin, Adrenalin, Dobutamin, Heparin) Doz Hesaplama'nın genel ilaç listesine **hazır ilaç** olarak eklenir. Ayrı bir araç değildir; Doz Hesaplama'nın içindedir.
 - **Hazırlama seçici (Pompa hızı):** form (ampul / hazır karışım), ampul / flakon gücü, adet ve final hacim seçilir; karışım miktarı ve son hacim forma kendiliğinden yazılır. Altında konsantrasyon ve "x mL ilaç + y mL seyreltici" görünür.
-- **Final hacim kuralı:** ilacın kendi hacminden küçük final hacim seçilemez. "Seyreltmeden" yalnız seyreltilmeden kullanılabilen ilaçta (propofol, midazolam, fentanil) ve en büyük şırınga / torba hacmini aşmıyorsa sunulur. Propofolde en çok 1:4 seyreltme (≥ 2 mg/mL). Hiçbir hacme sığmayan adet reddedilir.
-- **Önerilen başlangıç dozu** hedef doz alanına gelir; kayıtlı doz aralığı dışı uyarısı sürer. Sonuçta "1 mL/saat karşılığı" ve "torba / şırınga süresi" de verilir.
+- **Final hacim kuralı:** ilacın kendi hacminden küçük final hacim seçilemez. "Seyreltmeden" yalnız seyreltilmeden kullanılabilen ilaçta (propofol, midazolam, fentanil) ve en büyük enjektör / torba hacmini aşmıyorsa sunulur. Propofolde en çok 1:4 seyreltme (≥ 2 mg/mL). Hiçbir hacme sığmayan adet reddedilir.
+- **Önerilen başlangıç dozu** hedef doz alanına gelir; kayıtlı doz aralığı dışı uyarısı sürer. Sonuçta "1 mL/saat karşılığı" ve "torba / enjektör süresi" de verilir.
 - **Yeni doz biçimleri:** mcg/dk, mg/dk, ünite/dk (nitrogliserin, amiodaron, vazopressin).
 - **İlaç bilgi kartı** (ilaç seçilince): kritik uyarılar, etki başlangıcı / pik / süre / yarılanma / eliminasyon, hat, IV puşe, stabilite; açılır bölümler: uyumluluk, yüksek risk kontrolleri, birim güvenliği, hızlı ipuçları, hazırlama rehberi, karışım kartları (1 mL/saat karşılığı yeniden hesaplanır; kilo gerekenlerde 70 kg örneği).
 - **Hesaplayıcılar** ekranında "İlaç doz hesapları" listesi vardır (aramaya da uyar); tıklanınca o ilaçla Doz Hesaplama açılır. Karar Rehberi'ndeki "Doz Hesaplama'da aç" artık aynı adlı ilacı doğrudan seçer.
@@ -1776,3 +1776,12 @@ Klinik Araçlar'da **Kan Gazı** sekmesi (modül anahtarı `kangazi`; başlangı
   - önerilen aralık dışı uyarısı.
 - **Yeni birimler:** mEq (potasyum, bikarbonat) ve mL (lipid emülsiyon, hipertonik salin, kan ürünleri); pompa biçimleri mEq/saat, mEq/kg/saat, mL/saat, mL/kg/saat, mL/kg/dk. Tablet ilaçlarda (`pro.solid`) sonuç tablet sayısıdır.
 - **İçe aktarma:** `doz-ilaclar-ice-aktar.json` artık 70 ilaç (Karar Rehberi'ndeki 68 ilacın hepsi + Precedex, Remifentanil). Doz Hesaplama › Genel içerik › İçe aktar'da **"Aynı adlı genel ilaç varsa güncelle"** işaretlenerek aktarılır; önceki 15 ilaç önerileriyle güncellenir. Ampul / flakon kurumda farklıysa kayıt kurum değişikliğiyle düzenlenir.
+
+## 119. Doz Hesaplama: yeni renkli düzen ve yazdıkça arama (5.7.0)
+
+- **Hesap türü sekmeleri** renkli simgelerle: Tek doz, Günlük doz, Seyreltme, Pompa hızı, İnfüzyon süresi. Telefonda yana kayar.
+- **İlaç başlık kartı:** seçili ilacın adı, grubu (renkli), ampul / tablet bilgisi ve uygulama yolu. Aynı kartta **ilaç araması**: yazdıkça en çok 8 ilaç önerilir. Önce ad başı, sonra kelime başı, ad içi ve grup eşleşir; Türkçe harfler gevşek eşleşir (ı/i, ş/s, ç/c, ğ/g, ö/o, ü/u). Ok tuşları ve Enter ile seçilir, Esc kapatır.
+- **Doz önerileri kart olarak:** Erişkin / Pediatri / Diğer gruplarında; her kartta aralık, yol ve en yüksek doz. "Elle gireceğim" öneriyi bırakır. Seçili önerinin ayrıntısı kartların altında.
+- **Form renkli bölümlerde:** Hesap, Hasta (kilo vurgulu), Doz, Ampul / flakon (pompada "Hazırlanan karışım"), Uygulama.
+- **Sonuç:** ilk ana sonuç büyük koyu turkuaz kartta (ör. "Çekilecek hacim 2 mL"), diğerleri renkli kartlarda. Altında **Güvenlik kontrolü**: kırmızı (aşım), turuncu (dikkat), yeşil (önerinin aralığında, en yüksek tek / günlük doz aşılmadı, kayıtlı aralıkta). Telefonda hesaplayınca sonuca kayar.
+- **Terim:** sitede ve hazır ilaç verisinde "şırınga" yerine **enjektör** kullanılır ("Stoktan enjektöre çekilecek hacim", "Torba / enjektör süresi", "enjektör pompası"). Güncel içe aktarma dosyalarını (`doz-ilaclar-ice-aktar.json`, `karar-rehberi-ice-aktar.json`) **"Aynı adlı … güncelle"** işaretli içe aktarın.

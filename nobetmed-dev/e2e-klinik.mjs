@@ -715,13 +715,13 @@ await E.p.goto(BASE + '#/klinik/hesap');
 await E.p.reload();
 await E.p.locator('[data-act=kh-doz]', { hasText: 'Deneme Adenozin' }).waitFor();
 await E.p.evaluate(() => { KX.want = 'Deneme Adenozin (Adenosin)'; KX.sel = null; KX.q = ''; location.hash = '#/klinik/doz'; });
-await E.p.locator('#kxDose select').waitFor();
+await E.p.locator('#kxDose .kxb-card.on').waitFor();
 let dzs = await E.p.evaluate(() => [KX.sel && KX.sel.title, KX.mode]);
 if (dzs[0] !== 'Deneme Adenozin' || dzs[1] !== 'wizard') fail('Karar adıyla ilaç açılmadı: ' + JSON.stringify(dzs));
 if ((await E.p.inputValue('#kxForm [name=dose]')) !== '6' || (await E.p.inputValue('#kxForm [name=doseMode]')) !== 'fixed') fail('erişkin önerisi forma yüklenmedi');
 await E.p.click('#kxForm button[type=submit]');
 await E.p.locator('#kxOut .kx-res.primary', { hasText: '2 mL' }).waitFor();
-await E.p.selectOption('#kxDose select', '1');
+await E.p.click('#kxDose [data-act=kx-dose][data-i="1"]');
 await E.p.waitForTimeout(150);
 if ((await E.p.inputValue('#kxForm [name=dose]')) !== '0,1' || (await E.p.inputValue('#kxForm [name=doseMode]')) !== 'perKg') fail('pediatri önerisi forma yüklenmedi');
 await E.p.fill('#kxForm [name=weight]', '80');
@@ -730,6 +730,25 @@ await E.p.locator('#kxOut .kx-res.primary', { hasText: '2,667 mL' }).waitFor();
 await E.p.locator('#kxOut .kx-note.danger', { hasText: 'en yüksek tek doz 6 mg' }).waitFor();
 await E.p.locator('#kxOut .kx-note.danger', { hasText: '= 2 mL' }).waitFor();
 await E.p.locator('#kxOut .kx-note', { hasText: 'Hızlı bolus' }).waitFor();
+// 5.7.0: erişkin önerisi aralıkta ve sınır altında → güvenlik kontrolünde olumlu satırlar
+await E.p.click('#kxDose [data-act=kx-dose][data-i="0"]');
+await E.p.waitForTimeout(150);
+await E.p.click('#kxForm button[type=submit]');
+await E.p.locator('#kxOut .kx-note.ok', { hasText: 'aralığında' }).waitFor();
+if (await E.p.locator('#kxOut .kx-note.danger').count()) fail('aralık içindeki erişkin önerisinde kırmızı uyarı');
+// 5.7.0: yazdıkça ilaç önerisi (Türkçe harf gevşek), ok tuşu ve Enter ile seçim
+await E.p.fill('#kxAc', 'kcl');
+await E.p.locator('#kxAcL .kxb-aci', { hasText: 'Deneme KCl' }).first().waitFor();
+await E.p.fill('#kxAc', 'deneme mıda');
+await E.p.locator('#kxAcL .kxb-aci mark').first().waitFor();
+await E.p.press('#kxAc', 'Enter');
+await E.p.waitForTimeout(150);
+if ((await E.p.evaluate(() => KX.sel && KX.sel.title)) !== 'Deneme Midazolam') fail('arama önerisinden Enter ile ilaç seçilmedi');
+await E.p.fill('#kxAc', 'zzzyok');
+await E.p.locator('#kxAcL .kxb-acn').waitFor();
+await E.p.press('#kxAc', 'Escape');
+await noOverflow(E.p, 'doz yeni düzen');
+await E.p.screenshot({ path: path.join(OUT, 'k-doz-b-mobile.png'), fullPage: true });
 // Başka ilaca geçince önceki doz taşınmaz; tek doz önerisi olmayan infüzyon ilacı pompa hızında açılır
 await E.p.click('[data-act=kx-pick] >> text=Deneme KCl');
 await E.p.waitForTimeout(150);
@@ -742,7 +761,7 @@ await E.p.goto(BASE + '#/klinik/hesap');
 await E.p.evaluate(() => { KX.want = 'Adenozin'; KX.sel = null; KX.q = ''; location.hash = '#/klinik/doz'; });
 await E.p.locator('.kx-chosen').waitFor();
 if ((await E.p.evaluate(() => KX.sel && KX.sel.title)) !== 'Deneme Adenozin') fail('tek sonuçlu aramada ilaç açılmadı');
-step('Doz önerileri: Karar adından (parantezli) eşleşen ilaç tek dozda açılır; öneri forma yüklenir; 80 kg pediatride en yüksek tek doz uyarısı ve sınır hacmi; ilaç değişince doz taşınmaz; mEq/saat pompa hızı; tek sonuçlu aramada ilaç açılır');
+step('Doz önerileri (kart düzeni, yazdıkça arama önerisi): Karar adından (parantezli) eşleşen ilaç tek dozda açılır; öneri forma yüklenir; 80 kg pediatride en yüksek tek doz uyarısı ve sınır hacmi; ilaç değişince doz taşınmaz; mEq/saat pompa hızı; tek sonuçlu aramada ilaç açılır');
 
 step('Doz hazır ilaçlar arayüz: Hesaplayıcılar → Doz Hesaplama (ilaç seçili), hazırlama seçici (güç · adet · final hacim; ilaç hacminden küçük final hacim yok, seyreltmeden yalnız uygun ilaçta, sığmayan adet reddedildi), başlangıç dozu, hazır karışım; mg/saat, mcg/kg/dk, ünite/dk doğru; bilgi kartı ve karışım kartı; kurum değişikliği kartı korur; telefonda taşmasız');
 
