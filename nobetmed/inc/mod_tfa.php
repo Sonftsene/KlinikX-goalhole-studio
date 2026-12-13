@@ -6,12 +6,24 @@
  * Kod girişte şifreden (ve Google ile girişten) sonra istenir; parmak izi / Face ID ve QR ile giriş zaten ikinci bir cihaz gerektirdiği için kod istemez.
  * Saklama: settings 'tfa_s_<id>' (gizli anahtar), 'tfa_last_<id>' (son kullanılan adım; aynı kod iki kez geçmez). Veritabanı şeması değişmez (SQLite ve MySQL).
  * TOTP hesapları mod_sistem.php'deki sa_totp_* işlevleriyle ortaktır.
+ * Sistem yöneticisi (çok birimli kurulum, merkez m_settings 'tfa_mode') özelliği yönetir:
+ *   off = kapalı (kimse açamaz, açık olanlardan da kod istenmez) · optional = isteğe bağlı (birim yöneticisi zorunlu yapamaz)
+ *   unit = isteğe bağlı, birim yöneticisi kendi biriminde zorunlu yapabilir (varsayılan) · required = tüm birimlerde yönetici ve sorumlulara zorunlu
  */
 declare(strict_types=1);
 
+const TFA_MODES = ['off', 'optional', 'unit', 'required'];
+function tfa_mode(): string
+{
+    static $m = null;
+    if ($m !== null) return $m;
+    if (!nm_multi()) return $m = 'unit';
+    try { $v = m_setting('tfa_mode', 'unit'); } catch (Throwable $e) { $v = 'unit'; }
+    return $m = in_array($v, TFA_MODES, true) ? $v : 'unit';
+}
 function tfa_secret(int $uid): string { return $uid > 0 ? (string)setting('tfa_s_' . $uid, '') : ''; }
-function tfa_on(int $uid): bool { return tfa_secret($uid) !== ''; }
-function tfa_policy(): bool { return setting('tfa_staff', '0') === '1'; }
+function tfa_on(int $uid): bool { return tfa_mode() !== 'off' && tfa_secret($uid) !== ''; }
+function tfa_policy(): bool { $m = tfa_mode(); return $m === 'required' || ($m === 'unit' && setting('tfa_staff', '0') === '1'); }
 
 /** Kişi kodu kurmak zorunda mı (birimde zorunluluk açık, yönetici ya da sorumlu, henüz kurmamış) */
 function tfa_need(array $u): bool
@@ -71,6 +83,7 @@ function a_me_tfa_start(): void
 {
     $me = need_user();
     if (!empty($me['sa_virtual'])) fail('Sistem yöneticisi bu işlemi birimde yapamaz.', 403);
+    if (tfa_mode() === 'off') fail('İki adımlı doğrulama sistem yöneticisince kapatıldı.', 403);
     $secret = sa_b32_encode(random_bytes(20));
     $_SESSION['tfa_new'] = ['s' => $secret, 'uid' => (int)$me['id'], 't' => time()];
     $issuer = 'dupcii';
@@ -98,7 +111,7 @@ function a_me_tfa_off(): void
     $me = need_user();
     global $IN;
     if (!tfa_on((int)$me['id'])) out(['ok' => true]);
-    if (tfa_policy() && in_array((string)($me['real_role'] ?? $me['role']), ['admin', 'editor'], true)) fail('Biriminizde yönetici ve sorumlular için iki adımlı doğrulama zorunlu; kapatılamaz.', 403);
+    if (tfa_policy() && in_array((string)($me['real_role'] ?? $me['role']), ['admin', 'editor'], true)) fail(tfa_mode() === 'required' ? 'Sistem yöneticisi yönetici ve sorumlular için iki adımlı doğrulamayı zorunlu yaptı; kapatılamaz.' : 'Biriminizde yönetici ve sorumlular için iki adımlı doğrulama zorunlu; kapatılamaz.', 403);
     $okPw = !empty($me['password_hash']) && password_verify((string)($IN['password'] ?? ''), (string)$me['password_hash']);
     $okCode = sa_totp_check(tfa_secret((int)$me['id']), s('code', 10), (int)setting('tfa_last_' . (int)$me['id'], '0')) !== null;
     if (!$okPw && !$okCode) fail('Şifre ya da kod hatalı.', 401);
@@ -123,6 +136,7 @@ function a_tfa_policy(): void
 {
     $me = need_admin();
     if (array_key_exists('on', $GLOBALS['IN'] ?? [])) {
+        if (tfa_mode() !== 'unit') fail(['off' => 'İki adımlı doğrulama sistem yöneticisince kapatıldı.', 'optional' => 'Sistem yöneticisi zorunlu yapılmasına izin vermiyor; isteyen kendi hesabında açar.', 'required' => 'Sistem yöneticisi tüm birimlerde zorunlu yaptı; buradan değiştirilemez.'][tfa_mode()], 403);
         $on = b('on');
         if ($on && empty($me['sa_virtual']) && !tfa_on((int)$me['id'])) fail('Önce kendi hesabınızda iki adımlı doğrulamayı açın (Hesabım › Güvenlik); yoksa siz de kilitlenirsiniz.', 409);
         set_setting('tfa_staff', $on ? '1' : '0');
@@ -130,7 +144,21 @@ function a_tfa_policy(): void
     }
     $staff = all("SELECT id FROM users WHERE role IN ('admin', 'editor') AND status = 'active'");
     $without = count(array_filter($staff, fn($r) => !tfa_on((int)$r['id'])));
-    out(['on' => tfa_policy(), 'staff' => count($staff), 'without' => $without]);
+    out(['on' => tfa_policy(), 'mode' => tfa_mode(), 'staff' => count($staff), 'without' => $without]);
+}
+
+/** Sistem yöneticisi: iki adımlı doğrulama tüm birimlerde kapalı / isteğe bağlı / birime bırakılmış / zorunlu */
+function a_sa_tfa(): void
+{
+    $sa = need_sa();
+    $m = s('mode', 10);
+    if ($m !== '') {
+        if (!in_array($m, TFA_MODES, true)) fail('Geçersiz seçim.');
+        m_q('INSERT OR REPLACE INTO m_settings (k, v) VALUES (?, ?)', ['tfa_mode', $m]);
+        sa_audit($sa, 'tfa.mode', 'İki adımlı doğrulama', ['off' => 'Kapalı', 'optional' => 'İsteğe bağlı', 'unit' => 'İsteğe bağlı, birim zorunlu yapabilir', 'required' => 'Yönetici ve sorumlulara zorunlu'][$m]);
+    }
+    $v = m_setting('tfa_mode', 'unit');
+    out(['mode' => in_array($v, TFA_MODES, true) ? $v : 'unit']);
 }
 
 return [
@@ -140,4 +168,5 @@ return [
     'me.tfa.off' => 'a_me_tfa_off',
     'admin.tfa.reset' => 'a_admin_tfa_reset',
     'tfa.policy' => 'a_tfa_policy',
+    'sa.tfa' => 'a_sa_tfa',
 ];

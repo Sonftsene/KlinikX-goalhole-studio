@@ -66,7 +66,7 @@ const SYS_HEAD = {
   basvuru: ['Birim başvuruları', 'Tanıtım sayfasından gelen birim açma başvuruları.'],
   destek: ['Destek', 'Birimlerden gelen destek talepleri.'],
   abonelik: ['Abonelik ve ödeme', 'Paketler, deneme süresi, kişilerin abonelikleri ve ödemeler.'],
-  site: ['Site ve yedek', 'Sitenin adresi, güncelleme, sunucu dışı yedek ve yasal metinler.'],
+  site: ['Site ve yedek', 'Sitenin adresi, iki adımlı doğrulama, güncelleme, sunucu dışı yedek ve yasal metinler.'],
   saglik: ['Sistem sağlığı', 'Sunucu, e-posta, disk ve hata denetimi.'],
   gunluk: ['İşlem günlüğü', 'Sistem yöneticisi işlemlerinin son 200 kaydı.'],
 };

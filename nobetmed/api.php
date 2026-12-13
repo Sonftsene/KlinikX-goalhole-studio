@@ -448,6 +448,7 @@ function user_out(array $u): array
         'must_change' => (int)($u['must_change'] ?? 0) === 1,
         'tfa' => function_exists('tfa_on') && empty($u['sa_virtual']) ? tfa_on((int)$u['id']) : false,
         'tfa_need' => function_exists('tfa_need') ? tfa_need($u) : false,
+        'tfa_mode' => function_exists('tfa_mode') ? tfa_mode() : 'unit',
         'ephemeral' => !empty($_SESSION['eph']), // tarayıcı kapanınca biten oturum: çevrimdışı önbellek bu cihazda kalıcı tutulmaz
         'role_id' => isset($u['role_id']) && $u['role_id'] !== null ? (int)$u['role_id'] : null,
         'view_as' => !empty($u['view_as']),

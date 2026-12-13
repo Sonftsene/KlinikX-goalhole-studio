@@ -1865,3 +1865,14 @@ Sitenin görünümü yenilendi; açık ve koyu temada aynı düzen:
 
   - Test: e2e-sorun.mjs (yeni), e2e-paylas, e2e-sekme, e2e-tema, e2e-prefs, e2e-tasarim, e2e-duzen, e2e-anasayfa, audit-mobil, e2e-klinik, e2e-sa-yonetici.
 
+## 127. İki adımlı doğrulamayı sistem yöneticisi yönetir (5.9.5)
+
+- **Sistem yönetimi › Site ve yedek › İki adımlı doğrulama (tüm birimler)**:
+  - **Kapalı**: kimse açamaz; daha önce açmış olanlardan da girişte kod istenmez. Hesabım ve Ayarlar'da görünmez.
+  - **İsteğe bağlı**: isteyen kendi hesabında açar; birim yöneticisi zorunlu yapamaz (Ayarlar'daki anahtar kilitli).
+  - **İsteğe bağlı, birim yöneticisi zorunlu yapabilir** (varsayılan, 5.9.4 davranışı).
+  - **Yönetici ve sorumlulara zorunlu**: tüm birimlerde; kurmamış olan bir sonraki açılışta önce kurar. Birim yöneticisi değiştiremez.
+- Her değişiklik sistem işlem günlüğüne yazılır. Tek birimli (MySQL) kurulumda sistem yöneticisi olmadığından varsayılan davranış geçerlidir.
+
+  - Test: e2e-tfa-sa.mjs (yeni), e2e-sorun.
+

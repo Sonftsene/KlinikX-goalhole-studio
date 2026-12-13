@@ -60,7 +60,7 @@ FORMS['tfa-force'] = (f) => submitForm(f, async (d) => {
 
 /* ---------- Hesabım › Güvenlik ---------- */
 function tfaSecHtml() {
-  if (!S.me || S.me.sa_virtual) return '';
+  if (!S.me || S.me.sa_virtual || S.me.tfa_mode === 'off') return '';
   const on = !!S.me.tfa;
   return html`<div class="card card-pad stack" id="tfaBox">
     <h3 class="ph">${icon('shield', 'sm')} İki adımlı doğrulama <span class="badge ${on ? 'success' : ''}" style="margin-left:auto">${on ? 'Açık' : 'Kapalı'}</span></h3>
@@ -93,19 +93,38 @@ ACT['tfa-off'] = () => {
 /* ---------- Ayarlar › Güvenlik: zorunluluk ---------- */
 NM_EXT.settingsCards.push({
   sec: 'guvenlik', admin: true,
-  html: () => html`<div class="card card-pad stack" data-sec="guvenlik"><h3 style="font-size:15px">${icon('shield', 'sm')} İki adımlı doğrulama</h3>
+  html: () => S.me && S.me.tfa_mode === 'off' ? '' : html`<div class="card card-pad stack" data-sec="guvenlik"><h3 style="font-size:15px">${icon('shield', 'sm')} İki adımlı doğrulama</h3>
     <p class="small muted" style="margin:0">Açıkken yönetici ve sorumlular girişte şifreden sonra telefonlarındaki uygulamanın kodunu da girer. Kurmamış olan, bir sonraki girişinde kurmadan devam edemez. Üyeler isterse kendi hesabında açabilir.</p>
     <label class="switch"><input type="checkbox" id="tfaPol" data-change="tfa-pol"><span class="track"></span><span class="s-text"><b>Yönetici ve sorumlularda zorunlu</b><span id="tfaPolInfo">Yükleniyor…</span></span></label></div>`,
   mount: async () => { try { tfaPolShow(await api('tfa.policy')); } catch (e) { /* */ } },
 });
 function tfaPolShow(r) {
-  const c = $('#tfaPol'); if (c) c.checked = !!r.on;
-  const i = $('#tfaPolInfo'); if (i) i.textContent = r.staff ? `${r.staff} yönetici/sorumludan ${r.staff - r.without} kişi kurdu${r.without ? `, ${r.without} kişi henüz kurmadı` : ''}.` : 'Birimde yönetici ya da sorumlu yok.';
+  const c = $('#tfaPol'); if (c) { c.checked = !!r.on; c.disabled = r.mode && r.mode !== 'unit'; }
+  const lock = { optional: 'Sistem yöneticisi zorunlu yapılmasına izin vermiyor; isteyen kendi hesabında açar. ', required: 'Sistem yöneticisi tüm birimlerde zorunlu yaptı. ' }[r.mode] || '';
+  const i = $('#tfaPolInfo'); if (i) i.textContent = lock + (r.staff ? `${r.staff} yönetici/sorumludan ${r.staff - r.without} kişi kurdu${r.without ? `, ${r.without} kişi henüz kurmadı` : ''}.` : 'Birimde yönetici ya da sorumlu yok.');
 }
 CHANGE['tfa-pol'] = async (el) => {
   try { tfaPolShow(await api('tfa.policy', { on: el.checked })); toast(el.checked ? 'Yönetici ve sorumlularda zorunlu' : 'İki adımlı doğrulama isteğe bağlı'); }
   catch (e) { el.checked = !el.checked; toast(e.message, 'err'); }
 };
+
+/* ---------- Sistem yönetimi › Site ve yedek: özelliği yönet ---------- */
+const TFA_SA_OPTS = [
+  ['off', 'Kapalı', 'Kimse açamaz; açmış olanlardan da girişte kod istenmez.'],
+  ['optional', 'İsteğe bağlı', 'İsteyen kendi hesabında açar; birim yöneticisi zorunlu yapamaz.'],
+  ['unit', 'İsteğe bağlı, birim yöneticisi zorunlu yapabilir', 'Varsayılan. Birim yöneticisi Ayarlar › Güvenlik’ten kendi biriminde yönetici ve sorumlulara zorunlu yapabilir.'],
+  ['required', 'Yönetici ve sorumlulara zorunlu', 'Tüm birimlerde; kurmamış olan bir sonraki açılışta önce kurar. Üyeler isterse açar.'],
+];
+async function tfaSaDraw() {
+  const box = $('#tfaSaBox'); if (!box) return;
+  let r; try { r = await api('sa.tfa'); } catch (e) { box.innerHTML = ''; return; }
+  setHTML(box, html`<form class="card card-pad stack" data-form="tfa-sa">
+    <div><h3 style="font-size:15px">${icon('shield', 'sm')} İki adımlı doğrulama (tüm birimler)</h3><p class="small muted" style="margin:0">Girişte şifreden sonra telefondaki uygulamanın 6 haneli kodu. Parmak izi / Face ID ve QR ile girişte istenmez.</p></div>
+    ${TFA_SA_OPTS.map(([k, l, h]) => html`<label class="pick" style="border:1px solid var(--border);border-radius:10px"><input type="radio" name="mode" value="${k}" ${r.mode === k ? raw('checked') : ''}><div><div class="small"><b>${l}</b></div><div class="tiny faint">${h}</div></div></label>`)}
+    <div class="form-error hidden" data-err></div>
+    <div><button class="btn primary" type="submit">Kaydet</button></div></form>`);
+}
+FORMS['tfa-sa'] = (f) => submitForm(f, async (d) => { const r = await api('sa.tfa', { mode: d.mode }); toast('İki adımlı doğrulama: ' + TFA_SA_OPTS.find((o) => o[0] === r.mode)[1]); });
 
 /* ---------- Kullanıcılar: kayıp telefon ---------- */
 async function tfaReset(u) {
