@@ -17,25 +17,30 @@ declare(strict_types=1);
 const IS_KINDS = ['ariza' => 'Arıza', 'malzeme' => 'Eksik malzeme', 'sorun' => 'Sorun'];
 const IS_PHOTO_MAX = 3;
 const IS_PHOTO_BYTES = 3000000;
+// Video (5.9.10): galeriden, kalitesi bozulmadan parça parça yüklenir (upload.init/chunk/finish), bildirime bağlanınca sorun klasörüne taşınır
+const IS_VIDEO_MAX = 2;
+const IS_VIDEO_RE = '/^[a-f0-9]{32}\.(mp4|mov|m4v|webm|3gp)$/';
+const IS_VIDEO_MB_OPTS = [0, 50, 100, 200, 300, 500];
 
 function is_ensure(): void
 {
     static $done = false;
     if ($done) return;
     $done = true;
-    if (setting('is_schema', '') === '2') return;
+    if (setting('is_schema', '') === '3') return;
     $my = DB_DRIVER === 'mysql';
     $pk = $my ? 'INT AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
     $end = $my ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci' : '';
     db()->exec("CREATE TABLE IF NOT EXISTS issues (id $pk, kind VARCHAR(10) NOT NULL, status VARCHAR(8) NOT NULL DEFAULT 'open', title VARCHAR(140) NOT NULL,
         place VARCHAR(60) NOT NULL DEFAULT '', note TEXT NULL, by_id INT NULL, by_name VARCHAR(120) NOT NULL DEFAULT '', created_at VARCHAR(19) NOT NULL,
-        updated_at VARCHAR(19) NOT NULL, closed_at VARCHAR(19) NULL, closed_by INT NULL, closed_name VARCHAR(120) NULL, close_note VARCHAR(300) NULL, photos TEXT NULL)$end");
+        updated_at VARCHAR(19) NOT NULL, closed_at VARCHAR(19) NULL, closed_by INT NULL, closed_name VARCHAR(120) NULL, close_note VARCHAR(300) NULL, photos TEXT NULL, videos TEXT NULL)$end");
     try { db()->exec('ALTER TABLE issues ADD COLUMN photos TEXT NULL'); } catch (Throwable $e) { /* var */ }
+    try { db()->exec('ALTER TABLE issues ADD COLUMN videos TEXT NULL'); } catch (Throwable $e) { /* var */ }
     db()->exec("CREATE TABLE IF NOT EXISTS issue_joins (issue_id INT NOT NULL, user_id INT NOT NULL, name VARCHAR(120) NOT NULL DEFAULT '', at VARCHAR(19) NOT NULL, PRIMARY KEY (issue_id, user_id))$end");
     db()->exec("CREATE TABLE IF NOT EXISTS issue_log (id $pk, issue_id INT NOT NULL, at VARCHAR(19) NOT NULL, by_name VARCHAR(120) NOT NULL DEFAULT '', what VARCHAR(300) NOT NULL)$end");
     try { db()->exec('CREATE INDEX issues_st ON issues (status, updated_at)'); } catch (Throwable $e) { /* var */ }
     try { db()->exec('CREATE INDEX issue_log_i ON issue_log (issue_id)'); } catch (Throwable $e) { /* var */ }
-    set_setting('is_schema', '2');
+    set_setting('is_schema', '3');
 }
 
 /* ---------------- Fotoğraflar ---------------- */
@@ -73,11 +78,132 @@ function is_photos_take(array $old): array
         if ($ext === '') fail('Fotoğraf JPG, PNG ya da WEBP olmalı.');
         $f = bin2hex(random_bytes(16)) . '.' . $ext;
         if (file_put_contents(is_photo_dir() . '/' . $f, $bin, LOCK_EX) === false) fail('Fotoğraf kaydedilemedi.', 500);
+        $GLOBALS['IS_NEWF'][] = $f;
         $out[] = $f;
     }
-    is_photo_del(array_diff($old, $keep));
+    foreach (array_diff($old, $keep) as $f) $GLOBALS['IS_DELF'][] = $f;
     return $out;
 }
+/* Dosya işlemleri bir bütün (5.9.10): fail() işlemi hemen bitirdiği için yeni dosyalar kayıt tamamlanmadan silinir,
+   çıkarılan eski dosyalar yalnız kayıt başarılı olunca silinir; böylece yarım kayıt ya da kayıtta olup diskte olmayan dosya kalmaz. */
+function is_files_begin(): void
+{
+    $GLOBALS['IS_NEWF'] = []; $GLOBALS['IS_DELF'] = [];
+    register_shutdown_function(function () {
+        foreach ($GLOBALS['IS_NEWF'] ?? [] as $f) if (preg_match('/^[a-f0-9]{32}\.[a-z0-9]{3,4}$/', (string)$f)) @unlink(is_photo_dir() . '/' . $f);
+    });
+}
+function is_files_commit(): void
+{
+    $GLOBALS['IS_NEWF'] = [];
+    foreach ($GLOBALS['IS_DELF'] ?? [] as $f) { is_photo_del([$f]); is_video_del([$f]); }
+    $GLOBALS['IS_DELF'] = [];
+}
+/* ---------------- Videolar (5.9.10) ---------------- */
+
+/** Video boyut sınırı (MB): sistem yöneticisi belirler (merkez m_settings is_video_mb; 0 = video kapalı, en çok 500). Tek birimli kurulumda 200. */
+function is_video_mb(): int
+{
+    static $v = null;
+    if ($v !== null) return $v;
+    $d = 200;
+    if (function_exists('nm_multi') && nm_multi()) { try { $d = (int)m_setting('is_video_mb', '200'); } catch (Throwable $e) { $d = 200; } }
+    return $v = max(0, min(500, $d));
+}
+function is_videos_of(array $r): array
+{
+    $a = json_decode((string)($r['videos'] ?? ''), true);
+    return array_values(array_filter(is_array($a) ? $a : [], fn($v) => is_array($v) && is_string($v['f'] ?? null) && preg_match(IS_VIDEO_RE, $v['f'])));
+}
+function is_video_del(array $files): void
+{
+    foreach ($files as $f) if (preg_match(IS_VIDEO_RE, (string)$f) && is_file(is_photo_dir() . '/' . $f)) @unlink(is_photo_dir() . '/' . $f);
+}
+/** İstekteki videolar: keep_v (var olan dosya adları) + videos (kişinin az önce yüklediği ek kimlikleri) → [{f, s}]; çıkarılanları siler */
+function is_videos_take(array $old): array
+{
+    global $IN;
+    $me = current_user();
+    $keepF = array_map('strval', (array)($IN['keep_v'] ?? []));
+    $keep = array_values(array_filter($old, fn($v) => in_array($v['f'], $keepF, true)));
+    $ids = array_slice(array_values(array_unique(array_filter(array_map('intval', (array)($IN['videos'] ?? []))))), 0, IS_VIDEO_MAX + 1);
+    $mb = is_video_mb();
+    if ($ids && $mb === 0) fail('Video ekleme sistem yöneticisince kapatıldı.');
+    if (count($keep) + count($ids) > IS_VIDEO_MAX) fail('En çok ' . IS_VIDEO_MAX . ' video eklenebilir.');
+    $out = $keep;
+    foreach ($ids as $aid) {
+        $a = one('SELECT * FROM attachments WHERE id = ? AND post_id IS NULL AND roster_id IS NULL', [$aid]);
+        if (!$a || !$me || (int)$a['user_id'] !== (int)$me['id']) fail('Video bulunamadı; yeniden ekleyin.', 409);
+        $src = nm_upload_dir() . '/' . $a['stored_name'];
+        if (!is_file($src)) fail('Video bulunamadı; yeniden ekleyin.', 409);
+        $size = (int)filesize($src);
+        if ($size > $mb * 1048576) fail('Video çok büyük (en fazla ' . $mb . ' MB).');
+        $h = (string)file_get_contents($src, false, null, 0, 16);
+        $isMp4 = substr($h, 4, 4) === 'ftyp';
+        $isWebm = strncmp($h, "\x1A\x45\xDF\xA3", 4) === 0;
+        if (!$isMp4 && !$isWebm) fail('Video MP4, MOV ya da WEBM olmalı.');
+        $ext = strtolower(pathinfo((string)$a['orig_name'], PATHINFO_EXTENSION));
+        $e = $isWebm ? 'webm' : (in_array($ext, ['mov', 'm4v', '3gp'], true) ? $ext : 'mp4');
+        $f = bin2hex(random_bytes(16)) . '.' . $e;
+        $dst = is_photo_dir() . '/' . $f;
+        if (!@rename($src, $dst)) { if (!@copy($src, $dst)) fail('Video kaydedilemedi.', 500); @unlink($src); }
+        q('DELETE FROM attachments WHERE id = ?', [$aid]);
+        $GLOBALS['IS_NEWF'][] = $f;
+        $out[] = ['f' => $f, 's' => $size];
+    }
+    foreach (array_diff(array_column($old, 'f'), array_column($keep, 'f')) as $f) $GLOBALS['IS_DELF'][] = $f;
+    return $out;
+}
+/** GET: video (parça istekleriyle; iPhone videoyu yalnız böyle oynatır). Yetki fotoğraftaki gibi. */
+function a_issue_video_get(): void
+{
+    nm_session();
+    $me = current_user();
+    $f = (string)($_GET['f'] ?? '');
+    if (!$me || !preg_match(IS_VIDEO_RE, $f, $m) || (function_exists('user_perm') && user_perm($me, 'sorun') === 'off')) { http_response_code(404); exit; }
+    is_ensure();
+    if (!val('SELECT id FROM issues WHERE videos LIKE ?', ['%"' . $f . '"%'])) { http_response_code(404); exit; }
+    $path = is_photo_dir() . '/' . $f;
+    if (!is_file($path)) { http_response_code(404); exit; }
+    session_write_close();
+    $size = (int)filesize($path);
+    header('Content-Type: ' . ($m[1] === 'webm' ? 'video/webm' : ($m[1] === '3gp' ? 'video/3gpp' : 'video/mp4')));
+    header('Accept-Ranges: bytes');
+    header('X-Content-Type-Options: nosniff');
+    header('Cache-Control: private, max-age=31536000, immutable');
+    header("Content-Security-Policy: default-src 'none'; media-src 'self'; sandbox");
+    $start = 0; $end = $size - 1;
+    if (preg_match('/^bytes=(\d*)-(\d*)$/', (string)($_SERVER['HTTP_RANGE'] ?? ''), $rm) && $size > 0) {
+        if ($rm[1] === '' && $rm[2] !== '') { $start = max(0, $size - (int)$rm[2]); }
+        else { $start = (int)$rm[1]; if ($rm[2] !== '') $end = min((int)$rm[2], $size - 1); }
+        if ($start > $end || $start >= $size) { http_response_code(416); header('Content-Range: bytes */' . $size); exit; }
+        http_response_code(206);
+        header('Content-Range: bytes ' . $start . '-' . $end . '/' . $size);
+    }
+    $len = $end - $start + 1;
+    header('Content-Length: ' . $len);
+    if ($start === 0 && $len === $size) { readfile($path); exit; }
+    $fh = fopen($path, 'rb');
+    fseek($fh, $start);
+    while ($len > 0 && !feof($fh)) { $chunk = fread($fh, (int)min(262144, $len)); if ($chunk === false) break; echo $chunk; $len -= strlen($chunk); flush(); }
+    fclose($fh);
+    exit;
+}
+$GLOBALS['NM_GET']['issue.video'] = 'a_issue_video_get';
+
+/** Sistem yöneticisi: video boyut sınırı (tüm birimler) */
+function a_sa_issue_video(): void
+{
+    $sa = need_sa();
+    if (array_key_exists('mb', $GLOBALS['IN'] ?? [])) {
+        $mb = (int)i('mb');
+        if (!in_array($mb, IS_VIDEO_MB_OPTS, true)) fail('Geçersiz seçim.');
+        m_q('INSERT OR REPLACE INTO m_settings (k, v) VALUES (?, ?)', ['is_video_mb', (string)$mb]);
+        sa_audit($sa, 'issue.video', 'Birim sorunları videosu', $mb ? 'en fazla ' . $mb . ' MB' : 'kapalı');
+    }
+    out(['mb' => max(0, min(500, (int)m_setting('is_video_mb', '200'))), 'opts' => IS_VIDEO_MB_OPTS, 'server_mb' => MAX_UPLOAD_MB]);
+}
+
 /** GET: görsel (yalnız giriş yapmış, modülü görebilen birim kişisi; dosya o birimin bir bildirimine ait olmalı) */
 function a_issue_photo_get(): void
 {
@@ -154,6 +280,7 @@ function is_out(array $r, array $me, array $joins, ?array $log = null): array
         'closed_at' => $r['closed_at'], 'closed_name' => $r['closed_name'], 'close_note' => $r['close_note'] ?? '',
         'joins' => count($joins), 'join_names' => $names, 'joined' => $mine, 'can' => is_can_edit($me, $r),
         'photos' => array_map(fn($f) => ['f' => $f, 'url' => 'api.php?action=issue.photo&f=' . $f], is_photos_of($r)),
+        'videos' => array_map(fn($v) => ['f' => $v['f'], 'size' => (int)($v['s'] ?? 0), 'url' => 'api.php?action=issue.video&f=' . $v['f']], is_videos_of($r)),
     ];
     if ($log !== null) $o['log'] = array_map(fn($l) => ['at' => $l['at'], 'by' => $l['by_name'], 'what' => $l['what']], $log);
     return $o;
@@ -201,7 +328,7 @@ function a_issue_summary(): void
         });
         foreach (array_slice($rows, 0, $hn) as $r) $tops[] = is_out($r, $me, $jb[(int)$r['id']] ?? []);
     }
-    out(['counts' => is_counts(), 'tops' => $tops, 'top' => $tops[0] ?? null, 'home_n' => $hn, 'cfg' => is_manager($me) && ($me['role'] === 'admin' || !empty($me['sa_virtual']))]);
+    out(['counts' => is_counts(), 'tops' => $tops, 'top' => $tops[0] ?? null, 'home_n' => $hn, 'video_mb' => is_video_mb(), 'cfg' => is_manager($me) && ($me['role'] === 'admin' || !empty($me['sa_virtual']))]);
 }
 
 /** Takip listesi: açık olanlar (hepsi) ya da arşiv (ay + arama) */
@@ -231,7 +358,7 @@ function a_issue_list(): void
     $places = array_map(fn($r) => $r['place'], all("SELECT place, COUNT(*) n FROM issues WHERE place <> '' GROUP BY place ORDER BY n DESC LIMIT 8"));
     out([
         'items' => array_map(fn($r) => is_out($r, $me, $jb[(int)$r['id']] ?? []), $rows),
-        'counts' => is_counts(), 'months' => $months, 'places' => $places,
+        'counts' => is_counts(), 'months' => $months, 'places' => $places, 'video_mb' => is_video_mb(),
         'manage' => is_manager($me),
         'ntf' => (($me['role'] ?? '') === 'admin' || !empty($me['sa_virtual'])) ? is_ntf() : null,
     ]);
@@ -285,13 +412,18 @@ function a_issue_add(): void
     if (!in_array($st, ['open', 'wait', 'done'], true)) fail('Geçersiz durum.');
     // Sık bildirimde yığılma olmasın: kişi başına dakikada en çok 5
     if ((int)val('SELECT COUNT(*) FROM issues WHERE by_id = ? AND created_at >= ?', [(int)$me['id'], date('Y-m-d H:i:s', time() - 60)]) >= 5) fail('Çok hızlı bildirim. Biraz sonra tekrar deneyin.', 429);
+    // Fotoğraf ve videolar kayıttan ÖNCE alınır: biri reddedilirse bildirim hiç kaydedilmez (5.9.10)
+    is_files_begin();
+    $ph = is_photos_take([]);
+    $vd = is_videos_take([]);
     $t = now();
     q('INSERT INTO issues (kind, status, title, place, note, by_id, by_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [$kind, $st, $title, $place, $note !== '' ? $note : null, $rep ? (int)$rep['id'] : (int)$me['id'], $rep ? (string)$rep['name'] : (string)$me['name'], $t, $t]);
     $id = (int)db()->lastInsertId();
     if ($st === 'done') q('UPDATE issues SET closed_at = ?, closed_by = ?, closed_name = ? WHERE id = ?', [$t, (int)$me['id'] ?: null, (string)$me['name'], $id]);
-    try { $ph = is_photos_take([]); } catch (Throwable $e) { q('DELETE FROM issues WHERE id = ?', [$id]); throw $e; }
     if ($ph) q('UPDATE issues SET photos = ? WHERE id = ?', [json_encode($ph), $id]);
+    if ($vd) q('UPDATE issues SET videos = ? WHERE id = ?', [json_encode($vd), $id]);
+    is_files_commit();
     is_log($id, $me, ($rep ? IS_KINDS[$kind] . ' kaydetti · bildiren: ' . $rep['name'] : IS_KINDS[$kind] . ' bildirdi') . ($st !== 'open' ? ' · ' . is_status_label($kind, $st) : ''));
     audit($me, 'issue.add', $title, IS_KINDS[$kind] . ($place !== '' ? ' · ' . $place : ''));
     // Yöneticinin seçtiği kişilere (bildiren hariç): kimseye / yönetici ve sorumlulara / herkese
@@ -370,11 +502,16 @@ function a_issue_edit(): void
     $note = trim(s('note', 1000));
     $rep = is_pick_reporter($me);
     if ($rep && (int)$rep['id'] === (int)$r['by_id']) $rep = null;
-    q('UPDATE issues SET title = ?, kind = ?, place = ?, note = ?, updated_at = ? WHERE id = ?', [$title, $kind, trim(s('place', 60)), $note !== '' ? $note : null, now(), (int)$r['id']]);
-    if ($rep) q('UPDATE issues SET by_id = ?, by_name = ? WHERE id = ?', [(int)$rep['id'], (string)$rep['name'], (int)$r['id']]);
+    is_files_begin();
     $old = is_photos_of($r);
     $ph = is_photos_take($old);
+    $oldV = is_videos_of($r);
+    $vd = is_videos_take($oldV);
+    q('UPDATE issues SET title = ?, kind = ?, place = ?, note = ?, updated_at = ? WHERE id = ?', [$title, $kind, trim(s('place', 60)), $note !== '' ? $note : null, now(), (int)$r['id']]);
+    if ($rep) q('UPDATE issues SET by_id = ?, by_name = ? WHERE id = ?', [(int)$rep['id'], (string)$rep['name'], (int)$r['id']]);
     if ($ph !== $old) q('UPDATE issues SET photos = ? WHERE id = ?', [$ph ? json_encode($ph) : null, (int)$r['id']]);
+    if ($vd !== $oldV) q('UPDATE issues SET videos = ? WHERE id = ?', [$vd ? json_encode($vd) : null, (int)$r['id']]);
+    is_files_commit();
     is_log((int)$r['id'], $me, 'Düzenledi' . ($rep ? ' · bildiren: ' . $rep['name'] : ''));
     $r = one('SELECT * FROM issues WHERE id = ?', [(int)$r['id']]);
     out(['item' => is_out($r, $me, is_joins_for([(int)$r['id']])[(int)$r['id']] ?? [])]);
@@ -390,6 +527,7 @@ function a_issue_delete(): void
     q('DELETE FROM issue_log WHERE issue_id = ?', [(int)$r['id']]);
     q('DELETE FROM issues WHERE id = ?', [(int)$r['id']]);
     is_photo_del(is_photos_of($r));
+    is_video_del(array_column(is_videos_of($r), 'f'));
     audit($me, 'issue.delete', (string)$r['title'], IS_KINDS[$r['kind']] ?? '');
     out(['counts' => is_counts()]);
 }
@@ -416,6 +554,7 @@ $GLOBALS['NM_BOOT'][] = function (array $me): array {
 
 return [
     'issue.summary' => 'a_issue_summary',
+    'sa.issue.video' => 'a_sa_issue_video',
     'issue.list' => 'a_issue_list',
     'issue.get' => 'a_issue_get',
     'issue.similar' => 'a_issue_similar',

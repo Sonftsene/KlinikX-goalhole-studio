@@ -471,4 +471,19 @@ body.hl-dragging{user-select:none;-webkit-user-select:none;cursor:grabbing}
 .is-top-n{font-size:12px;color:var(--text-2,#3b4054);line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:1px}
 .is-morel{display:flex;justify-content:flex-end;align-items:center;gap:2px;margin-top:5px;font-size:12px;font-weight:700;text-decoration:none}
 .card.is-board .is-bh .btn.is-cfgb{width:28px;padding:0}
+/* 5.9.10: birim sorunlarında video */
+.is-th.is-vt{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:#0d0f17;color:#fff;border:0}
+.is-th.is-vt .ico{width:22px;height:22px}
+.is-th.is-vt span{font-size:10px;font-weight:700;opacity:.85}
+.is-vds{display:flex;flex-direction:column;gap:6px}
+.is-vds:empty{display:none}
+.is-vd{position:relative;display:flex;align-items:center;gap:8px;padding:7px 34px 7px 9px;border:1px solid var(--border);border-radius:10px}
+.is-vd.err{border-color:#e5484d;color:#e5484d}
+.is-vd .grow{min-width:0;display:flex;flex-direction:column}
+.is-vd b{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.is-vd em{font-style:normal;font-size:11.5px;color:var(--text-3)}
+.is-vd .is-thx{position:absolute;right:6px;top:50%;transform:translateY(-50%)}
+.is-vbar{display:block;height:4px;border-radius:4px;background:var(--surface-2);margin-top:4px;overflow:hidden}
+.is-vbar i{display:block;height:100%;background:var(--grad-brand,#6a4cff);transition:width .2s}
+.is-big video{display:block;width:100%;max-height:75vh;border-radius:12px;background:#000}
 

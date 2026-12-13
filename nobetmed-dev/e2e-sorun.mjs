@@ -66,7 +66,7 @@ try {
   await M.p.fill('[data-form=is-save] [name=title]', 'Defibrilatör şarj olmuyor');
   await M.p.fill('[data-form=is-save] [name=place]', 'Yatak 3');
   // Fotoğraf: galeriden (ekran görüntüsü dosyası) — tarayıcıda küçültülüp önizlenir
-  await M.p.locator('[data-form=is-save] input[type=file]:not([capture])').setInputFiles(path.join(OUT, 'sorun-1-bos.png'));
+  await M.p.locator('[data-form=is-save] input[data-change=is-ph-add]:not([capture])').setInputFiles(path.join(OUT, 'sorun-1-bos.png'));
   await M.p.locator('#isPh .is-th img').waitFor({ timeout: 8000 });
   if (!(await M.p.locator('[data-form=is-save] input[type=file][capture=environment]').count())) fail('kamera ile çekme düğmesi yok');
   await M.p.screenshot({ path: path.join(OUT, 'sorun-0-form.png') });

@@ -126,12 +126,13 @@ ACT['lg-save'] = (el) => busy(el, async () => {
 /* ---------------- Sistem yöneticisi: Site ve yedek ---------------- */
 async function lgSaRender(box) {
   box = box || $('#sysBody'); if (!box) return;
-  setHTML(box, html`<div class="stack"><div id="siteUrlBox"></div><div id="tfaSaBox"></div><div id="upBox"></div><div id="obkBox"><div class="card card-pad"><div class="skel" style="height:14px;width:40%"></div></div></div><div id="lgBox"></div></div>`);
+  setHTML(box, html`<div class="stack"><div id="siteUrlBox"></div><div id="tfaSaBox"></div><div id="isSaBox"></div><div id="upBox"></div><div id="obkBox"><div class="card card-pad"><div class="skel" style="height:14px;width:40%"></div></div></div><div id="lgBox"></div></div>`);
   if (typeof upDraw === 'function') { UPC.info = null; upDraw($('#upBox'), 'sa.update'); }
   obkDraw();
   lgEditor($('#lgBox'), 'sa.legal');
   siteUrlDraw();
   if (typeof tfaSaDraw === 'function') tfaSaDraw();
+  if (typeof isSaDraw === 'function') isSaDraw();
 }
 /** Sitenin adresi (4.66.0): e-postadaki, QR koddaki ve davetlerdeki bağlantılar bu adresle başlar */
 async function siteUrlDraw() {

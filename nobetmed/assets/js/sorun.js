@@ -40,7 +40,7 @@ function isRefresh() {
 async function isHomeCard(el) {
   let r;
   try { r = await api('issue.summary'); } catch (e) { el.innerHTML = ''; return; }
-  const c = r.counts; isSetOpen(c);
+  const c = r.counts; isSetOpen(c); if (r.video_mb != null) IS.vmb = r.video_mb;
   const chips = [...IS_F.slice(1).map(([k, l, ck]) => html`<a class="is-chip is-t-${k} ${c[ck] ? '' : 'zero'}" href="#/sorun/${k}"><b>${c[ck] || 0}</b><span>${l}</span></a>`),
     html`<a class="is-chip is-t-done ${c.done_month ? '' : 'zero'}" href="#/sorun/arsiv" title="Bu ay kapanan (çözülen / temin edilen)"><b>${c.done_month || 0}</b><span>Arşiv</span></a>`];
   const tops = r.tops || (r.top ? [r.top] : []);
@@ -54,7 +54,7 @@ async function isHomeCard(el) {
     ${tops.map((t) => html`<a class="is-top is-t-${isTone(t)}" href="#/sorun/${t.id}"><span class="is-dot"></span>
       <span class="grow is-top-t"><span class="is-top-h"><b>${t.title}</b>${t.place ? html`<span class="is-plb">${icon('mapPin', 'sm')}${t.place}</span>` : ''}</span>
         ${t.note ? html`<span class="is-top-n">${t.note}</span>` : ''}
-        <em>${isStLabel(t)} · ${t.by_name} · ${isWhen(t.created_at)}${t.joins ? ` · ${t.joins} kişi daha` : ''}${t.photos && t.photos.length ? ` · ${t.photos.length} fotoğraf` : ''}</em></span>${icon('chevR', 'sm')}</a>`)}
+        <em>${isStLabel(t)} · ${t.by_name} · ${isWhen(t.created_at)}${t.joins ? ` · ${t.joins} kişi daha` : ''}${t.photos && t.photos.length ? ` · ${t.photos.length} fotoğraf` : ''}${t.videos && t.videos.length ? ` · ${t.videos.length} video` : ''}</em></span>${icon('chevR', 'sm')}</a>`)}
     ${more > 0 && tops.length ? html`<a class="is-morel" href="#/sorun">${more} bildirim daha ${icon('chevR', 'sm')}</a>` : ''}
   </div>`);
 }
@@ -79,7 +79,7 @@ async function isLoad() {
   } catch (e) { setHTML(body, html`<div class="card empty"><p class="small">${e.message}</p></div>`); return; }
   const d = IS.f === 'arsiv' ? IS.arch : IS.data;
   isSetOpen(d.counts);
-  IS.places = d.places || []; IS.manage = !!d.manage; IS.ntf = d.ntf || null;
+  IS.places = d.places || []; IS.manage = !!d.manage; IS.ntf = d.ntf || null; if (d.video_mb != null) IS.vmb = d.video_mb;
   const cb = $('#isCfgBtn'); if (cb) cb.classList.toggle('hidden', !IS.ntf);
   isTabs(d.counts);
   if (IS.f === 'arsiv') return isDrawArch();
@@ -110,7 +110,7 @@ function isCard(x) {
     <div class="is-ch"><span class="is-st"><i></i>${x.label}</span><span class="is-kind">${icon(IS_KIND[x.kind][1], 'sm')}${IS_KIND[x.kind][0]}</span>${joinBtn}</div>
     <a class="is-tt" href="#/sorun/${x.id}" data-act="is-open" data-id="${x.id}">${x.title}${x.place ? html`<span> · ${x.place}</span>` : ''}</a>
     ${x.note ? html`<div class="is-note">${x.note}</div>` : ''}
-    ${x.photos && x.photos.length ? html`<div class="is-ph">${x.photos.map((p, i) => html`<button type="button" class="is-th" data-act="is-photo" data-id="${x.id}" data-i="${i}" aria-label="Fotoğrafı büyüt"><img src="${p.url}" alt="" loading="lazy"></button>`)}</div>` : ''}
+    ${(x.photos && x.photos.length) || (x.videos && x.videos.length) ? html`<div class="is-ph">${(x.photos || []).map((p, i) => html`<button type="button" class="is-th" data-act="is-photo" data-id="${x.id}" data-i="${i}" aria-label="Fotoğrafı büyüt"><img src="${p.url}" alt="" loading="lazy"></button>`)}${(x.videos || []).map((v, i) => html`<button type="button" class="is-th is-vt" data-act="is-video" data-id="${x.id}" data-i="${i}" aria-label="Videoyu oynat">${icon('play')}<span>${isMB(v.size)}</span></button>`)}</div>` : ''}
     <div class="is-who">Bildiren <b>${x.by_name}</b> · ${isWhen(x.created_at)}${done ? html` · Kapatan <b>${x.closed_name || ''}</b> · ${isWhen(x.closed_at)} · ${isDur(x.created_at, x.closed_at)} sürdü` : ''}</div>
     ${x.joins ? html`<div class="is-who">Ben de: ${x.join_names.join(', ')}</div>` : ''}
     ${done && x.close_note ? html`<div class="is-note">${icon('check', 'sm')} ${x.close_note}</div>` : ''}
@@ -231,7 +231,11 @@ ACT['is-cfg'] = async () => {
 /* ---------------- Ekleme / düzenleme penceresi ---------------- */
 // Bildir: takip sayfasında açık süzgece göre tür ve durum hazır gelir (ör. Temin bekliyor sekmesinde Eksik malzeme + Temin bekliyor)
 const IS_PRE = { ariza: ['ariza', 'open'], malzeme: ['malzeme', 'open'], temin: ['malzeme', 'wait'], sorun: ['sorun', 'open'] };
-ACT['is-new'] = (el) => { const pre = el && el.closest('.page-head') ? IS_PRE[IS.f] : null; isForm(null, pre); };
+ACT['is-new'] = async (el) => {
+  const pre = el && el.closest('.page-head') ? IS_PRE[IS.f] : null;
+  if (IS.vmb == null) { try { const r = await api('issue.summary'); IS.vmb = r.video_mb; } catch (e) { /* video alanı çıkmaz */ } } // video sınırı henüz bilinmiyorsa
+  isForm(null, pre);
+};
 function isTone2(kind, st) { return st === 'done' ? 'done' : st === 'wait' && kind === 'malzeme' ? 'temin' : kind; }
 function isStsHtml(kind, st) {
   return ['open', 'wait', 'done'].map((s) => html`<label class="is-sp is-t-${isTone2(kind, s)}"><input type="radio" name="status" value="${s}" ${s === st ? raw('checked') : ''}><span>${IS_ST[kind][IS_ST_I[s]]}${s === 'done' ? html`<em>arşive</em>` : ''}</span></label>`);
@@ -259,6 +263,10 @@ function isForm(x, pre) {
           <label class="btn sm is-upb">${icon('camera', 'sm')}<span>Fotoğraf çek</span><input type="file" accept="image/*" capture="environment" data-change="is-ph-add" data-nodirty hidden></label>
           <label class="btn sm is-upb">${icon('image', 'sm')}<span>Galeriden</span><input type="file" accept="image/*" multiple data-change="is-ph-add" data-nodirty hidden></label></div>
         <div class="tiny faint">Arızalı cihazı ya da eksik malzemeyi çekin. Hasta, hasta adı ya da ekranda hasta bilgisi görünmesin.</div></div>
+      ${IS.vmb ? html`<div class="field"><label>Video (isteğe bağlı, en çok 2 · en fazla ${IS.vmb} MB)</label>
+        <div class="is-vds" id="isVd"></div>
+        <label class="btn sm is-upv">${icon('play', 'sm')}<span>Galeriden video</span><input type="file" accept="video/*" data-change="is-vd-add" data-nodirty hidden></label>
+        <div class="tiny faint">Kalitesi bozulmadan, parça parça yüklenir; siz formu doldururken yükleme sürer. Telefonda 1080p kayıt yeterlidir (4K dosyayı çok büyütür).</div></div>` : ''}
       ${manage && people.length ? html`<div class="field"><label>Bildiren</label><select class="input" name="by_id">
           ${edit ? '' : html`<option value="">${S.me.sa_virtual ? 'Kişi seçin' : 'Ben (' + S.me.name + ')'}</option>`}
           ${people.map((p) => html`<option value="${p.id}" ${edit ? (p.name === x.by_name ? raw('selected') : '') : ''}>${p.name}</option>`)}</select>
@@ -270,8 +278,15 @@ function isForm(x, pre) {
   IS.simSkip = edit ? x.id : 0;
   IS.ph = { keep: edit ? (x.photos || []).slice() : [], add: [] };
   isPhDraw();
+  IS.vd = { keep: edit ? (x.videos || []).slice() : [], add: [] };
+  isVdDraw();
   FORMS['is-save'] = (f) => submitForm(f, async (d) => {
-    const p = { kind: d.kind, title: d.title, place: d.place, note: d.note, by_id: d.by_id ? +d.by_id : null, keep: IS.ph.keep.map((k) => k.f), photos: IS.ph.add };
+    // Video yüklemesi sürüyorsa bitmesi beklenir (pencere açık kalır, ilerleme görünür)
+    const vAdd = IS.vd.add.filter((v) => !v.gone);
+    if (vAdd.some((v) => !v.id && !v.err)) { toast('Video yükleniyor; bitince kaydedilecek'); await Promise.all(vAdd.map((v) => v.pr.catch(() => null))); }
+    if (vAdd.some((v) => v.err)) throw new Error('Bir video yüklenemedi. Çıkarıp yeniden ekleyin.');
+    const p = { kind: d.kind, title: d.title, place: d.place, note: d.note, by_id: d.by_id ? +d.by_id : null, keep: IS.ph.keep.map((k) => k.f), photos: IS.ph.add,
+      keep_v: IS.vd.keep.map((v) => v.f), videos: vAdd.map((v) => v.id) };
     if (edit) { const r = await api('issue.edit', Object.assign(p, { id: x.id })); isPut(r.item); m.close(); toast('Kaydedildi'); isRefresh(); return; }
     p.status = d.status || 'open';
     const r = await api('issue.add', p);
@@ -328,6 +343,61 @@ ACT['is-photo'] = (el) => {
     $('#isBig', m.el).src = x.photos[i].url; $('#isBigN', m.el).textContent = `${i + 1} / ${x.photos.length}`;
   });
 };
+
+/* Video: seçilir seçilmez parça parça yüklenmeye başlar (dosya küçültülmez, kalite korunur) */
+function isMB(b) { return b >= 1048576 ? (b / 1048576).toFixed(b >= 104857600 ? 0 : 1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
+function isVdDraw() {
+  const box = $('#isVd'); if (!box || !IS.vd) return;
+  const rows = [...IS.vd.keep.map((v, i) => ({ k: 'keep', i, name: 'Video ' + (i + 1), size: v.size, done: true })),
+    ...IS.vd.add.map((v, i) => ({ k: 'add', i, name: v.name, size: v.size, done: !!v.id, err: v.err, p: v.p, gone: v.gone })).filter((v) => !v.gone)];
+  setHTML(box, rows.map((v) => html`<div class="is-vd ${v.err ? 'err' : ''}" data-k="${v.k}" data-i="${v.i}">${icon('play', 'sm')}
+    <span class="grow"><b>${v.name}</b><em>${isMB(v.size)} · ${v.err ? 'yüklenemedi' : v.done ? 'hazır' : html`yükleniyor <span class="is-vdp">%${Math.floor((v.p || 0) * 100)}</span>`}</em>
+      ${v.done || v.err ? '' : html`<i class="is-vbar"><i style="width:${Math.floor((v.p || 0) * 100)}%"></i></i>`}</span>
+    <button type="button" class="is-thx" data-act="is-vd-del" data-k="${v.k}" data-i="${v.i}" aria-label="Videoyu çıkar">${icon('x', 'sm')}</button></div>`));
+  const n = rows.length;
+  $$('.is-upv').forEach((b) => b.classList.toggle('hidden', n >= 2));
+}
+CHANGE['is-vd-add'] = (el) => {
+  const f = el.files && el.files[0];
+  if (!f || !IS.vd) { el.value = ''; return; }
+  const n = IS.vd.keep.length + IS.vd.add.filter((v) => !v.gone).length;
+  if (n >= 2) { el.value = ''; return toast('En çok 2 video eklenebilir', 'err'); }
+  if (!/^video\//.test(f.type) && !/\.(mp4|mov|m4v|webm|3gp)$/i.test(f.name)) { el.value = ''; return toast('Yalnız video eklenebilir (MP4, MOV, WEBM).', 'err'); }
+  if (f.size > IS.vmb * 1048576) { el.value = ''; return toast(`Video ${isMB(f.size)}; en fazla ${IS.vmb} MB olabilir. Daha kısa bir video seçin ya da telefonda 1080p kaydedin.`, 'err'); }
+  const v = { name: f.name, size: f.size, p: 0, id: null, err: null, gone: false };
+  let lastDraw = 0;
+  v.pr = uploadFile(f, (p) => {
+    v.p = p;
+    const now = Date.now(); if (now - lastDraw < 250 && p < 1) return; lastDraw = now;
+    const row = $(`#isVd .is-vd[data-k=add][data-i="${IS.vd.add.indexOf(v)}"]`);
+    if (row) { const t = row.querySelector('.is-vdp'), b = row.querySelector('.is-vbar i'); if (t) t.textContent = '%' + Math.floor(p * 100); if (b) b.style.width = Math.floor(p * 100) + '%'; }
+  }).then((a) => { v.id = a.id; isVdDraw(); return a; }, (e) => { v.err = e.message || 'hata'; isVdDraw(); if (!v.gone) toast('Video yüklenemedi: ' + v.err, 'err'); throw e; });
+  el.value = '';
+  IS.vd.add.push(v);
+  isVdDraw();
+};
+ACT['is-vd-del'] = (el) => { if (!IS.vd) return; if (el.dataset.k === 'keep') IS.vd.keep.splice(+el.dataset.i, 1); else IS.vd.add[+el.dataset.i].gone = true; isVdDraw(); };
+ACT['is-video'] = (el) => {
+  const x = isFind(+el.dataset.id) || IS.detail;
+  if (!x || !x.videos || !x.videos[+el.dataset.i]) return;
+  const v = x.videos[+el.dataset.i];
+  openModal({ title: x.title, size: 'wide', body: html`<div class="is-big"><video src="${v.url}" controls playsinline autoplay preload="metadata"></video></div>` });
+};
+
+/* ---------------- Sistem yönetimi › Site ve yedek: video boyut sınırı ---------------- */
+async function isSaDraw() {
+  const box = $('#isSaBox'); if (!box) return;
+  let r; try { r = await api('sa.issue.video'); } catch (e) { box.innerHTML = ''; return; }
+  setHTML(box, html`<form class="card card-pad stack" data-form="is-sa">
+    <div><h3 style="font-size:15px">${icon('play', 'sm')} Birim sorunları: video (tüm birimler)</h3>
+      <p class="small muted" style="margin:0">Kişiler arızalı cihazın ya da eksik malzemenin videosunu galeriden ekleyebilir (bildirim başına en çok 2). Videolar kalitesi bozulmadan, parça parça yüklenir; sunucuda yer kaplar.</p></div>
+    <div class="field"><label>Bir videonun en büyük boyutu</label>
+      <select class="input" name="mb">${r.opts.map((k) => html`<option value="${k}" ${k === r.mb ? raw('selected') : ''}>${k === 0 ? 'Kapalı (video eklenemez)' : k + ' MB' + (k === 200 ? ' (varsayılan)' : '')}</option>`)}</select>
+      <div class="tiny faint">Telefonda 1080p kayıtla 1 dakika ≈ 100–130 MB, 4K ile ≈ 350–400 MB.${r.server_mb ? ` Sunucu ayarında (config.php MAX_UPLOAD_MB) tek dosya sınırı ${r.server_mb} MB.` : ''}</div></div>
+    <div class="form-error hidden" data-err></div>
+    <div><button class="btn primary" type="submit">Kaydet</button></div></form>`);
+}
+FORMS['is-sa'] = (f) => submitForm(f, async (d) => { const r = await api('sa.issue.video', { mb: +d.mb }); toast(r.mb ? `Video sınırı: ${r.mb} MB` : 'Video ekleme kapatıldı'); });
 
 ACT['is-place'] = (el) => { const i = el.closest('form').querySelector('[name=place]'); if (i) { i.value = el.dataset.v; i.focus(); } };
 let isSimT = null;

@@ -1901,3 +1901,13 @@ Sitenin görünümü yenilendi; açık ve koyu temada aynı düzen:
 
   - Test: e2e-sorun-yer.mjs, e2e-sorun.
 
+## 132. Birim sorunlarında video (5.9.10)
+
+- Bildir / Düzenle penceresinde **Galeriden video** (bildirim başına en çok 2). Video seçilir seçilmez parça parça yüklenmeye başlar (kişi formu doldururken yükleme sürer, ilerleme görünür); dosya **küçültülmez, kalitesi bozulmaz**. Bağlantı koparsa parça yeniden denenir.
+- Boyut sınırını **sistem yöneticisi** belirler: Sistem yönetimi › Site ve yedek › Birim sorunları: video — Kapalı / 50 / 100 / 200 (varsayılan) / 300 / 500 MB. Sınırı aşan video seçilemez; sunucu da denetler. Tek birimli kurulumda 200 MB.
+- Videolar birimin veri klasöründe (data/…/sorun) saklanır, yalnız giriş yapmış birim kişilerine parça istekleriyle oynatılır (iPhone dahil). Düzenlemede çıkarılan ve silinen bildirimin videoları diskten silinir. MP4, MOV ve WEBM kabul edilir.
+- Düzeltme: fotoğraf ya da video reddedildiğinde bildirim artık yarım kaydedilmiyor; düzenlemede de reddedilen dosya önceki fotoğrafları silmiyor.
+- Durumu (Serviste, Çözüldü vb.) yalnız bildiren kişi, yayıncı (modülde "Yönetir") ve yönetici değiştirir (5.9.4'ten beri böyle; değişmedi).
+
+  - Test: e2e-sorun-video.mjs (yeni; video klasörü 5. argüman), e2e-sorun, e2e-sorun-yer.
+
