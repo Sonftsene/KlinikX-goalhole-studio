@@ -36,13 +36,24 @@ async function upDraw(box, pre) {
   </div>`);
 }
 CHANGE['up-file'] = async (el) => {
-  const f = el.files && el.files[0]; el.value = '';
+  const f = el.files && el.files[0];
   if (!f) return;
-  if (!/\.zip$/i.test(f.name)) return toast('ZIP dosyası seçin (dupcii-hostinger.zip).', 'err');
+  if (!/\.zip$/i.test(f.name)) { el.value = ''; return toast('ZIP dosyası seçin (dupcii-hostinger.zip).', 'err'); }
+  // Dosya, seçim kutusu temizlenmeden önce okunur: bazı Android telefonlarda kutu temizlenince dosyaya erişim kalkıyordu (5.9.7)
+  let buf;
+  try {
+    buf = new Uint8Array(await f.arrayBuffer());
+    if (!buf.length) throw Object.assign(new Error('boş'), { name: 'NotReadableError' });
+  } catch (e) {
+    el.value = '';
+    return toast(/NotFound|NotReadable|boş/.test(`${e.name} ${e.message}`)
+      ? 'Telefon zip dosyasını okuyamadı (indirme bitmemiş, dosya değişmiş ya da bulutta olabilir). İndirmenin bitmesini bekleyin; Dosyalar › İndirilenler’den en son indirilen dupcii-hostinger.zip’i seçin.'
+      : 'Zip dosyası okunamadı: ' + e.message, 'err');
+  }
+  el.value = '';
   UPC.busy = 'Paket yükleniyor ve denetleniyor…'; UPC.pkg = null; upDraw();
   try {
     // Parça parça (1,5 MB): büyük paket sunucunun tek istek sınırına takılmasın (4.61.0)
-    const buf = new Uint8Array(await f.arrayBuffer());
     const CH = 1536 * 1024, n = Math.max(1, Math.ceil(buf.length / CH));
     const b64 = (u) => { let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(s); };
     for (let i = 0; i < n; i++) {

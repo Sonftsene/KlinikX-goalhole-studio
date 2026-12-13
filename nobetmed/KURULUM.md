@@ -1881,3 +1881,8 @@ Sitenin görünümü yenilendi; açık ve koyu temada aynı düzen:
 - Sistem yöneticisi **Sistem yönetimi › Site ve yedek › İki adımlı doğrulama**'dan açana kadar özellik kapalıdır: Hesabım ve Ayarlar'da görünmez, girişte kod istenmez. 5.9.4/5.9.5'te kodu açmış olanlardan da sistem yöneticisi yeniden açana kadar kod istenmez (kurulumları silinmez).
 - Tek birimli (MySQL) kurulumda sistem yöneticisi olmadığından özellik isteğe bağlı kalır.
 
+## 129. Güncelleme paketi telefonda okunamıyordu (5.9.7)
+
+- Bazı Android telefonlarda "A requested file or directory could not be found…" hatasıyla zip yüklenmiyordu: dosya seçim kutusu, dosya okunmadan temizleniyordu. Artık önce okunur.
+- Telefon dosyayı yine de okuyamazsa (indirme bitmemiş, aynı adla yeniden indirilmiş ya da dosya bulutta) Türkçe açıklama çıkar: indirmenin bitmesini bekleyip Dosyalar › İndirilenler'den en son dupcii-hostinger.zip seçilir.
+
