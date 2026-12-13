@@ -349,15 +349,23 @@ function renderHome(view) {
 function mountHomeExt() {
   const top = $('#homeExtTop'), side = $('#homeExtSide');
   if (!top || !side) return;
+  const heroA = $('#homeExtHeroA'), heroB = $('#homeExtHeroB');
   const prefs = typeof homePrefs === 'function' ? homePrefs() : { hidden: [], order: [] };
+  // Sıra ve bölüm: Ana sayfam düzeni (kart üst alanda kısayolların üstünde / altında, üst kartlarda ya da yanda — 5.9.8)
+  const items = typeof homeItems === 'function' ? homeItems(prefs) : [];
+  const at = {}; items.forEach((x, i) => { at[x.id] = { i, place: x.place }; });
+  const chipsI = at.chips ? at.chips.i : -1;
   const cards = NM_EXT.homeCards.filter((c) => !prefs.hidden.includes(c.id) && (!c.mod || [].concat(c.mod).some(modOn)) && (!c.visible || c.visible()))
-    .sort((a, b) => { const ia = prefs.order.indexOf(a.id), ib = prefs.order.indexOf(b.id); return (ia < 0 ? 100 + (a.order || 50) : ia) - (ib < 0 ? 100 + (b.order || 50) : ib); });
+    .sort((a, b) => (at[a.id] ? at[a.id].i : 900 + (a.order || 50)) - (at[b.id] ? at[b.id].i : 900 + (b.order || 50)));
   top.innerHTML = ''; side.innerHTML = '';
+  if (heroA) heroA.innerHTML = ''; if (heroB) heroB.innerHTML = '';
   cards.forEach((c) => {
     const el = document.createElement('div');
     el.className = 'home-ext home-ext-' + c.id;
     el.dataset.card = c.id;
-    (c.place === 'top' ? top : side).appendChild(el);
+    const pl = at[c.id] ? at[c.id].place : c.place;
+    const box = pl === 'hero' && heroA && heroB ? (chipsI >= 0 && at[c.id].i > chipsI ? heroB : heroA) : pl === 'top' || pl === 'hero' ? top : side;
+    box.appendChild(el);
     Promise.resolve().then(() => c.render(el)).catch(() => { el.remove(); });
   });
 }

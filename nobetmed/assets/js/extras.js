@@ -159,9 +159,11 @@ function heroHtml() {
     <div class="hero-head"><div><h1>${greeting()}, ${first}${typeof proGreetHtml === 'function' ? proGreetHtml() : ''}<span class="hero-when" id="heroWhen"></span></h1><p>${now.getDate()} ${TR_MONTHS[now.getMonth()]} ${now.getFullYear()}, ${TR_DAYS[now.getDay()]}</p></div></div>
     <a class="hero-shift" id="heroShift" href="#/nobetim"><span class="hs-ico tone-slate">${icon('calendar')}</span><span class="grow"><span class="skel" style="display:block;height:18px;width:62%"></span><span class="skel" style="display:block;height:13px;width:40%;margin-top:8px"></span></span></a>
     <a class="hero-sum" id="heroSum" href="#/nobetim"></a>
+    <div id="homeExtHeroA" class="home-ext-hero"></div>
     ${heroChipsBig() ? html`<div class="hc-card"><div class="hc-head"><h2>Kısayollar</h2>${chipCanEdit() ? html`<button type="button" class="hc-edit" data-act="chips-edit">Düzenle</button>` : ''}</div>
       <div class="${heroChipsCls()}" style="${heroChipsStyle()}" data-home="chips">${heroChipsHtml()}</div></div>`
     : html`<div class="${heroChipsCls()}" style="${heroChipsStyle()}" data-home="chips">${heroChipsHtml()}</div>`}
+    <div id="homeExtHeroB" class="home-ext-hero"></div>
   </section>`;
 }
 /* ---------------- Ana sayfa kısayolları (kişiye özel; hesabına kaydedilir) ---------------- */

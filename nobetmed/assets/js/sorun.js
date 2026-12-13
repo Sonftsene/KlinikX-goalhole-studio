@@ -7,7 +7,8 @@ NM_EXT.routes.sorun = (view, r) => isPage(view, r[1]);
 NM_EXT.nav.push({ sec: 'genel', mod: 'sorun', href: '#/sorun', icon: 'alert', label: 'Birim sorunları', match: (r) => r[0] === 'sorun', count: () => S.issues_open || 0 });
 NM_EXT.notif.issue = ['rose', 'alert'];
 Object.assign(NM_EXT.audit, { 'issue.add': 'Birim sorunu bildirdi', 'issue.status': 'Birim sorununun durumunu değiştirdi', 'issue.delete': 'Birim sorununu sildi' });
-NM_EXT.homeCards.push({ id: 'sorun', mod: 'sorun', title: 'Birim durumu (arıza, eksik malzeme, sorun)', icon: 'alert', order: 3, place: 'top', render: (el) => isHomeCard(el) });
+// Varsayılan yeri: ana sayfanın üstünde, kısayolların hemen üstü (5.9.8); kişi Ana sayfam’dan başka bölüme taşıyabilir
+NM_EXT.homeCards.push({ id: 'sorun', mod: 'sorun', title: 'Birim durumu (arıza, eksik malzeme, sorun)', icon: 'alert', order: 3, place: 'hero', before: 'chips', render: (el) => isHomeCard(el) });
 
 const IS_KIND = { ariza: ['Arıza', 'alert'], malzeme: ['Eksik malzeme', 'clipboard'], sorun: ['Diğer sorun', 'chat'] };
 const IS_ST = { ariza: ['Arızada', 'Serviste', 'Çözüldü'], malzeme: ['Eksik', 'Temin bekliyor', 'Temin edildi'], sorun: ['Bildirildi', 'İlgileniliyor', 'Çözüldü'] };
@@ -40,13 +41,14 @@ async function isHomeCard(el) {
   let r;
   try { r = await api('issue.summary'); } catch (e) { el.innerHTML = ''; return; }
   const c = r.counts; isSetOpen(c);
-  const chips = IS_F.slice(1).map(([k, l, ck]) => html`<a class="is-chip is-t-${k} ${c[ck] ? '' : 'zero'}" href="#/sorun/${k}"><b>${c[ck] || 0}</b><span>${l}</span></a>`);
+  const chips = [...IS_F.slice(1).map(([k, l, ck]) => html`<a class="is-chip is-t-${k} ${c[ck] ? '' : 'zero'}" href="#/sorun/${k}"><b>${c[ck] || 0}</b><span>${l}</span></a>`),
+    html`<a class="is-chip is-t-done ${c.done_month ? '' : 'zero'}" href="#/sorun/arsiv" title="Bu ay kapanan (çözülen / temin edilen)"><b>${c.done_month || 0}</b><span>Arşiv</span></a>`];
   const t = r.top;
   setHTML(el, html`<div class="card is-board">
     <div class="is-bh"><h3><a href="#/sorun">${icon('alert', 'sm')} Birim durumu</a></h3>
       <a class="is-more" href="#/sorun">Takip ve arşiv ${icon('chevR', 'sm')}</a>
       <button class="btn sm primary" data-act="is-new">${icon('plus', 'sm')}<span>Bildir</span></button></div>
-    ${c.open ? html`<div class="is-chips">${chips}</div>` : html`<div class="is-none">${icon('checkCircle', 'sm')} Açık sorun yok${c.done_month ? ` · bu ay ${c.done_month} bildirim kapandı` : ''}</div>`}
+    <div class="is-chips">${chips}</div>
     ${t ? html`<a class="is-top is-t-${isTone(t)}" href="#/sorun/${t.id}"><span class="is-dot"></span>
       <span class="grow is-top-t"><b>${t.title}${t.place ? ' · ' + t.place : ''}</b><em>${isStLabel(t)} · ${t.by_name} · ${isWhen(t.created_at)}${t.joins ? ` · ${t.joins} kişi daha` : ''}</em></span>${icon('chevR', 'sm')}</a>` : ''}
   </div>`);
@@ -217,16 +219,26 @@ ACT['is-cfg'] = () => {
 };
 
 /* ---------------- Ekleme / düzenleme penceresi ---------------- */
-ACT['is-new'] = () => isForm(null);
-function isForm(x) {
+// Bildir: takip sayfasında açık süzgece göre tür ve durum hazır gelir (ör. Temin bekliyor sekmesinde Eksik malzeme + Temin bekliyor)
+const IS_PRE = { ariza: ['ariza', 'open'], malzeme: ['malzeme', 'open'], temin: ['malzeme', 'wait'], sorun: ['sorun', 'open'] };
+ACT['is-new'] = (el) => { const pre = el && el.closest('.page-head') ? IS_PRE[IS.f] : null; isForm(null, pre); };
+function isTone2(kind, st) { return st === 'done' ? 'done' : st === 'wait' && kind === 'malzeme' ? 'temin' : kind; }
+function isStsHtml(kind, st) {
+  return ['open', 'wait', 'done'].map((s) => html`<label class="is-sp is-t-${isTone2(kind, s)}"><input type="radio" name="status" value="${s}" ${s === st ? raw('checked') : ''}><span>${IS_ST[kind][IS_ST_I[s]]}${s === 'done' ? html`<em>arşive</em>` : ''}</span></label>`);
+}
+CHANGE['is-kind'] = (el) => { const b = $('#isSts'); if (!b) return; const cur = (el.form.querySelector('[name=status]:checked') || {}).value || 'open'; setHTML(b, isStsHtml(el.value, cur)); };
+function isForm(x, pre) {
   const edit = !!x;
-  const kind = x ? x.kind : 'ariza';
+  const kind = x ? x.kind : pre ? pre[0] : 'ariza';
+  const st0 = pre ? pre[1] : 'open';
   const manage = edit ? IS.manage : (IS.manage || isAdmin() || canManage('sorun'));
   const people = (S.people || []).filter((p) => p.status === undefined || p.status === 'active').slice().sort((a, b) => a.name.localeCompare(b.name, 'tr'));
   const places = IS.places || [];
   const m = openModal({ title: edit ? 'Bildirimi düzenle' : 'Sorun bildir', body: html`<form class="stack is-form" data-form="is-save" id="isSaveF">
       ${edit ? '' : html`<p class="small muted" style="margin:0">Birimdeki herkes görür. Adınız, tarih ve saat bildirimde yazar.</p>`}
-      <div class="is-kinds" role="radiogroup" aria-label="Tür">${Object.entries(IS_KIND).map(([k, [l, ic]]) => html`<label class="is-kd is-t-${k === 'malzeme' ? 'malzeme' : k}"><input type="radio" name="kind" value="${k}" ${k === kind ? raw('checked') : ''}><span>${icon(ic)}${l}</span></label>`)}</div>
+      <div class="is-kinds" role="radiogroup" aria-label="Tür">${Object.entries(IS_KIND).map(([k, [l, ic]]) => html`<label class="is-kd is-t-${k === 'malzeme' ? 'malzeme' : k}"><input type="radio" name="kind" value="${k}" ${k === kind ? raw('checked') : ''} ${edit ? '' : raw('data-change="is-kind"')}><span>${icon(ic)}${l}</span></label>`)}</div>
+      ${edit ? '' : html`<div class="field"><label>Durum</label><div class="is-sts" id="isSts" role="radiogroup" aria-label="Durum">${isStsHtml(kind, st0)}</div>
+        <div class="tiny faint">Çoğunlukla ilk seçenek. Servise gönderilmiş ya da temini istenmişse ikincisini, giderilmiş bir sorunu kayda geçirmek için son seçeneği (doğrudan arşive) seçin.</div></div>`}
       <div class="field"><label>Ne oldu?</label><input class="input" name="title" maxlength="140" required value="${x ? x.title : ''}" placeholder="ör. Defibrilatör şarj olmuyor" data-input="is-sim" autocomplete="off"></div>
       <div id="isSim"></div>
       <div class="field"><label>Yer (isteğe bağlı)</label><input class="input" name="place" maxlength="60" value="${x ? x.place : ''}" placeholder="ör. Yatak 3, ilaç odası" list="isPlaces">
@@ -251,8 +263,9 @@ function isForm(x) {
   FORMS['is-save'] = (f) => submitForm(f, async (d) => {
     const p = { kind: d.kind, title: d.title, place: d.place, note: d.note, by_id: d.by_id ? +d.by_id : null, keep: IS.ph.keep.map((k) => k.f), photos: IS.ph.add };
     if (edit) { const r = await api('issue.edit', Object.assign(p, { id: x.id })); isPut(r.item); m.close(); toast('Kaydedildi'); isRefresh(); return; }
+    p.status = d.status || 'open';
     const r = await api('issue.add', p);
-    isSetOpen(r.counts); m.close(); toast('Bildirildi. Birimdeki herkes görebilir.'); isRefresh();
+    isSetOpen(r.counts); m.close(); toast(p.status === 'done' ? 'Kaydedildi; arşive eklendi.' : 'Bildirildi. Birimdeki herkes görebilir.'); isRefresh();
   });
 }
 /* Fotoğraflar: tarayıcıda küçültülür (en uzun kenar 1600 px, JPEG ~1 MB) */

@@ -187,9 +187,13 @@ const HOME_BUILTIN = [
 ];
 /** Varsayılan kapalı kartlar: kişi Hesabım › Görünüm › Ana sayfam'dan açarsa görünür */
 const HOME_OPTIN = ['countdown'];
+/** Bölümler (yukarıdan aşağı) ve modül kartlarının taşınabildiği bölümler (5.9.8) */
+const HL_GROUPS = ['hero', 'top', 'main', 'side'];
+const HL_MOVE = ['hero', 'top', 'side'];
 function homeNorm(h) {
   h = h || {};
-  return { hidden: Array.isArray(h.hidden) ? h.hidden : [], shown: Array.isArray(h.shown) ? h.shown : [], order: Array.isArray(h.order) ? h.order : [], side_first: !!h.side_first };
+  const place = {}; if (h.place && typeof h.place === 'object') Object.keys(h.place).forEach((k) => { if (HL_MOVE.includes(h.place[k])) place[k] = h.place[k]; });
+  return { hidden: Array.isArray(h.hidden) ? h.hidden : [], shown: Array.isArray(h.shown) ? h.shown : [], order: Array.isArray(h.order) ? h.order : [], side_first: !!h.side_first, place };
 }
 /** Yöneticinin herkes için belirlediği düzen (kişi kendi düzenini yapmadıysa bu kullanılır) */
 function homeDefault() { const L = S.ui_layout; return homeNorm((L && L.home) || S.home_default); }
@@ -202,26 +206,39 @@ const hlP = (scope) => (scope === 'lay' ? homeNorm(ulCur().home) : scope === 'de
 /** Kart gizli mi (isteğe bağlı kartlar açılmadıkça gizli) */
 function homeOff(id, P = homePrefs()) { return HOME_OPTIN.includes(id) ? !P.shown.includes(id) : P.hidden.includes(id); }
 function homeItems(P = homePrefs()) {
-  const ext = NM_EXT.homeCards.filter((c) => !c.visible || c.visible()).map((c) => ({ id: c.id, title: c.title || c.id, place: c.place === 'top' ? 'top' : 'side', ext: true, order: c.order || 50 }));
+  const pl = P.place || {};
+  const ext = NM_EXT.homeCards.filter((c) => !c.visible || c.visible()).map((c) => ({ id: c.id, title: c.title || c.id, place: HL_MOVE.includes(pl[c.id]) ? pl[c.id] : HL_MOVE.includes(c.place) ? c.place : 'side', ext: true, order: c.order || 50, before: pl[c.id] ? null : c.before || null }));
   const all = [...HOME_BUILTIN, ...ext];
   const ord = P.order;
   const rank = (x, i) => { const k = ord.indexOf(x.id); return k < 0 ? 1000 + (x.ext ? x.order : i) : k; };
-  return all.map((x, i) => Object.assign({ _r: rank(x, i) }, x)).sort((a, b) => a._r - b._r);
+  const list = all.map((x, i) => Object.assign({ _r: rank(x, i) }, x));
+  // Kişi taşımadıkça varsayılan yerinde (ör. Birim durumu kısayolların hemen üstünde)
+  list.forEach((x) => { if (!x.before) return; const t = list.find((y) => y.id === x.before && y.place === x.place); if (t) x._r = t._r - 0.5; });
+  return list.sort((a, b) => a._r - b._r);
 }
+/** Kartın ana sayfadaki bölümü */
+function homePlaceOf(id, P = homePrefs()) { const x = homeItems(P).find((y) => y.id === id); return x ? x.place : null; }
 function homeListHtml(scope) {
   const P = hlP(scope);
   const items = homeItems(P);
-  const groups = [['hero', 'Üst karşılama alanı'], ['top', 'Üst kartlar'], ['main', 'Orta alan'], ['side', 'Yan kartlar (telefonda altta)']];
+  const groups = [['hero', 'Üst alan (karşılama ve kısayollar)'], ['top', 'Üst kartlar'], ['main', 'Orta alan'], ['side', 'Yan kartlar (telefonda altta)']];
+  const hasExt = items.some((x) => x.ext);
   const row = (x, list, i) => {
     const off = homeOff(x.id, P);
-    return html`<div class="hl-item ${off ? 'off' : ''}">
+    const gi = HL_MOVE.indexOf(x.place);
+    const first = i === 0 || (i === 1 && list[0].fixed), last = i === list.length - 1;
+    const upOk = !first || (x.ext && gi > 0), downOk = !last || (x.ext && gi < HL_MOVE.length - 1);
+    const movable = !x.fixed && (x.place === 'hero' || x.place === 'top' || x.place === 'side');
+    return html`<div class="hl-item ${off ? 'off' : ''}" data-id="${x.id}" ${x.ext ? raw('data-ext="1"') : ''} ${x.fixed ? raw('data-fixed="1"') : ''}>
+      ${movable && (list.length > 1 || x.ext) ? html`<span class="hl-grip" data-hl-grip data-scope="${scope}" title="Sürükleyip taşıyın${x.ext ? ' (başka bölüme de)' : ''}" aria-hidden="true">${icon('menu', 'sm')}</span>` : ''}
       <span class="hl-t">${x.title}${off && !x.fixed ? html` <span class="badge sm hl-off">Gizli</span>` : ''}${x.fixed ? html`<span class="hl-s">Her zaman görünür</span>` : HOME_OPTIN.includes(x.id) ? html`<span class="hl-s">Varsayılan kapalı · göz simgesiyle açın</span>` : ''}</span>
-      ${list.length > 1 && (x.place === 'top' || x.place === 'side') ? html`<button type="button" class="btn ghost icon sm" data-act="hl-move" data-scope="${scope}" data-id="${x.id}" data-d="-1" ${i === 0 ? raw('disabled') : ''} aria-label="Yukarı taşı">${icon('up', 'sm')}</button>
-        <button type="button" class="btn ghost icon sm" data-act="hl-move" data-scope="${scope}" data-id="${x.id}" data-d="1" ${i === list.length - 1 ? raw('disabled') : ''} aria-label="Aşağı taşı">${icon('down', 'sm')}</button>` : ''}
+      ${movable && (list.length > 1 || x.ext) ? html`<button type="button" class="btn ghost icon sm" data-act="hl-move" data-scope="${scope}" data-id="${x.id}" data-d="-1" ${upOk ? '' : raw('disabled')} aria-label="${first && upOk ? 'Üst bölüme taşı' : 'Yukarı taşı'}">${icon('up', 'sm')}</button>
+        <button type="button" class="btn ghost icon sm" data-act="hl-move" data-scope="${scope}" data-id="${x.id}" data-d="1" ${downOk ? '' : raw('disabled')} aria-label="${last && downOk ? 'Alt bölüme taşı' : 'Aşağı taşı'}">${icon('down', 'sm')}</button>` : ''}
       ${x.fixed ? '' : html`<button type="button" class="btn ghost icon sm" data-act="hl-toggle" data-scope="${scope}" data-id="${x.id}" aria-label="${off ? 'Göster' : 'Gizle'}">${icon(off ? 'eyeOff' : 'eye', 'sm')}</button>`}
     </div>`;
   };
-  return html`${groups.map(([g, label]) => { const list = items.filter((x) => x.place === g); return list.length ? html`<div class="hl-group">${label}</div><div class="hl-list">${list.map((x, i) => row(x, list, i))}</div>` : ''; })}
+  return html`<p class="tiny faint" style="margin:0">${icon('menu', 'sm')} simgesinden sürükleyerek ya da oklarla sıralayın. Modül kartları (ör. Birim durumu) bir bölümün başından ya da sonundan üst / alt bölüme geçer.</p>
+    ${groups.map(([g, label]) => { const list = items.filter((x) => x.place === g); return list.length || (hasExt && g === 'top') ? html`<div class="hl-group">${label}</div><div class="hl-list" data-g="${g}">${list.length ? list.map((x, i) => row(x, list, i)) : html`<div class="hl-empty">Kart yok. Buraya sürükleyebilirsiniz.</div>`}</div>` : ''; })}
     <label class="row" style="gap:10px;cursor:pointer;margin-top:4px"><span class="switch"><input type="checkbox" data-change="hl-sidefirst" data-scope="${scope}" ${P.side_first ? raw('checked') : ''}><span class="track"></span></span>
       <span class="grow small">Telefonda kartları duyurulardan önce göster</span></label>`;
 }
@@ -264,20 +281,72 @@ ACT['hl-toggle'] = (el) => {
   if (HOME_OPTIN.includes(id)) saveHome({ shown: P.shown.includes(id) ? P.shown.filter((x) => x !== id) : [...P.shown, id] }, sc);
   else saveHome({ hidden: P.hidden.includes(id) ? P.hidden.filter((x) => x !== id) : [...P.hidden, id] }, sc);
 };
+/** Bölüm bölüm yeni dizilişi kaydeder: tüm sıra + modül kartlarının bölümü */
+function hlCommit(sc, by) {
+  const order = [], place = {};
+  HL_GROUPS.forEach((g) => (by[g] || []).forEach((x) => { order.push(x.id); if (x.ext) place[x.id] = g; }));
+  saveHome({ order, place }, sc);
+}
 ACT['hl-move'] = (el) => {
-  const sc = el.dataset.scope || 'me';
+  const sc = el.dataset.scope || 'me', d = +el.dataset.d;
   const items = homeItems(hlP(sc));
   const me = items.find((x) => x.id === el.dataset.id);
   if (!me) return;
-  const same = items.filter((x) => x.place === me.place);
-  const i = same.indexOf(me), j = i + +el.dataset.d;
-  if (j < 0 || j >= same.length) return;
-  [same[i], same[j]] = [same[j], same[i]];
-  // Tüm grupların sırası birlikte saklanır
-  const order = [];
-  ['hero', 'top', 'main', 'side'].forEach((g) => (g === me.place ? same : items.filter((x) => x.place === g)).forEach((x) => order.push(x.id)));
-  saveHome({ order }, sc);
+  const by = {}; HL_GROUPS.forEach((g) => { by[g] = items.filter((x) => x.place === g); });
+  const same = by[me.place];
+  const i = same.indexOf(me), j = i + d;
+  if (j >= 0 && j < same.length && !same[j].fixed) [same[i], same[j]] = [same[j], same[i]];
+  else if (me.ext) {
+    // Bölümün başından / sonundan komşu bölüme (orta alan atlanır)
+    const g = HL_MOVE[HL_MOVE.indexOf(me.place) + d];
+    if (!g) return;
+    same.splice(i, 1);
+    if (d < 0) by[g].push(me); else by[g].splice(by[g].length && by[g][0].fixed ? 1 : 0, 0, me);
+  } else return;
+  hlCommit(sc, by);
 };
+/* Sürükle-bırak (fare ve dokunmatik): kart kendi bölümünde, modül kartı başka bölüme de taşınır */
+let HLD_DRAG = null;
+document.addEventListener('pointerdown', (e) => {
+  const grip = e.target.closest && e.target.closest('[data-hl-grip]');
+  if (!grip || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  const el = grip.closest('.hl-item'); if (!el) return;
+  e.preventDefault();
+  HLD_DRAG = { el, home: el.parentElement, ext: el.dataset.ext === '1', sc: grip.dataset.scope || 'me', moved: false, pid: e.pointerId };
+  try { grip.setPointerCapture(e.pointerId); } catch (x) { /* */ }
+  el.classList.add('hl-drag'); document.body.classList.add('hl-dragging');
+});
+document.addEventListener('pointermove', (e) => {
+  const D = HLD_DRAG; if (!D || e.pointerId !== D.pid) return;
+  e.preventDefault();
+  const t = document.elementFromPoint(e.clientX, e.clientY);
+  const list = t && t.closest && t.closest('.hl-list');
+  $$('.hl-list.hl-to').forEach((l) => l.classList.remove('hl-to'));
+  if (!list || (list !== D.home && (!D.ext || !HL_MOVE.includes(list.dataset.g)))) return;
+  if (list !== D.home) list.classList.add('hl-to');
+  const items = [...list.querySelectorAll('.hl-item')].filter((x) => x !== D.el);
+  let before = null;
+  for (const x of items) { const r = x.getBoundingClientRect(); if (e.clientY < r.top + r.height / 2) { before = x; break; } }
+  if (before && before.dataset.fixed) before = items[items.indexOf(before) + 1] || null;
+  const emp = list.querySelector('.hl-empty'); if (emp) emp.remove();
+  if (before) { if (before !== D.el.nextElementSibling) list.insertBefore(D.el, before); }
+  else if (D.el !== list.lastElementChild || D.el.parentElement !== list) list.appendChild(D.el);
+  D.moved = true;
+}, { passive: false });
+function hlDragEnd(e) {
+  const D = HLD_DRAG; if (!D || (e && e.pointerId !== D.pid)) return;
+  HLD_DRAG = null;
+  D.el.classList.remove('hl-drag'); document.body.classList.remove('hl-dragging');
+  $$('.hl-list.hl-to').forEach((l) => l.classList.remove('hl-to'));
+  if (!D.moved) return;
+  const root = D.el.closest('.hl-list') && D.el.closest('.hl-list').parentElement; if (!root) return;
+  const all = homeItems(hlP(D.sc)), byId = {}; all.forEach((x) => { byId[x.id] = x; });
+  const by = {}; HL_GROUPS.forEach((g) => { by[g] = all.filter((x) => x.place === g); });
+  root.querySelectorAll('.hl-list[data-g]').forEach((l) => { by[l.dataset.g] = [...l.querySelectorAll('.hl-item')].map((x) => byId[x.dataset.id]).filter(Boolean); });
+  hlCommit(D.sc, by);
+}
+document.addEventListener('pointerup', hlDragEnd);
+document.addEventListener('pointercancel', hlDragEnd);
 CHANGE['hl-sidefirst'] = (el) => saveHome({ side_first: el.checked }, el.dataset.scope || 'me');
 ACT['hl-reset'] = (el) => saveHome(null, (el && el.dataset.scope) || 'me');
 ACT['hld-save'] = (el) => busy(el, async () => {

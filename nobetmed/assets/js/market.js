@@ -264,7 +264,7 @@ ACT['mk-del'] = async (el) => {
   if (!(await confirmDialog({ title: 'İlan silinsin mi?', text: open ? 'İlan kalıcı olarak silinir; başvuranlara ilanın kaldırıldığı bildirilir.' : 'İlan listeden kalıcı olarak silinir. Seçimle oluşmuş nöbet değişimi kaydı varsa o korunur.', ok: 'Sil', danger: true }))) return;
   try { await api('listing.delete', { id: +el.dataset.id }); toast('İlan silindi'); const ov = el.closest('.overlay'); if (ov) { const mm = modalStack.find((x) => x.el === ov); if (mm) mm.close(); } mkReloadAny(); } catch (e) { toast(e.message, 'err'); }
 };
-function mkReloadAny() { if ($('#mkBody')) mkLoad(); const h = $('#homeExtTop .home-ext-market'); if (h) mkHomeCard(h); }
+function mkReloadAny() { if ($('#mkBody')) mkLoad(); const h = $('.home-ext-market'); if (h) mkHomeCard(h); }
 
 /* ---- İlan ayrıntısı: başvuranlar (yalnız ilan sahibi / sorumlu) ---- */
 ACT['mk-open'] = (el) => mkOpenListing(+el.dataset.id);

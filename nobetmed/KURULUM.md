@@ -1886,3 +1886,11 @@ Sitenin görünümü yenilendi; açık ve koyu temada aynı düzen:
 - Bazı Android telefonlarda "A requested file or directory could not be found…" hatasıyla zip yüklenmiyordu: dosya seçim kutusu, dosya okunmadan temizleniyordu. Artık önce okunur.
 - Telefon dosyayı yine de okuyamazsa (indirme bitmemiş, aynı adla yeniden indirilmiş ya da dosya bulutta) Türkçe açıklama çıkar: indirmenin bitmesini bekleyip Dosyalar › İndirilenler'den en son dupcii-hostinger.zip seçilir.
 
+## 130. Birim durumu: bildirirken durum, arşiv sayacı, ana sayfada yer (5.9.8)
+
+- **Bildir** penceresinde **Durum** seçimi: türe göre Arızada / Serviste / Çözüldü, Eksik / Temin bekliyor / Temin edildi, Bildirildi / İlgileniliyor / Çözüldü. Son seçenek kaydı doğrudan **arşive** koyar (kimseye bildirim gitmez). Takip sayfasında bir sekmedeyken (ör. Temin bekliyor) Bildir'e basınca tür ve durum o sekmeye göre hazır gelir.
+- Ana sayfa panosunda 5 sayaç her zaman görünür: Arızada, Eksik malzeme, Temin bekliyor, Sorun, **Arşiv** (bu ay kapanan).
+- Kart artık varsayılan olarak **kısayolların üstünde**. Hesabım › Görünüm › Ana sayfam'da (ve yöneticinin herkes için düzeninde) kartlar simgesinden **sürüklenerek** ya da oklarla taşınır; modül kartları (Birim durumu, Klinik araçlar, ilanlar…) bölümün başından / sonundan üst alana (kısayolların üstü / altı), üst kartlara ya da yan kartlara geçer.
+
+  - Test: e2e-sorun-yer.mjs (yeni), e2e-sorun, e2e-anasayfa, e2e-duzen, e2e-prefs, e2e-tasarim, audit-mobil.
+

@@ -278,20 +278,24 @@ function a_issue_add(): void
     if (mb_strlen($title) < 3) fail('Ne olduğunu kısaca yazın.');
     $place = trim(preg_replace('/\s+/u', ' ', s('place', 60)));
     $note = trim(s('note', 1000));
+    // Bildirirken durum: açık (varsayılan), bekliyor (Serviste / Temin bekliyor / İlgileniliyor) ya da kapandı (doğrudan arşive) — 5.9.8
+    $st = s('status', 8) ?: 'open';
+    if (!in_array($st, ['open', 'wait', 'done'], true)) fail('Geçersiz durum.');
     // Sık bildirimde yığılma olmasın: kişi başına dakikada en çok 5
     if ((int)val('SELECT COUNT(*) FROM issues WHERE by_id = ? AND created_at >= ?', [(int)$me['id'], date('Y-m-d H:i:s', time() - 60)]) >= 5) fail('Çok hızlı bildirim. Biraz sonra tekrar deneyin.', 429);
     $t = now();
     q('INSERT INTO issues (kind, status, title, place, note, by_id, by_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [$kind, 'open', $title, $place, $note !== '' ? $note : null, $rep ? (int)$rep['id'] : (int)$me['id'], $rep ? (string)$rep['name'] : (string)$me['name'], $t, $t]);
+        [$kind, $st, $title, $place, $note !== '' ? $note : null, $rep ? (int)$rep['id'] : (int)$me['id'], $rep ? (string)$rep['name'] : (string)$me['name'], $t, $t]);
     $id = (int)db()->lastInsertId();
+    if ($st === 'done') q('UPDATE issues SET closed_at = ?, closed_by = ?, closed_name = ? WHERE id = ?', [$t, (int)$me['id'] ?: null, (string)$me['name'], $id]);
     try { $ph = is_photos_take([]); } catch (Throwable $e) { q('DELETE FROM issues WHERE id = ?', [$id]); throw $e; }
     if ($ph) q('UPDATE issues SET photos = ? WHERE id = ?', [json_encode($ph), $id]);
-    is_log($id, $me, $rep ? IS_KINDS[$kind] . ' kaydetti · bildiren: ' . $rep['name'] : IS_KINDS[$kind] . ' bildirdi');
+    is_log($id, $me, ($rep ? IS_KINDS[$kind] . ' kaydetti · bildiren: ' . $rep['name'] : IS_KINDS[$kind] . ' bildirdi') . ($st !== 'open' ? ' · ' . is_status_label($kind, $st) : ''));
     audit($me, 'issue.add', $title, IS_KINDS[$kind] . ($place !== '' ? ' · ' . $place : ''));
     // Yöneticinin seçtiği kişilere (bildiren hariç): kimseye / yönetici ve sorumlulara / herkese
-    $nt = is_ntf()['new'];
+    $nt = $st === 'done' ? 'none' : is_ntf()['new']; // kapanmış olarak (arşive) kaydedilen için kimseye haber gitmez
     $to = $nt === 'none' ? [] : all('SELECT * FROM users WHERE ' . ($nt === 'staff' ? "role IN ('admin', 'editor') AND " : '') . "status = 'active' AND id <> ?", [(int)$me['id']]);
-    if ($rep && (int)$rep['id'] !== (int)$me['id']) { $ru = one('SELECT * FROM users WHERE id = ?', [(int)$rep['id']]); if ($ru) $to[] = $ru; } // atanan bildiren adına açıldığını bilsin
+    if ($st !== 'done' && $rep && (int)$rep['id'] !== (int)$me['id']) { $ru = one('SELECT * FROM users WHERE id = ?', [(int)$rep['id']]); if ($ru) $to[] = $ru; } // atanan bildiren adına açıldığını bilsin
     if ($to && function_exists('notify_users')) notify_users($to, 'issue', IS_KINDS[$kind] . ' bildirildi', $title . ($place !== '' ? ' · ' . $place : '') . ' — ' . $me['name'], '#/sorun/' . $id);
     out(['id' => $id, 'counts' => is_counts()]);
 }

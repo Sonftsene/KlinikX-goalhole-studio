@@ -46,6 +46,13 @@ function prefs_clean_ui(array $in): array
     if (isset($in['home']) && is_array($in['home'])) {
         $ids = fn($a) => array_values(array_unique(array_filter(array_map(fn($x) => preg_replace('/[^a-z0-9_-]/', '', strtolower((string)$x)), is_array($a) ? $a : []), fn($x) => $x !== '')));
         $o['home'] = ['hidden' => array_slice($ids($in['home']['hidden'] ?? []), 0, 40), 'shown' => array_slice($ids($in['home']['shown'] ?? []), 0, 40), 'order' => array_slice($ids($in['home']['order'] ?? []), 0, 40), 'side_first' => !empty($in['home']['side_first'])];
+        // Kartın bölümü (5.9.8): hero = kısayolların olduğu üst alan, top = üst kartlar, side = yan kartlar
+        $pl = [];
+        foreach ((is_array($in['home']['place'] ?? null) ? $in['home']['place'] : []) as $k => $v) {
+            $k = preg_replace('/[^a-z0-9_-]/', '', strtolower((string)$k));
+            if ($k !== '' && in_array($v, ['hero', 'top', 'side'], true) && count($pl) < 40) $pl[$k] = $v;
+        }
+        if ($pl) $o['home']['place'] = $pl;
     }
     return $o;
 }
