@@ -397,6 +397,11 @@ function nm_route_tenant(string $action): void
             try { $r = m_one("SELECT tkey FROM qr_logins WHERE token_hash = ? AND status = 'ok'", [hash('sha256', (string)$q['t'])]); } catch (Throwable $e) { $r = null; }
             if ($r && $r['tkey'] && ($t = nm_tenant_by_key((string)$r['tkey']))) nm_tenant_use($t);
         }
+    } elseif ($action === 'auth.totp') {
+        // Şifre doğrulandı, kod bekleniyor: şifrenin doğrulandığı birim
+        if (session_status() !== PHP_SESSION_ACTIVE) nm_session();
+        $p = $_SESSION['tfa_pending'] ?? null;
+        if (is_array($p) && ($t = nm_tenant_by_key((string)($p['tk'] ?? '')))) nm_tenant_use($t);
     } elseif ($action === 'passkey.login.finish' && function_exists('wa_b64u_dec')) {
         $uh = (string)wa_b64u_dec(s('userHandle', 200));
         if (preg_match('/^u\d+@([a-z0-9]{4,16})$/', $uh, $m)) { $t = nm_tenant_by_key($m[1]); if ($t) nm_tenant_use($t); }

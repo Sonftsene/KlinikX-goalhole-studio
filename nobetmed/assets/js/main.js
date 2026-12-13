@@ -63,6 +63,7 @@ async function start() {
   if (!S.me && typeof renderSpPublic === 'function' && spPublicRoute()) return renderSpPublic();
   if (!S.me) return renderAuth('login');
   if (S.me.must_change) return renderForceChange();
+  if (S.me.tfa_need && typeof renderForceTfa === 'function') return renderForceTfa();
   renderShell();
   // Sistem yöneticisi birimde: her sayfada görünen şerit
   if (S.sa && S.sa.in) {

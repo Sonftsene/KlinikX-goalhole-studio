@@ -40,7 +40,7 @@ window.addEventListener('hashchange', () => {
   if (!S.sa || !$('.sys')) return;
   const t = sysTabFromHash() || 'birimler';
   if (t === SYS.tab) return;
-  SYS.tab = t; $$('[data-act=sys-tab]').forEach((b) => b.classList.toggle('on', b.dataset.t === t)); sysLoad();
+  SYS.tab = t; $$('.sys-tabs [data-act=sys-tab]').forEach((b) => b.classList.toggle('on', b.dataset.t === t)); sysLoad();
 });
 async function renderSistem() {
   document.title = 'dupcii · Sistem yönetimi';
@@ -51,23 +51,70 @@ async function renderSistem() {
       <button class="btn sm ghost" data-act="sys-pw">${icon('key', 'sm')}<span>Şifre</span></button>
       <button class="btn sm" data-act="sys-out">${icon('logout', 'sm')}<span>Çıkış</span></button></header>
     <main class="sys-main">
-      <div class="page-head"><div><h1>Hastaneler ve birimler</h1><p>Her birimin verisi ayrı tutulur. Birimin içini yönetmek için <b>Birime gir</b>: yönetici yetkisiyle girersiniz; giriş, çıkış ve her işlem birimin günlüğüne de yazılır.</p></div>
-        <div class="row sys-head-btns" style="gap:6px;flex-wrap:wrap"><button class="btn" data-act="sys-enter" data-k="zzsg" data-n="Tüm birimlerin ayarları" data-tpl="1" title="Birim yöneticisinin ayar ekranının aynısı: kaydettikleriniz tüm birimlere uygulanır">${icon('sliders', 'sm')}<span>Tüm birimlerin ayarları</span></button><button class="btn primary" data-act="sys-h-new">${icon('plus', 'sm')}<span>Hastane ekle</span></button></div></div>
+      <div class="page-head" id="sysHead">${sysHeadHtml()}</div>
       <div class="seg sys-tabs" role="tablist" style="margin-bottom:14px"><button class="${SYS.tab === 'birimler' ? 'on' : ''}" data-act="sys-tab" data-t="birimler">Birimler</button><button class="${SYS.tab === 'yetki' ? 'on' : ''}" data-act="sys-tab" data-t="yetki">Yetkiler</button><button class="${SYS.tab === 'klinik' ? 'on' : ''}" data-act="sys-tab" data-t="klinik">Klinik</button><button class="${SYS.tab === 'gecis' ? 'on' : ''}" data-act="sys-tab" data-t="gecis">Birim geçişleri</button><button class="${SYS.tab === 'basvuru' ? 'on' : ''}" data-act="sys-tab" data-t="basvuru">Başvurular<span class="sys-badge" id="sysApN"></span></button><button class="${SYS.tab === 'destek' ? 'on' : ''}" data-act="sys-tab" data-t="destek">Destek<span class="sys-badge" id="sysSpN"></span></button><button class="${SYS.tab === 'abonelik' ? 'on' : ''}" data-act="sys-tab" data-t="abonelik">Abonelik ve ödeme</button><button class="${SYS.tab === 'site' ? 'on' : ''}" data-act="sys-tab" data-t="site">Site ve yedek</button><button class="${SYS.tab === 'saglik' ? 'on' : ''}" data-act="sys-tab" data-t="saglik">Sistem sağlığı</button><button class="${SYS.tab === 'gunluk' ? 'on' : ''}" data-act="sys-tab" data-t="gunluk">İşlem günlüğü</button></div>
       <div id="sysBody"><div class="empty"><div class="spinner"></div></div></div>
     </main></div>`);
   sysLoad();
+}
+/** Sekmeye göre sayfa başlığı (5.9.4): "Hastane ekle" ve "Tüm birimlerin ayarları" yalnız Birimler sekmesinde */
+const SYS_HEAD = {
+  birimler: ['Hastaneler ve birimler', 'Her birimin verisi ayrı tutulur. Birimin içini yönetmek için <b>Birime gir</b>: yönetici yetkisiyle girersiniz; giriş, çıkış ve her işlem birimin günlüğüne de yazılır.'],
+  yetki: ['Yetkiler', 'Modül ve rol yetkileri: tüm birimler, hastane ya da tek birim için.'],
+  klinik: ['Klinik Araçlar', 'Araçları açıp kapatın, genel içeriği yönetin, birimlerden gelen değişiklikleri onaylayın.'],
+  gecis: ['Birim geçişleri', 'Bir kişiyi başka birime taşıyın; son geçişler burada.'],
+  basvuru: ['Birim başvuruları', 'Tanıtım sayfasından gelen birim açma başvuruları.'],
+  destek: ['Destek', 'Birimlerden gelen destek talepleri.'],
+  abonelik: ['Abonelik ve ödeme', 'Paketler, deneme süresi, kişilerin abonelikleri ve ödemeler.'],
+  site: ['Site ve yedek', 'Sitenin adresi, güncelleme, sunucu dışı yedek ve yasal metinler.'],
+  saglik: ['Sistem sağlığı', 'Sunucu, e-posta, disk ve hata denetimi.'],
+  gunluk: ['İşlem günlüğü', 'Sistem yöneticisi işlemlerinin son 200 kaydı.'],
+};
+function sysHeadHtml() {
+  const [t, d] = SYS_HEAD[SYS.tab] || SYS_HEAD.birimler;
+  return html`<div><h1>${t}</h1><p>${raw(d)}</p></div>${SYS.tab === 'birimler' ? html`
+        <div class="row sys-head-btns" style="gap:6px;flex-wrap:wrap"><button class="btn" data-act="sys-enter" data-k="zzsg" data-n="Tüm birimlerin ayarları" data-tpl="1" title="Birim yöneticisinin ayar ekranının aynısı: kaydettikleriniz tüm birimlere uygulanır">${icon('sliders', 'sm')}<span>Tüm birimlerin ayarları</span></button><button class="btn primary" data-act="sys-h-new">${icon('plus', 'sm')}<span>Hastane ekle</span></button></div>` : ''}`;
+}
+/** Birimler sekmesinin üstünde özet (5.9.4): sayılar ve dikkat isteyen işler */
+function sysSummaryHtml(d) {
+  const ts = d.hospitals.flatMap((h) => h.tenants.map((t) => ({ ...t, h: h.name })));
+  const users = ts.reduce((a, t) => a + (t.active_users || 0), 0);
+  const noAdm = ts.filter((t) => !t.admins && t.status !== 'frozen');
+  const bk = d.backup || null;
+  const warn = [];
+  if (bk) {
+    const age = bk.last ? Math.floor((Date.now() - new Date(bk.last.replace(' ', 'T')).getTime()) / 86400000) : null;
+    if (!bk.on) warn.push(['danger', 'Sunucu dışı yedek kapalı', 'Sunucuya bir şey olursa veriler kurtarılamaz. Site ve yedek sekmesinden açın.', 'site']);
+    else if (bk.last && !bk.last_ok) warn.push(['danger', 'Son yedek gönderilemedi', bk.last_msg || '', 'site']);
+    else if (age !== null && age > 9) warn.push(['warn', `Son yedek ${age} gün önce`, 'Haftalık yedek gitmiyor olabilir; Site ve yedek sekmesinden şimdi gönderin.', 'site']);
+    else if (!bk.last) warn.push(['warn', 'Henüz yedek gönderilmedi', 'İlk yedek seçilen günde gece gider; isterseniz şimdi gönderin.', 'site']);
+  }
+  if (d.support_open) warn.push(['info', `${d.support_open} destek talebi yanıt bekliyor`, '', 'destek']);
+  if (d.apply_open) warn.push(['info', `${d.apply_open} birim başvurusu bekliyor`, '', 'basvuru']);
+  ts.filter((t) => t.pending).forEach((t) => warn.push(['warn', `${t.h} › ${t.name}: ${t.pending} üyelik onay bekliyor`, t.admins ? 'Birim yöneticisi onaylar.' : 'Birimin yöneticisi yok: Birime gir › Kullanıcılar.', '']));
+  const row = ([tone, t, s, tab]) => {
+    const inner = html`${icon(tone === 'info' ? 'info' : 'alert', 'sm')}<span class="grow"><b>${t}</b>${s ? html`<span class="tiny">${s}</span>` : ''}</span>`;
+    return tab ? html`<button type="button" class="sys-w tone-${tone}" data-act="sys-tab" data-t="${tab}">${inner}${icon('chevR', 'sm')}</button>` : html`<div class="sys-w tone-${tone}">${inner}</div>`;
+  };
+  return html`<div class="card card-pad sys-sum">
+    <div class="sys-sum-n">
+      <div><b>${d.hospitals.length}</b><span>hastane</span></div><div><b>${ts.length}</b><span>birim</span></div><div><b>${users}</b><span>etkin kişi</span></div>
+      <div><b>${noAdm.length}</b><span>yöneticisi siz olan birim</span></div>
+    </div>
+    ${warn.length ? html`<div class="sys-sum-w">${warn.map(row)}</div>` : html`<div class="small muted" style="margin-top:10px">${icon('checkCircle', 'sm')} Dikkat isteyen iş yok.</div>`}
+  </div>`;
 }
 /** Başvurular sekmesindeki bekleyen sayısı */
 function sysTabBadge() {
   const b = $('#sysApN'); if (b) b.textContent = SYS.applyOpen ? String(SYS.applyOpen) : '';
   const c = $('#sysSpN'); if (c) c.textContent = SYS.supportOpen ? String(SYS.supportOpen) : '';
 }
-ACT['sys-tab'] = (el) => { SYS.tab = el.dataset.t; navStep('#/sistem/' + SYS.tab); $$('[data-act=sys-tab]').forEach((b) => b.classList.toggle('on', b === el)); sysLoad(); };
+ACT['sys-tab'] = (el) => { SYS.tab = el.dataset.t; navStep('#/sistem/' + SYS.tab); $$('.sys-tabs [data-act=sys-tab]').forEach((b) => b.classList.toggle('on', b.dataset.t === SYS.tab)); sysLoad(); };
 
 async function sysLoad() {
   const box = $('#sysBody');
   if (!box) return;
+  const head = $('#sysHead'); if (head) setHTML(head, sysHeadHtml());
   if (SYS.tab === 'yetki' && typeof spRender === 'function') return spRender(box);
   if (SYS.tab === 'klinik' && typeof kxSaRender === 'function') return kxSaRender(box);
   if (SYS.tab === 'gecis' && typeof mvSaRender === 'function') return mvSaRender(box);
@@ -90,7 +137,7 @@ async function sysLoad() {
     setHTML(box, html`<div class="card card-pad small">${e.message}</div>`); return;
   }
   const hs = SYS.data.hospitals;
-  setHTML(box, hs.length ? html`<div class="stack">${hs.map((h) => html`<div class="card sys-h ${h.status === 'frozen' ? 'frozen' : ''}">
+  setHTML(box, hs.length ? html`<div class="stack">${sysSummaryHtml(SYS.data)}${hs.map((h) => html`<div class="card sys-h ${h.status === 'frozen' ? 'frozen' : ''}">
       <div class="card-head"><div><h3>${icon('building', 'sm')} ${h.name}</h3><div class="tiny faint">${h.tenants.length} birim${h.status === 'frozen' ? ' · dondurulmuş' : ''}</div></div>
         <div class="row" style="gap:6px"><button class="btn sm" data-act="sys-enter" data-k="zzsh${h.id}" data-n="${h.name} · hastane ayarları" data-tpl="1" title="Bu hastanenin tüm birimleri için ayarlar">${icon('sliders', 'sm')}<span class="desk-only">Hastane ayarları</span></button><button class="btn sm" data-act="sys-t-new" data-h="${h.id}">${icon('plus', 'sm')}<span>Birim ekle</span></button>
           <button class="btn sm icon ghost" data-act="sys-h-menu" data-h="${h.id}" aria-label="Hastane işlemleri">${icon('more', 'sm')}</button></div></div>

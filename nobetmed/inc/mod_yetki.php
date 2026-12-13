@@ -21,6 +21,7 @@ const NM_MODULES = [
     'mesaj' => ['Mesajlaşma', 'Birim grubu, özel gruplar (birimler arası olabilir), birebir sohbet, dosya ve fotoğraf', null],
     'hbelge' => ['Hastane belgeleri', 'Hastane geneli protokol, talimat, form ve duyurular; birimler arası ortak, okundu onayı', null],
     'cizelge' => ['Nöbet çizelgesi hazırlama', 'Excel kullanmayan birimler için çizelgeyi portalda hazırlama: kural denetimi, otomatik doldurma, yayımlama', 'nobet'],
+    'sorun' => ['Birim sorunları', 'Arıza, eksik malzeme ve sorun bildirimi: ana sayfada durum panosu, “Ben de” ile ortak olma, takip ve tarihli arşiv. Yönetir: her bildirimin durumunu değiştirir, kapatır, siler', null],
     'yemek' => ['Yemek listesi', 'Hastane yemek menüsü: aylık listeyi PDF / Excel’den yükleme, gün gün menü, saate göre sıradaki öğün, nöbetteki öğünler', null],
     // Temel özellik (modül olarak kapatılmaz): yalnız rol yetkisi — Yönetir: yayımlar · Kullanır: öneri gönderir (onaya düşer) · Kapalı: ekleyemez (4.62.0)
     'icerik' => ['İçerik ekleme', 'Duyuru ve içerik ekleme. Yönetir: doğrudan yayımlar · Kullanır: öneri gönderir, onaya düşer · Kapalı: ekleyemez. Üyelerde başlangıçta kapalı.', null],
@@ -36,7 +37,7 @@ const NM_MODULES = [
 /** Yerleşik olarak kapalı başlayan modüller (çok birimli kurulumda sistem yöneticisi açar) */
 const NM_MODULES_OFF = ['doz', 'hesap', 'karar', 'akademi', 'kangazi'];
 /** Abonelik paketinden bağımsız modüller: ücretli üyelik kararı verilene kadar Klinik Araçlar pakete bağlı değil */
-const NM_MODULES_FREE = ['doz', 'hesap', 'karar', 'akademi', 'kangazi'];
+const NM_MODULES_FREE = ['doz', 'hesap', 'karar', 'akademi', 'kangazi', 'sorun'];
 
 /** Modülün yerleşik durumu (hiç ayar yokken) */
 function nm_mod_builtin(string $m): bool
@@ -75,6 +76,7 @@ const NM_ACTION_MODULE = [
     'plan.' => 'cizelge',
     'names.' => 'nobet',
     'meal.' => 'yemek',
+    'issue.' => 'sorun', // birim sorunları (5.9.4)
     'kura.' => 'taraf', // kura taraf / blok modülünün parçası (4.55.0)
 ];
 

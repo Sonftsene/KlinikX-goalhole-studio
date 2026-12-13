@@ -4,12 +4,13 @@
 const AD = { tab: 'onaylar', users: null, userFilter: 'all', userQ: '' };
 
 function renderAdmin(view, tab) {
-  if (!isAdmin() && tab !== 'onaylar' && tab !== 'raporlar') { location.hash = '#/yonetim/onaylar'; return; }
+  if (!isAdmin() && tab !== 'onaylar' && tab !== 'raporlar' && !(tab === 'duyuru' && (isPublisherBase() || canPublishPost()))) { location.hash = '#/yonetim/onaylar'; return; }
   AD.tab = tab;
   if (tab === 'kullanicilar') AD.users = null;
   const c = S.counts;
   const tabs = [['onaylar', 'Onay bekleyenler', c.pending_posts]];
   if (isAdmin()) tabs.push(['kullanicilar', 'Kullanıcılar', c.pending_users], ['yapi', 'Bölüm ve birimler', 0]);
+  if (isPublisherBase() || canPublishPost()) tabs.push(['duyuru', 'Duyuru bandı', 0]);
   tabs.push(['raporlar', 'Okuma raporu', 0]);
   if (isAdmin()) tabs.push(['gunluk', 'İşlem günlüğü', 0], ['ayarlar', 'Ayarlar', 0]);
   setHTML(view, html`
@@ -43,6 +44,7 @@ function drawAdminTab() {
   }
   if (AD.tab === 'kullanicilar') return drawUsers(body);
   if (AD.tab === 'yapi') return drawStructure(body);
+  if (AD.tab === 'duyuru') return drawBannerTab(body);
   if (AD.tab === 'ayarlar') return drawSettings(body);
   if (AD.tab === 'raporlar') return drawReports(body);
   if (AD.tab === 'gunluk') return drawAudit(body);
@@ -210,6 +212,7 @@ ACT['u-menu'] = (el) => {
   if (u.status === 'waiting') return openMenu(el, [{ id: 'r', icon: 'checkCircle', label: 'Birime geri al', run: () => mvRestore(u) }, '-', { id: 'd', icon: 'trash', label: 'Hesabı sil', danger: true, run: () => deleteUser(u) }]);
   const items = [{ id: 'e', icon: 'edit', label: 'Düzenle', run: () => userModal(u) },
     { id: 'p', icon: 'key', label: 'Geçici şifre oluştur', run: () => resetPw(u) },
+    ...(u.tfa && typeof tfaReset === 'function' ? [{ id: 't', icon: 'shield', label: 'İki adımlı doğrulamayı sıfırla', run: () => tfaReset(u) }] : []),
     { id: 'n', icon: u.no_duty ? 'checkCircle' : 'eyeOff', label: u.no_duty ? 'Nöbet hesaplarına yeniden dahil et' : 'Nöbet hesaplarına dahil etme', run: () => setNoDuty(u, !u.no_duty) }];
   if (u.avatar) items.push({ id: 'a', icon: 'user', label: 'Profil fotoğrafını kaldır', run: async () => {
     if (!(await confirmDialog({ title: 'Fotoğraf kaldırılsın mı?', text: `${u.name} kullanıcısının profil fotoğrafı kaldırılacak.`, ok: 'Kaldır', danger: true }))) return;
@@ -458,18 +461,7 @@ async function drawSettings(body) {
 
     <div class="card card-pad stack" data-sec="genel">
       <div><h3 style="font-size:15px">Duyuru bandı</h3><p class="small muted">Ekranın en üstünde görünen kısa uyarı. Metindeki bir kelimeye sayfa ya da web bağlantısı verebilirsiniz.</p></div>
-      ${(() => { const bc = st.banner_cfg || {}; return html`
-      ${SW('banner_on', bc.on, 'Bandı göster', 'Kapalıyken kimse görmez; aşağıdaki zaman aralığı da uygulanır.')}
-      <div class="field"><label>Metin</label><textarea class="textarea" name="banner_text" maxlength="600" rows="2" data-input="bn-prev" placeholder="Örn: 6 Kasım Cuma 09:30'da kalite denetimi var. [Ayrıntılar](#/b/1)">${bc.text || ''}</textarea><div class="lnk-row">${typeof linkTool === 'function' ? linkTool('banner_text') : ''}</div></div>
-      <div class="field"><label>Renk</label><div class="bn-tones">${[['danger', 'Kırmızı — acil'], ['amber', 'Turuncu — uyarı'], ['info', 'Mavi — bilgi'], ['success', 'Yeşil — olumlu'], ['violet', 'Mor — duyuru']].map(([k, l]) => html`<label class="bn-tone ${k}"><input type="radio" name="banner_tone" value="${k}" data-change="bn-prev" ${(bc.tone || 'danger') === k ? raw('checked') : ''}><span>${l}</span></label>`)}</div></div>
-      <div class="grid2"><div class="field"><label>Düğme yazısı <span class="faint">(isteğe bağlı)</span></label><input class="input" name="banner_btn_text" maxlength="40" value="${bc.btn_text || ''}" data-input="bn-prev" placeholder="Örn: Ayrıntılar"></div>
-        <div class="field"><label>Düğme bağlantısı</label><select class="select" id="bnBtnPick" data-change="bn-btn-pick"><option value="">Seçin ya da aşağıya yazın</option>${typeof pageOptions === 'function' ? pageOptions('') : ''}</select>
-          <input class="input" name="banner_btn_url" value="${bc.btn_url || ''}" data-input="bn-prev" placeholder="#/sayfa ya da https://…" style="margin-top:6px"></div></div>
-      <div class="grid2"><div class="field"><label>Başlangıç <span class="faint">(boşsa hemen)</span></label><input class="input" type="datetime-local" name="banner_from" value="${(bc.from || '').replace(' ', 'T')}"></div>
-        <div class="field"><label>Bitiş <span class="faint">(boşsa kapatana kadar)</span></label><input class="input" type="datetime-local" name="banner_until" value="${(bc.until || '').replace(' ', 'T')}"></div></div>
-      <div class="grid2"><div class="field"><label>Kimler görsün</label><select class="select" name="banner_aud"><option value="all" ${bc.aud !== 'staff' ? raw('selected') : ''}>Herkes</option><option value="staff" ${bc.aud === 'staff' ? raw('selected') : ''}>Yalnız yöneticiler ve sorumlular</option></select></div>
-        <div class="field"><label>Kapatma</label><select class="select" name="banner_close" data-change="bn-prev">${[['session', 'Kapatılabilir, sayfa yenilenince yine görünür'], ['until', 'Kapatılabilir, duyuru değişene kadar görünmez'], ['none', 'Kapatılamaz (sabit)']].map(([k, l]) => html`<option value="${k}" ${(bc.close || 'session') === k ? raw('selected') : ''}>${l}</option>`)}</select></div></div>
-      <div class="field"><label>Önizleme</label><div id="bnPrev" class="bn-prev"></div></div>`; })()}
+      ${bannerFieldsHtml(st.banner_cfg || {})}
     </div>
     <div class="form-error hidden" data-err></div>
     <div class="settings-save"><button class="btn primary" type="submit">Ayarları kaydet</button></div>
@@ -521,6 +513,40 @@ FORMS['me-pw'] = (f) => submitForm(f, async (d) => {
   toast('Şifreniz değiştirildi');
 });
 
+/** Duyuru bandı alanları: Ayarlar (yönetici) ve Yönetim › Duyuru bandı (yönetici ve yayıncı) ortak (5.9.4) */
+function bannerFieldsHtml(bc) {
+  return html`${SW('banner_on', bc.on, 'Bandı göster', 'Kapalıyken kimse görmez; aşağıdaki zaman aralığı da uygulanır.')}
+      <div class="field"><label>Metin</label><textarea class="textarea" name="banner_text" maxlength="600" rows="2" data-input="bn-prev" placeholder="Örn: 6 Kasım Cuma 09:30'da kalite denetimi var. [Ayrıntılar](#/b/1)">${bc.text || ''}</textarea><div class="lnk-row">${typeof linkTool === 'function' ? linkTool('banner_text') : ''}</div></div>
+      <div class="field"><label>Renk</label><div class="bn-tones">${[['danger', 'Kırmızı — acil'], ['amber', 'Turuncu — uyarı'], ['info', 'Mavi — bilgi'], ['success', 'Yeşil — olumlu'], ['violet', 'Mor — duyuru']].map(([k, l]) => html`<label class="bn-tone ${k}"><input type="radio" name="banner_tone" value="${k}" data-change="bn-prev" ${(bc.tone || 'danger') === k ? raw('checked') : ''}><span>${l}</span></label>`)}</div></div>
+      <div class="grid2"><div class="field"><label>Düğme yazısı <span class="faint">(isteğe bağlı)</span></label><input class="input" name="banner_btn_text" maxlength="40" value="${bc.btn_text || ''}" data-input="bn-prev" placeholder="Örn: Ayrıntılar"></div>
+        <div class="field"><label>Düğme bağlantısı</label><select class="select" id="bnBtnPick" data-change="bn-btn-pick"><option value="">Seçin ya da aşağıya yazın</option>${typeof pageOptions === 'function' ? pageOptions('') : ''}</select>
+          <input class="input" name="banner_btn_url" value="${bc.btn_url || ''}" data-input="bn-prev" placeholder="#/sayfa ya da https://…" style="margin-top:6px"></div></div>
+      <div class="grid2"><div class="field"><label>Başlangıç <span class="faint">(boşsa hemen)</span></label><input class="input" type="datetime-local" name="banner_from" value="${(bc.from || '').replace(' ', 'T')}"></div>
+        <div class="field"><label>Bitiş <span class="faint">(boşsa kapatana kadar)</span></label><input class="input" type="datetime-local" name="banner_until" value="${(bc.until || '').replace(' ', 'T')}">
+          <div class="row wrap bn-until" style="gap:6px;margin-top:6px">${[[1, 'Yarın akşam'], [3, '3 gün'], [7, '1 hafta'], [30, '1 ay']].map(([d, l]) => html`<button type="button" class="btn sm" data-act="bn-until" data-d="${d}">${l}</button>`)}</div>
+          <div class="tiny faint" style="margin-top:4px">Tarihli duyurularda bitiş verin; süresi geçen duyuru kendiliğinden kalkar.</div></div></div>
+      <div class="grid2"><div class="field"><label>Kimler görsün</label><select class="select" name="banner_aud"><option value="all" ${bc.aud !== 'staff' ? raw('selected') : ''}>Herkes</option><option value="staff" ${bc.aud === 'staff' ? raw('selected') : ''}>Yalnız yöneticiler ve sorumlular</option></select></div>
+        <div class="field"><label>Kapatma</label><select class="select" name="banner_close" data-change="bn-prev">${[['session', 'Kapatılabilir, sayfa yenilenince yine görünür'], ['until', 'Kapatılabilir, duyuru değişene kadar görünmez'], ['none', 'Kapatılamaz (sabit)']].map(([k, l]) => html`<option value="${k}" ${(bc.close || 'session') === k ? raw('selected') : ''}>${l}</option>`)}</select></div></div>
+      <div class="field"><label>Önizleme</label><div id="bnPrev" class="bn-prev"></div></div>`;
+}
+/** Yönetim › Duyuru bandı: yayıncı da düzenler */
+function drawBannerTab(body) {
+  setHTML(body, html`<form class="card card-pad stack" data-form="banner-save">
+    <div><h3 style="font-size:15px">${icon('megaphone', 'sm')} Duyuru bandı</h3><p class="small muted">Ekranın en üstünde görünen kısa uyarı. Metindeki bir kelimeye sayfa ya da web bağlantısı verebilirsiniz. Birim yöneticisi ve yayıncılar düzenler.</p></div>
+    ${bannerFieldsHtml(S.settings.banner_cfg || {})}
+    <div class="form-error hidden" data-err></div>
+    <div><button class="btn primary" type="submit">Duyuruyu kaydet</button></div></form>`);
+  bnPreview();
+}
+FORMS['banner-save'] = (f) => submitForm(f, async (d) => {
+  const keep = {}; Object.keys(d).forEach((k) => { if (k.startsWith('banner_')) keep[k] = d[k]; });
+  const r = await api('banner.save', keep);
+  Object.assign(S.settings, { banner: r.banner, banner_cfg: r.banner_cfg });
+  S.bannerHidden = false;
+  renderBanner();
+  toast('Duyuru bandı kaydedildi');
+});
+
 /* Duyuru bandı önizlemesi */
 function bnPreview() {
   const box = $('#bnPrev'); const f = box && box.closest('form'); if (!box || !f) return;
@@ -530,6 +556,14 @@ function bnPreview() {
   setHTML(box, text ? bannerHtml({ text, tone, close: v('banner_close'), btn_text: v('banner_btn_text').trim(), btn_url: v('banner_btn_url').trim() }) : html`<div class="tiny faint">Metin yazınca burada görünür.</div>`);
 }
 CHANGE['bn-prev'] = () => bnPreview();
+/** Duyuru bandı: hızlı bitiş (5.9.4) — bugünden d gün sonra 23:59 */
+ACT['bn-until'] = (el) => {
+  const f = el.closest('form'); const inp = f && f.querySelector('[name=banner_until]'); if (!inp) return;
+  const d = new Date(); d.setDate(d.getDate() + (+el.dataset.d)); d.setHours(23, 59, 0, 0);
+  const p = (n) => String(n).padStart(2, '0');
+  inp.value = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T23:59`;
+  inp.dispatchEvent(new Event('input', { bubbles: true }));
+};
 CHANGE['bn-btn-pick'] = (el) => { const f = el.closest('form'); const i = f && f.querySelector('[name=banner_btn_url]'); if (i && el.value) { i.value = el.value; bnPreview(); } el.value = ''; };
 
 /* Ayarlar › Güvenlik: çevrimiçi durumda açık sayfanın gösterilmesi (4.27) */

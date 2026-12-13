@@ -17,14 +17,15 @@ const NB_CATS = [
     'nobet' => ['Nöbet', 'Liste güncellemesi, nöbet hatırlatması, blok yerleşimi'],
     'degisim' => ['Değişim ve ilanlar', 'Nöbet değişimi, devir ve ilanlar'],
     'istek' => ['Nöbet istekleri', 'İstek dönemi, onay ve ret'],
+    'sorun' => ['Birim sorunları', 'Arıza, eksik malzeme ve sorun bildirimleri, kapananlar'],
     'yonetim' => ['Onay bekleyenler', 'Onay bekleyen içerik ve üyeler, ekstra nöbet gönüllüleri, gözden geçirme tarihleri'],
     'sistem' => ['Sistem', 'Deneme bildirimleri ve diğerleri'],
 ];
 const NB_KIND_CAT = ['chat' => 'mesaj', 'post' => 'duyuru', 'post_rejected' => 'duyuru', 'remind' => 'duyuru', 'digest' => 'duyuru', 'hdoc' => 'belge', 'roster' => 'nobet', 'shift' => 'nobet',
-    'side' => 'nobet', 'callout' => 'eksik', 'swap' => 'degisim', 'listing' => 'degisim', 'request' => 'istek', 'review' => 'yonetim', 'pending_post' => 'yonetim', 'pending_user' => 'yonetim', 'call' => 'mesaj', 'extra' => 'yonetim', 'billing' => 'yonetim', 'apply' => 'yonetim', 'privacy' => 'yonetim', 'move' => 'yonetim'];
+    'side' => 'nobet', 'callout' => 'eksik', 'swap' => 'degisim', 'listing' => 'degisim', 'request' => 'istek', 'review' => 'yonetim', 'pending_post' => 'yonetim', 'pending_user' => 'yonetim', 'issue' => 'sorun', 'call' => 'mesaj', 'extra' => 'yonetim', 'billing' => 'yonetim', 'apply' => 'yonetim', 'privacy' => 'yonetim', 'move' => 'yonetim'];
 /** İçerik gizlendiğinde telefonda görünen genel metin */
 const NB_GENERIC = ['mesaj' => 'Yeni mesaj', 'eksik' => 'Eksik personel çağrısı', 'duyuru' => 'Yeni duyuru', 'belge' => 'Yeni hastane belgesi', 'nobet' => 'Nöbet bildirimi',
-    'degisim' => 'Değişim / ilan bildirimi', 'istek' => 'Nöbet isteği bildirimi', 'yonetim' => 'Onay bekleyen iş', 'sistem' => 'Yeni bildirim'];
+    'degisim' => 'Değişim / ilan bildirimi', 'istek' => 'Nöbet isteği bildirimi', 'sorun' => 'Birim sorunu bildirimi', 'yonetim' => 'Onay bekleyen iş', 'sistem' => 'Yeni bildirim'];
 
 function nb_cat(string $kind): string { return NB_KIND_CAT[$kind] ?? 'sistem'; }
 function nb_kinds_of(string $cat): array
@@ -287,6 +288,7 @@ function nb_cats_for(array $me): array
         if ($k === 'mesaj' && function_exists('nm_mod_on') && !nm_mod_on('mesaj')) continue;
         if ($k === 'belge' && function_exists('nm_mod_on') && !nm_mod_on('hbelge')) continue;
         if ($k === 'eksik' && function_exists('nm_mod_on') && !nm_mod_on('eksik')) continue;
+        if ($k === 'sorun' && function_exists('nm_mod_on') && !nm_mod_on('sorun')) continue;
         $o[] = ['key' => $k, 'label' => $l, 'descr' => $d];
     }
     return $o;

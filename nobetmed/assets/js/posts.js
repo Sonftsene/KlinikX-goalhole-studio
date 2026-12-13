@@ -72,6 +72,36 @@ function navItem(href, ic, label, count, active, countCls = '') {
   return html`<a class="nav-item ${active ? 'active' : ''}" href="${href}">${ic}<span class="grow">${label}</span>${count ? html`<span class="count ${countCls}">${count > 99 ? '99+' : count}</span>` : ''}</a>`;
 }
 
+/**
+ * Yan menü sadeleştirme (5.9.4): Nöbet bölümünde Takvimim, Kim nöbette ve nöbet listeleri görünür;
+ * İstekler, İlanlar, Ekstra nöbet, Çizelge… "Daha fazla" ile açılır (bunlar nöbet sayfalarının sekmelerinde de var).
+ * Bölümler'de ilk 5 bölüm görünür. Açık olan sayfa ve sayısı olan öğe hiçbir zaman gizlenmez. Tercih cihazda saklanır.
+ */
+const NAV_KEEP = { nobet: (h) => h === '#/nobetim' || h === '#/rehber' || /^#\/nobet(\/\d+)?$/.test(h), bolum: (h, i) => i < 5 };
+function navMoreApply() {
+  const sb = $('#sidebar'); if (!sb) return;
+  let sec = null; let idx = 0; const hid = { nobet: [], bolum: [] }; const last = {};
+  [...sb.children].forEach((el) => {
+    if (el.classList.contains('nav-sec')) { sec = NAV_KEEP[el.dataset.s] ? el.dataset.s : null; idx = 0; return; }
+    if (!sec || !el.classList.contains('nav-item')) return;
+    last[sec] = el;
+    const h = el.getAttribute('href') || '';
+    if (!NAV_KEEP[sec](h, idx) && !el.classList.contains('active') && !el.querySelector('.count')) { el.classList.add('nav-more'); el.dataset.s = sec; hid[sec].push(el); }
+    idx++;
+  });
+  Object.keys(hid).forEach((s) => {
+    if (hid[s].length < 2) { hid[s].forEach((el) => el.classList.remove('nav-more')); return; }
+    const open = localStorage.getItem('nm-nav-more-' + s) === '1';
+    sb.classList.toggle('more-' + s, open);
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'nav-item nav-more-btn'; b.dataset.act = 'nav-more'; b.dataset.s = s;
+    b.setAttribute('aria-expanded', String(open));
+    b.innerHTML = fmtVal(html`${icon('chevD', 'sm')}<span class="grow">${open ? 'Daha az' : 'Daha fazla · ' + hid[s].length}</span>`);
+    last[s].after(b);
+  });
+}
+ACT['nav-more'] = (el) => { const s = el.dataset.s; const open = localStorage.getItem('nm-nav-more-' + s) !== '1'; localStorage.setItem('nm-nav-more-' + s, open ? '1' : '0'); renderNav(); };
+
 function renderNav() {
   const r = currentRoute();
   const c = S.counts;
@@ -86,7 +116,7 @@ function renderNav() {
     ${modOn('rehber') ? navItem('#/telefon', icon('phone'), 'Telefon rehberi', 0, r[0] === 'telefon') : ''}
     ${NM_EXT.nav.filter((n) => n.sec === 'genel' && modOn(n.mod) && (!n.visible || n.visible())).map((n) => navItem(n.href, icon(n.icon), n.label, n.count ? n.count() : 0, n.match(r), 'warn'))}
     ${typeof kxNav === 'function' ? kxNav(r) : ''}
-    ${modOn('nobet') ? html`<div class="nav-sec">${uiSec('@nobet', 'Nöbet')}</div>
+    ${modOn('nobet') ? html`<div class="nav-sec" data-s="nobet">${uiSec('@nobet', 'Nöbet')}</div>
     ${navItem('#/nobetim', icon('calendar'), 'Takvimim', 0, r[0] === 'nobetim')}
     ${navItem('#/rehber', icon('users'), 'Kim nöbette', 0, r[0] === 'rehber')}
     ${modOn('taraf') ? navItem('#/taraf', icon('layers'), 'Taraf listesi', 0, r[0] === 'taraf') : ''}
@@ -95,7 +125,7 @@ function renderNav() {
     ${S.rosters.some((ro) => ro.kind !== 'tablo') ? S.rosters.filter((ro) => ro.kind !== 'tablo').map((ro) => navItem('#/nobet/' + ro.id, icon('table'), ro.name, 0, r[0] === 'nobet' && (+r[1] === ro.id || (!r[1] && RS.active === ro.id))))
       : navItem('#/nobet', icon('table'), 'Nöbet listesi', 0, r[0] === 'nobet')}
     ${S.rosters.some((ro) => ro.kind === 'tablo') ? html`<div class="nav-sec">${uiSec('@tablolar', 'Tablolar')}</div>${S.rosters.filter((ro) => ro.kind === 'tablo').map((ro) => navItem('#/nobet/' + ro.id, icon('clipboard'), ro.name, 0, r[0] === 'nobet' && +r[1] === ro.id))}` : ''}` : ''}
-    <div class="nav-sec">${uiSec('@bolumler', 'Bölümler')}</div>
+    <div class="nav-sec" data-s="bolum">${uiSec('@bolumler', 'Bölümler')}</div>
     ${S.categories.map((cat) => navItem('#/b/' + cat.id, html`<span class="cat-ico sm tone-${cat.color}">${icon(cat.icon)}</span>`, cat.name, (c.unread_by_cat || {})[cat.id] || 0, r[0] === 'b' && +r[1] === cat.id, 'muted'))}
     ${isPublisherBase() || canPublishPost() || mgmtNav().length ? html`
       <div class="nav-sec">${uiSec('@yonetim', 'Yönetim')}</div>
@@ -107,10 +137,12 @@ function renderNav() {
         ${navItem('#/yonetim/raporlar', icon('chart'), 'Okuma raporu', 0, r[0] === 'yonetim' && r[1] === 'raporlar')}
         ${navItem('#/yonetim/gunluk', icon('history'), 'İşlem günlüğü', 0, r[0] === 'yonetim' && r[1] === 'gunluk')}
         ${navItem('#/yonetim/ayarlar', icon('sliders'), 'Ayarlar', 0, r[0] === 'yonetim' && r[1] === 'ayarlar')}` : html`
+        ${isPublisherBase() || canPublishPost() ? navItem('#/yonetim/duyuru', icon('megaphone'), 'Duyuru bandı', 0, r[0] === 'yonetim' && r[1] === 'duyuru') : ''}
         ${navItem('#/yonetim/raporlar', icon('chart'), 'Okuma raporu', 0, r[0] === 'yonetim' && r[1] === 'raporlar')}`}` : ''}
     <div class="sidebar-foot">
       <button class="me-card" data-act="me-menu">${avatar(me.name)}<div class="grow"><div class="n ellipsis">${me.name}${typeof proMenuHtml === 'function' ? proMenuHtml() : ''}</div><div class="t ellipsis">${titleName(me.title_id) || ROLE_LABEL[me.role]}${unitName(me.unit_id) ? ' · ' + unitName(me.unit_id) : ''}</div></div>${icon('more', 'sm')}</button>
     </div>`);
+  navMoreApply();
   // Ana sayfa sekmesinde sayı yerine nokta (üst çubuktaki mesaj / bildirim sayılarıyla karışmasın — 4.56.0)
   const tab = (href, ic, label, on, count, cls = '', bn = '') => html`<button class="${on ? 'on' : ''} ${cls}" data-act="go" data-href="${href}" data-bn="${bn}">${ic}<span>${label}</span>${count ? (bn === 'home' ? html`<span class="count dot" aria-label="${count} okunmamış içerik"></span>` : html`<span class="count">${count > 99 ? '99+' : count}</span>`) : ''}</button>`;
   setHTML($('#bottomNav'), html`

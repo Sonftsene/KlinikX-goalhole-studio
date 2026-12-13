@@ -1847,3 +1847,21 @@ Sitenin görünümü yenilendi; açık ve koyu temada aynı düzen:
 
   - Test: e2e-sa-yonetici.mjs (yeni), e2e-klinik; e2e-tasima beklentisi güncellendi (tek yönetici istek gönderebilir).
 
+## 126. Birim sorunları, iki adımlı doğrulama, inceleme düzeltmeleri (5.9.4)
+
+- **Birim sorunları** (modül: Birim sorunları; sistem yöneticisi Yetkiler'den kapatabilir): birimdeki herkes arıza, eksik malzeme ya da diğer sorunu bildirir. Ana sayfada küçük **Birim durumu** panosu: Arızada, Eksik malzeme, Temin bekliyor, Sorun sayıları ve en acil bildirim; **Bildir** düğmesi.
+  - Bildirimde ad, tarih ve saat yazar. Yazarken benzer açık bildirim varsa **Ben de yaşadım** önerilir; aynı sorunu yaşayanlar ortak olur, adları görünür.
+  - Bildiren kişi, yayıncı (sorumlu) ve yönetici: düzenler, durumu değiştirir (Arızada → Serviste, Eksik → Temin bekliyor), kapatır (**Çözüldü / Temin edildi**, isteğe bağlı not) ya da siler. Kapatanın adı "Kapatan" olarak yazılır.
+  - Yayıncı ve yönetici, bildirimi başkası adına açabilir ya da sonradan **Bildiren** kişiyi değiştirebilir (sözlü iletilen sorunlar için).
+  - **Birim sorunları** sayfası: Açık / Arızada / Eksik malzeme / Temin bekliyor / Sorun süzgeçleri, gün gün liste, geçmiş. **Arşiv**: kapanan bildirimler ay ay, arama, Excel.
+  - Bildirimler isteğe bağlı: Birim sorunları sayfasındaki zil düğmesinden yönetici seçer. Yeni sorun **yönetici ve sorumlulara** (varsayılan), **herkese** ya da **kimseye** gider; kapanış haberi bildirene ve "Ben de" diyenlere (açılıp kapatılabilir). Herkes kendi hesabında Hesabım › Bildirimler › **Birim sorunları** satırından telefon / ekran bildirimini kapatabilir.
+  - **Fotoğraf**: bildirime en çok 3 fotoğraf eklenir (**Fotoğraf çek** telefonda kamerayı açar, **Galeriden** seçilir; tarayıcıda küçültülür). Fotoğraflar sunucuda dışarıdan erişilemeyen klasörde durur, yalnız giriş yapmış birim kişileri görür; bildirim silinince ya da fotoğraf çıkarılınca dosya da silinir.
+  - Hasta adı yazılmaması ve fotoğrafta hasta bilgisi görünmemesi için formda uyarı var.
+- **İki adımlı doğrulama**: Hesabım › Güvenlik › İki adımlı doğrulama › Aç (Google / Microsoft Authenticator ile QR okutulur). Açıkken şifre ya da Google ile girişten sonra 6 haneli kod istenir; parmak izi / Face ID ve QR ile girişte istenmez.
+  - Ayarlar › Güvenlik › **Yönetici ve sorumlularda zorunlu**: açılınca kurmamış yönetici / sorumlu bir sonraki açılışta önce kurulum ekranını görür. Telefonunu kaybeden için: Yönetim › Kullanıcılar › kişi menüsü › **İki adımlı doğrulamayı sıfırla**.
+- **Duyuru bandı yayıncıya da açık**: Yönetim › **Duyuru bandı** (yönetici Ayarlar'dan da düzenleyebilir). Bitiş tarihine hızlı düğmeler: Yarın akşam, 3 gün, 1 hafta, 1 ay.
+- Düzeltmeler: Hesabım › Ücretim başlığı çakışması, okuma raporu telefonda kart görünümü, abonelik kapalı birimde hata yerine bilgi, sistem paneli her sekmede doğru başlık ve Birimler sekmesinde özet (yedek kapalı / başarısız / eski uyarısı, destek, başvuru).
+- Sadeleşme: menüde Nöbet ve Bölümler bölümlerinde az kullanılanlar **Daha fazla** altında; Paylaş simge düğmesi; Yönetim sekmeleri hap görünümünde.
+
+  - Test: e2e-sorun.mjs (yeni), e2e-paylas, e2e-sekme, e2e-tema, e2e-prefs, e2e-tasarim, e2e-duzen, e2e-anasayfa, audit-mobil, e2e-klinik, e2e-sa-yonetici.
+

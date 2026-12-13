@@ -58,6 +58,7 @@ function mountGoogle() {
         try {
           const r = await api('auth.google', { credential: resp.credential });
           if (r.pending) return renderAuth('pending');
+          if (r.totp && typeof renderTotp === 'function') return renderTotp();
           await start();
         } catch (e) { toast(e.message, 'err'); }
       },
@@ -203,7 +204,8 @@ FORMS['force-change'] = (f) => submitForm(f, async (d) => {
 });
 
 FORMS.login = (f) => submitForm(f, async (d) => {
-  await api('auth.login', d);
+  const r = await api('auth.login', d);
+  if (r && r.totp && typeof renderTotp === 'function') return renderTotp(); // iki adımlı doğrulama (5.9.4)
   await start();
 });
 FORMS.register = (f) => submitForm(f, async (d) => {

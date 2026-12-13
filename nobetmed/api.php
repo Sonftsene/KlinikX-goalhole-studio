@@ -181,6 +181,7 @@ $routes = [
     'tax.save' => 'a_tax_save',
     'tax.delete' => 'a_tax_delete',
     'settings.save' => 'a_settings_save',
+    'banner.save' => 'a_banner_save',
     'notif.list' => 'a_notif_list2', // inc/mod_bildirim.php (kategori süzgeci, sayfalama)
     'notif.read' => 'a_notif_read',
     'push.key' => 'a_push_key',
@@ -273,6 +274,8 @@ if (nm_multi() && nm_tenant_frozen() && !nm_sa_in() && !in_array($action, ['boot
 // Geçici şifreyle giren kişi şifresini değiştirene kadar yalnız şifre değiştirebilir (istemciye güvenilmez)
 if (!in_array($action, ['boot', 'me.password', 'auth.logout', 'live'], true) && strncmp($action, 'push.', 5) !== 0 && strncmp($action, 'sa.', 3) !== 0
     && ($fu = current_user()) && (int)($fu['must_change'] ?? 0) === 1 && empty($fu['sa_virtual'])) fail('Devam etmek için önce geçici şifrenizi değiştirin.', 403);
+// Birimde iki adımlı doğrulama zorunluysa (yönetici ve sorumlu) kodu kurmadan başka işlem yok (5.9.4)
+if (function_exists('tfa_gate_action')) tfa_gate_action($action);
 // Abonelik: süresi dolmuş ve ücretsiz paketi olmayan birim salt okunur (zorunluluk açıksa)
 if (function_exists('bl_gate')) bl_gate($action);
 // Yönetici başka bir rolün gözünden bakıyorsa önizleme salt okunur
@@ -443,6 +446,8 @@ function user_out(array $u): array
         'extension' => $u['extension'] ?? null,
         'avatar' => avatar_url($u),
         'must_change' => (int)($u['must_change'] ?? 0) === 1,
+        'tfa' => function_exists('tfa_on') && empty($u['sa_virtual']) ? tfa_on((int)$u['id']) : false,
+        'tfa_need' => function_exists('tfa_need') ? tfa_need($u) : false,
         'ephemeral' => !empty($_SESSION['eph']), // tarayıcı kapanınca biten oturum: çevrimdışı önbellek bu cihazda kalıcı tutulmaz
         'role_id' => isset($u['role_id']) && $u['role_id'] !== null ? (int)$u['role_id'] : null,
         'view_as' => !empty($u['view_as']),
@@ -644,7 +649,7 @@ function a_boot(): void
         $data['settings'] += [
             // Duyuru bandı: yalnız görünmesi gerekiyorsa (zaman aralığı, hedef kitle); yöneticiye ayrıca ham ayarlar
             'banner' => banner_out($me),
-            'banner_cfg' => $me['role'] === 'admin' ? banner_cfg() : null,
+            'banner_cfg' => banner_can($me) ? banner_cfg() : null,
             'allow_guest' => setting('allow_guest', '0') === '1',
             'mail_ready' => mail_ready(),
             'notify_post' => mail_event_on('notify_post') || (push_ready() && event_on('notify_post')),
@@ -759,6 +764,7 @@ function a_login(): void
         q('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash($pw, PASSWORD_DEFAULT), $u['id']]);
     }
     q('DELETE FROM login_attempts WHERE email = ? AND ip = ?', [$email, $ip]);
+    if (function_exists('tfa_login_gate')) tfa_login_gate($u, 'şifre'); // iki adımlı doğrulama açıksa burada kod istenir (5.9.4)
     login_user($u);
     audit($u, 'login', 'Şifre ile giriş');
     out(['must_change' => (int)($u['must_change'] ?? 0) === 1]);
@@ -974,6 +980,7 @@ function a_google(): void
     }
     if ($u['status'] === 'pending') out(['pending' => true]);
     if ($u['status'] !== 'active' && !($u['status'] === 'waiting' && nm_multi())) fail('Hesabınız devre dışı bırakılmış.', 403);
+    if (function_exists('tfa_login_gate')) tfa_login_gate($u, 'google');
     login_user($u);
     out(['pending' => false]);
 }
@@ -2061,24 +2068,7 @@ function a_settings_save(): void
     if ($org !== '') set_setting('org_name', $org);
     $reg = s('registration', 10);
     if (in_array($reg, ['open', 'approval', 'closed'], true)) set_setting('registration', $reg);
-    if ($has('banner_on')) set_setting('banner_on', b('banner_on') ? '1' : '0');
-    if ($has('banner_text')) set_setting('banner_text', s('banner_text', 600));
-    $tone = s('banner_tone', 10);
-    if (in_array($tone, banner_tones(), true)) set_setting('banner_tone', $tone);
-    foreach (['banner_from', 'banner_until'] as $k) if ($has($k)) {
-        $v = str_replace('T', ' ', s($k, 19));
-        if ($v !== '' && !preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/', substr($v, 0, 16))) fail('Tarih ve saat geçersiz.');
-        set_setting($k, $v === '' ? '' : substr($v, 0, 16));
-    }
-    if (setting('banner_from') !== '' && setting('banner_until') !== '' && setting('banner_until') <= setting('banner_from')) fail('Bitiş zamanı başlangıçtan sonra olmalı.');
-    if ($has('banner_aud')) set_setting('banner_aud', s('banner_aud', 10) === 'staff' ? 'staff' : 'all');
-    if ($has('banner_close')) set_setting('banner_close', in_array(s('banner_close', 10), ['none', 'session', 'until'], true) ? s('banner_close', 10) : 'session');
-    if ($has('banner_btn_text')) set_setting('banner_btn_text', s('banner_btn_text', 40));
-    if ($has('banner_btn_url')) {
-        $u = s('banner_btn_url', 500);
-        if ($u !== '' && !banner_url_ok($u)) fail('Düğme bağlantısı site içi bir sayfa (#/…) ya da https:// ile başlayan bir adres olmalı.');
-        set_setting('banner_btn_url', $u);
-    }
+    banner_save_input();
     foreach (['allow_guest', 'auto_post_roster', 'auto_post_required', 'mail_on', 'push_enabled', 'digest_on', 'shift_remind_on', 'backup_weekly', 'month_split', 'side_month_reset'] as $k) {
         if ($has($k)) set_setting($k, b($k) ? '1' : '0');
     }
@@ -2149,6 +2139,47 @@ function admin_settings(): array
 
 /* ---------------- Duyuru bandı ---------------- */
 /** Band renkleri (api.php'de sabit yerine işlev: dağıtıcı dosyanın ortasındaki sabite ulaşamaz) */
+/** Duyuru bandını kim düzenler (5.9.4): birim yöneticisi, yayıncı (sorumlu) ve rolünde "İçerik ekleme: Yönetir" olan */
+function banner_can(?array $u): bool
+{
+    if (!$u) return false;
+    return in_array($u['role'] ?? '', ['admin', 'editor'], true) || !empty($u['sa_virtual']) || is_post_manager($u);
+}
+
+/** Duyuru bandı alanları (Ayarlar ve Yönetim › Duyuru bandı ortak) */
+function banner_save_input(): void
+{
+    global $IN;
+    $has = fn($k) => array_key_exists($k, $IN);
+    if ($has('banner_on')) set_setting('banner_on', b('banner_on') ? '1' : '0');
+    if ($has('banner_text')) set_setting('banner_text', s('banner_text', 600));
+    $tone = s('banner_tone', 10);
+    if (in_array($tone, banner_tones(), true)) set_setting('banner_tone', $tone);
+    foreach (['banner_from', 'banner_until'] as $k) if ($has($k)) {
+        $v = str_replace('T', ' ', s($k, 19));
+        if ($v !== '' && !preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/', substr($v, 0, 16))) fail('Tarih ve saat geçersiz.');
+        set_setting($k, $v === '' ? '' : substr($v, 0, 16));
+    }
+    if (setting('banner_from') !== '' && setting('banner_until') !== '' && setting('banner_until') <= setting('banner_from')) fail('Bitiş zamanı başlangıçtan sonra olmalı.');
+    if ($has('banner_aud')) set_setting('banner_aud', s('banner_aud', 10) === 'staff' ? 'staff' : 'all');
+    if ($has('banner_close')) set_setting('banner_close', in_array(s('banner_close', 10), ['none', 'session', 'until'], true) ? s('banner_close', 10) : 'session');
+    if ($has('banner_btn_text')) set_setting('banner_btn_text', s('banner_btn_text', 40));
+    if ($has('banner_btn_url')) {
+        $u = s('banner_btn_url', 500);
+        if ($u !== '' && !banner_url_ok($u)) fail('Düğme bağlantısı site içi bir sayfa (#/…) ya da https:// ile başlayan bir adres olmalı.');
+        set_setting('banner_btn_url', $u);
+    }
+}
+
+function a_banner_save(): void
+{
+    $me = need_user();
+    if (!banner_can($me)) fail('Duyuru bandını yalnız yönetici ve yayıncılar düzenler.', 403);
+    banner_save_input();
+    audit($me, 'settings.save', 'Duyuru bandı', setting('banner_on') === '1' ? mb_substr((string)setting('banner_text'), 0, 120) : 'Kapalı');
+    out(['banner' => banner_out($me), 'banner_cfg' => banner_cfg()]);
+}
+
 function banner_tones(): array { return ['danger', 'amber', 'info', 'success', 'violet']; }
 /** Bağlantı güvenli mi: site içi sayfa, https, tel, mailto */
 function banner_url_ok(string $u): bool

@@ -53,6 +53,7 @@ ACT['bl-bar-x'] = (el) => { try { localStorage.setItem(el.dataset.k, '1'); } cat
 /* ---------------- Birim yöneticisi: abonelik sayfası ---------------- */
 async function blPage(view, sub) {
   setHTML(view, html`<div class="page-head"><div><h1>Abonelik</h1><p>Kendi paketiniz, ödeme ve faturalar. Abonelik kişi başınadır; ödemeyi siz yaparsınız.</p></div></div><div id="blBody">${typeof mkSpin === 'function' ? mkSpin() : ''}</div>`);
+  if (S.billing && S.billing.visible === false && !S.billing.can_pay) { setHTML($('#blBody'), html`<div class="card empty"><p class="small">Abonelik bu birimde açık değil.</p></div>`); return; }
   try { BL.d = await api('billing.page'); } catch (e) { setHTML($('#blBody'), html`<div class="card empty"><p class="small">${e.message}</p></div>`); return; }
   S.billing = BL.d.state; blBanner();
   if (sub === 'tamam') {

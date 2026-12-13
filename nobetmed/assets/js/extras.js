@@ -923,6 +923,7 @@ function profileTabHtml(tab) {
       <div class="form-error hidden" data-err></div>
       <div><button class="btn primary" type="submit">Şifreyi kaydet</button></div>
     </form>
+    ${typeof tfaSecHtml === 'function' ? tfaSecHtml() : ''}
     <div class="card card-pad stack" id="pkBox"><h3 class="ph">Parmak izi / Face ID ile giriş</h3><div class="tiny faint">Yükleniyor…</div></div>
     ${typeof qrSecHtml === 'function' ? qrSecHtml() : ''}
     <div class="card card-pad"><button class="btn danger" data-act="logout">${icon('logout', 'sm')}Çıkış yap</button></div>`;
@@ -1398,7 +1399,7 @@ async function drawReports(body) {
   setHTML(body, html`<div class="stack" style="gap:16px">
     <div class="card"><div class="card-head"><div><h3>Okuma raporu</h3><div class="tiny faint">Zorunlu okumalar: kim, ne zaman okudu (denetimlerde kanıt olarak kullanılabilir)</div></div>
       <button class="btn sm primary" data-act="rep-xlsx" ${rep.posts.length ? '' : raw('disabled')}>${icon('download', 'sm')}Excel olarak indir</button></div>
-      ${rep.posts.length ? html`<div class="table-wrap"><table class="t"><thead><tr><th>İçerik</th><th>Yayın</th><th>Okuma</th><th></th></tr></thead><tbody>${rep.posts.map((p) => {
+      ${rep.posts.length ? html`<div class="table-wrap"><table class="t rr-t"><thead><tr><th>İçerik</th><th>Yayın</th><th>Okuma</th><th></th></tr></thead><tbody>${rep.posts.map((p) => {
         const a = aud(p); const read = a.filter((u) => (rep.acks[p.id] || {})[u.id]).length; const pct = a.length ? Math.round(read / a.length * 100) : 0;
         return html`<tr><td><a href="#/p/${p.id}"><b>${p.title}</b></a><div class="tiny faint">${p.category || ''}${p.unit_id ? ' · ' + unitName(p.unit_id) : ''}</div></td><td class="small muted nowrap">${fmtDate(p.published_at, true)}</td>
           <td style="min-width:160px"><div class="row"><div class="progress grow"><span style="width:${pct}%"></span></div><b class="small">${read}/${a.length}</b></div></td><td class="small nowrap">%${pct}</td></tr>`;

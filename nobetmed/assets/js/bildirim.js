@@ -4,9 +4,9 @@
 
 const NB = { since: '', seen: new Set(), timer: 0, active: Date.now(), audio: null, install: null, busy: false, cats: null, base: document.title };
 const NB_CAT_UI = { mesaj: ['violet', 'chat', 'Mesajlar'], eksik: ['rose', 'alert', 'Eksik personel çağrısı'], duyuru: ['teal', 'megaphone', 'Duyurular'], belge: ['sky', 'file', 'Hastane belgeleri'],
-  nobet: ['emerald', 'calendar', 'Nöbet'], degisim: ['amber', 'history', 'Değişim ve ilanlar'], istek: ['indigo', 'inbox', 'Nöbet istekleri'], yonetim: ['rose', 'inbox', 'Onay bekleyenler'], sistem: ['slate', 'bell', 'Sistem'] };
+  nobet: ['emerald', 'calendar', 'Nöbet'], degisim: ['amber', 'history', 'Değişim ve ilanlar'], istek: ['indigo', 'inbox', 'Nöbet istekleri'], sorun: ['rose', 'alert', 'Birim sorunları'], yonetim: ['rose', 'inbox', 'Onay bekleyenler'], sistem: ['slate', 'bell', 'Sistem'] };
 const NB_KIND_CAT = { chat: 'mesaj', post: 'duyuru', post_rejected: 'duyuru', remind: 'duyuru', digest: 'duyuru', hdoc: 'belge', roster: 'nobet', shift: 'nobet', side: 'nobet', callout: 'eksik',
-  swap: 'degisim', listing: 'degisim', request: 'istek', review: 'yonetim', pending_post: 'yonetim', pending_user: 'yonetim', call: 'mesaj', extra: 'yonetim' };
+  swap: 'degisim', listing: 'degisim', request: 'istek', review: 'yonetim', pending_post: 'yonetim', pending_user: 'yonetim', issue: 'sorun', call: 'mesaj', extra: 'yonetim' };
 const nbCatOf = (n) => n.cat || NB_KIND_CAT[n.kind] || 'sistem';
 function nbIconUrl() { const b = (S.settings && S.settings.brand) || {}; return b.icon192 || 'assets/icon-192.png'; }
 const nbPrefs = () => (S.me && S.me.notif) || { cats: {}, sound: 1, vibrate: 1, preview: 1, quiet: { on: false }, locked: [] };
@@ -373,7 +373,7 @@ NM_EXT.routes.bildirimler = (view) => {
   NBL.items = [];
   setHTML(view, html`<div class="page-head"><div><h1>Bildirimler</h1><p>Son 90 günün bildirimleri. Telefona gelmeyenler de burada durur.</p></div>
     <div class="row wrap" style="gap:6px">${isPublisher() ? html`<button class="btn sm" data-act="nb-sent">${icon('send', 'sm')}Gönderilenler</button>` : ''}<button class="btn sm" data-act="nbl-readall">${icon('check', 'sm')}Tümünü okundu say</button><button class="btn sm ghost" data-act="nbl-clean">${icon('trash', 'sm')}Okunanları sil</button><a class="btn sm icon ghost" href="#/profil/bildirim" aria-label="Bildirim ayarları" title="Bildirim ayarları">${icon('sliders', 'sm')}</a></div></div>
-    <div class="seg nbl-f" role="tablist">${[['', 'Tümü'], ['_u', 'Okunmamış'], ...Object.entries(NB_CAT_UI).filter(([k]) => (k !== 'yonetim' || isPublisherBase() || canPublishPost()) && (k !== 'mesaj' || modOn('mesaj'))).map(([k, v]) => [k, v[2]])].map(([k, l]) => html`<button type="button" class="${(k === '_u' ? NBL.unread : !NBL.unread && NBL.cat === k) ? 'on' : ''}" data-act="nbl-f" data-f="${k}">${l}</button>`)}</div>
+    <div class="seg nbl-f" role="tablist">${[['', 'Tümü'], ['_u', 'Okunmamış'], ...Object.entries(NB_CAT_UI).filter(([k]) => (k !== 'yonetim' || isPublisherBase() || canPublishPost()) && (k !== 'mesaj' || modOn('mesaj')) && (k !== 'sorun' || modOn('sorun'))).map(([k, v]) => [k, v[2]])].map(([k, l]) => html`<button type="button" class="${(k === '_u' ? NBL.unread : !NBL.unread && NBL.cat === k) ? 'on' : ''}" data-act="nbl-f" data-f="${k}">${l}</button>`)}</div>
     <div id="nblBox" style="margin-top:12px"><div class="card card-pad"><div class="skel" style="height:14px"></div></div></div>`);
   nblLoad(false);
 };

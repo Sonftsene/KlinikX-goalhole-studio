@@ -161,7 +161,7 @@ const pgShareObs = new MutationObserver(() => {
   const head = $('#view .page-head');
   if (!head || head.querySelector('.pg-share') || !S.me || window.NM_DEMO_API) return;
   const b = document.createElement('button');
-  b.type = 'button'; b.className = 'btn sm ghost pg-share'; b.dataset.act = 'pg-share'; b.title = 'Bu sayfanın bağlantısını paylaş';
+  b.type = 'button'; b.className = 'btn sm ghost icon pg-share'; b.dataset.act = 'pg-share'; b.title = 'Bu sayfanın bağlantısını paylaş'; b.setAttribute('aria-label', 'Bu sayfanın bağlantısını paylaş');
   b.innerHTML = fmtVal(html`${icon('link', 'sm')}<span>Paylaş</span>`);
   const h1 = head.querySelector('h1');
   if (h1) { h1.classList.add('pg-h1'); h1.appendChild(b); } else head.appendChild(b);
