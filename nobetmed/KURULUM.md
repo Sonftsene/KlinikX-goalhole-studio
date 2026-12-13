@@ -1837,3 +1837,13 @@ Sitenin görünümü yenilendi; açık ve koyu temada aynı düzen:
 
   - Test: e2e-klinik, e2e-tema, e2e-prefs, e2e-tasarim, e2e-duzen, e2e-anasayfa, audit-mobil.
 
+## 125. Sistem yöneticisi her birimin yöneticisi (5.9.3)
+
+- Sistem yöneticisi hesabı varken her birimin yöneticisi odur (**Sistem yönetimi › Birime gir**). Birime ayrıca yönetici eklemek **isteğe bağlıdır**.
+- Yeni birim yöneticisiz kalabilir; panelde "yönetici: siz" rozeti görünür (eski "yönetici bekliyor" uyarısı kalktı).
+- "Son yönetici" kuralları kalktı (yalnız sistem yöneticisi hesabı varken): birimin tek yöneticisi üyeye düşürülebilir, silinebilir, birim değiştirebilir.
+- Yöneticisi olmayan birimde üyelik başvurusu ve birim geçişi e-postaları sistem yöneticisinin e-postasına gider; panelde "N üyelik onay bekliyor" rozeti çıkar. Onay: Birime gir › Kullanıcılar.
+- Tek birimli (MySQL) kurulumda değişiklik yok: orada en az bir yönetici kalmalıdır.
+
+  - Test: e2e-sa-yonetici.mjs (yeni), e2e-klinik; e2e-tasima beklentisi güncellendi (tek yönetici istek gönderebilir).
+

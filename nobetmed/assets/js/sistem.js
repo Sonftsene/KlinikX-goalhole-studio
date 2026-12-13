@@ -112,7 +112,7 @@ const SYS_ACT = {
 };
 function sysTenantRow(t) {
   return html`<div class="list-row sys-t ${t.status === 'frozen' ? 'frozen' : ''}"><div class="grow">
-      <div class="lr-t">${t.name}${t.is_default ? html` <span class="badge">ilk kurulum</span>` : ''}${t.status === 'frozen' ? html` <span class="badge warn">dondurulmuş</span>` : ''}${!t.users ? html` <span class="badge info">yönetici bekliyor</span>` : ''}</div>
+      <div class="lr-t">${t.name}${t.is_default ? html` <span class="badge">ilk kurulum</span>` : ''}${t.status === 'frozen' ? html` <span class="badge warn">dondurulmuş</span>` : ''}${!t.admins ? html` <span class="badge info" title="Birimin kendi yöneticisi yok; sistem yöneticisi olarak “Birime gir” ile siz yönetirsiniz">yönetici: siz</span>` : ''}${t.pending ? html` <span class="badge warn">${t.pending} üyelik onay bekliyor</span>` : ''}</div>
       <div class="lr-s">${t.active_users} etkin kişi · ${t.disk_mb} MB dosya${t.last_seen ? ' · son etkinlik ' + fmtRel(t.last_seen) : ''}${t.note ? ' · ' + t.note : ''}</div></div>
     <div class="mk-act"><button class="btn sm primary" data-act="sys-enter" data-k="${t.key}" data-n="${t.name}">${icon('logout', 'sm')}<span>Birime gir</span></button>
       <button class="btn sm" data-act="sys-t-admin" data-k="${t.key}" data-n="${t.name}">${icon('user', 'sm')}<span>Yönetici ekle</span></button>
@@ -124,7 +124,7 @@ ACT['sys-h-new'] = () => sysNameModal('Hastane ekle', 'Hastane adı', '', async 
 ACT['sys-t-new'] = (el) => {
   const h = SYS.data.hospitals.find((x) => x.id === +el.dataset.h);
   sysNameModal(`${h.name} · birim ekle`, 'Birim adı (ör. Yoğun Bakım, Acil Servis)', '', async (name) => {
-    await api('sa.tenant.save', { hospital_id: h.id, name }); toast('Birim eklendi. Şimdi birime yönetici ekleyin.'); sysLoad();
+    await api('sa.tenant.save', { hospital_id: h.id, name }); toast('Birim eklendi. “Birime gir” ile kendiniz yönetebilirsiniz; birim yöneticisi eklemek isteğe bağlı.'); sysLoad();
   });
 };
 ACT['sys-h-menu'] = (el) => {
@@ -169,7 +169,7 @@ function sysNameModal(title, label, val, save) {
 ACT['sys-t-admin'] = (el) => {
   const others = SYS.data.hospitals.flatMap((h) => h.tenants.map((t) => ({ ...t, h: h.name }))).filter((t) => t.key !== el.dataset.k && t.users);
   const m = openModal({ title: `${el.dataset.n} · yönetici ekle`, body: html`<form class="stack" id="sysAdmF">
-      <p class="small muted">Birimin yöneticisi kendi biriminde ekibini davet eder, nöbet listelerini ve ayarları yönetir. Geçici şifre bir kez gösterilir; ilk girişte değiştirmesi istenir.</p>
+      <p class="small muted">İsteğe bağlı: sistem yöneticisi olarak her birimin yöneticisi zaten sizsiniz (Birime gir). Birimin yöneticisi kendi biriminde ekibini davet eder, nöbet listelerini ve ayarları yönetir. Geçici şifre bir kez gösterilir; ilk girişte değiştirmesi istenir.</p>
       <div class="field"><label>Ad soyad</label><input class="input" name="name" required minlength="3"></div>
       <div class="field"><label>E-posta</label><input class="input" type="email" name="email" required></div>
       ${others.length ? html`<div class="field"><label>E-posta (SMTP) ayarlarını kopyala</label><select class="select" name="copy_mail"><option value="">Kopyalama (birim kendisi ayarlar)</option>${others.map((t) => html`<option value="${t.key}">${t.h} › ${t.name}</option>`)}</select>

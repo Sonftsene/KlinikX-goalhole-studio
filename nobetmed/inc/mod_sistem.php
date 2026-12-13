@@ -212,7 +212,7 @@ function sa_tenant_out(array $t): array
     $st = nm_tenant_stats($t);
     return ['id' => (int)$t['id'], 'key' => $t['tkey'], 'hospital_id' => (int)$t['hospital_id'], 'name' => $t['name'], 'status' => $t['status'],
         'is_default' => (int)$t['is_default'] === 1, 'created_at' => $t['created_at'], 'note' => $t['note'] ?? '',
-        'users' => $st['users'], 'active_users' => $st['active_users'], 'last_seen' => $st['last_seen'], 'disk_mb' => $st['disk_mb'],
+        'users' => $st['users'], 'active_users' => $st['active_users'], 'admins' => $st['admins'], 'pending' => $st['pending'], 'last_seen' => $st['last_seen'], 'disk_mb' => $st['disk_mb'],
         'link' => (m_setting('site_url') ?: request_base_url()) . ((int)$t['is_default'] === 1 ? '' : '?b=' . $t['tkey'])];
 }
 

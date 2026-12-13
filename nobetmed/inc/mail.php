@@ -416,10 +416,18 @@ function notify_pending_post(int $postId): int
 function notify_pending_user(array $u): int
 {
     if (!event_on('notify_pending_user')) return 0;
-    return notify_users(active_users_sql("AND role = 'admin'"), 'pending_user', 'Yeni üyelik başvurusu: ' . $u['name'], $u['email'], '#/yonetim/kullanicilar', [
-        'subject' => 'Yeni üyelik başvurusu: ' . $u['name'],
+    $admins = active_users_sql("AND role = 'admin'");
+    $subject = 'Yeni üyelik başvurusu: ' . $u['name'];
+    $lines = [$u['name'] . ' (' . $u['email'] . ') portala katılmak için başvurdu.'];
+    // Yöneticisi olmayan birim (5.9.3): başvuru sistem yöneticisine e-postayla bildirilir; Sistem yönetimi › Birime gir › Kullanıcılar
+    if (!$admins && function_exists('nm_sa_mail_rows') && ($sa = nm_sa_mail_rows())) {
+        $org = (string)setting('org_name', '');
+        return mail_queue_to($sa, $subject, 'Yeni üyelik başvurusu', array_merge($lines, [($org !== '' ? $org . ' biriminin' : 'Birimin') . ' yöneticisi yok; başvuruyu Sistem yönetimi › Birime gir › Kullanıcılar sayfasından onaylayın.']), null, null, 'pending_user', false);
+    }
+    return notify_users($admins, 'pending_user', $subject, $u['email'], '#/yonetim/kullanicilar', [
+        'subject' => $subject,
         'heading' => 'Yeni üyelik başvurusu',
-        'lines' => [$u['name'] . ' (' . $u['email'] . ') portala katılmak için başvurdu.'],
+        'lines' => $lines,
         'button' => 'Başvuruyu incele',
     ]);
 }

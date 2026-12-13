@@ -248,8 +248,10 @@ try {
   step('birimden çıkar: hesap korundu, bekleme ekranı (içerik kapalı, telefonda taşmıyor), şifre değişti; kayda kapalı birime yalnız davetle; ret gerekçesi kişiye göründü; yeniden istek + onay → başka hastane, seçilen yetkiyle');
 
   // ---- 3) Korumalar ----
+  // 5.9.3: sistem yöneticisi her birimin yöneticisi sayılır; birimin tek yöneticisi de birim değiştirmek isteyebilir (istek geri alınır)
   const lastAdm = await err(AK.p, 'move.request', { code: D });
-  if (!/tek yöneticisi/.test(lastAdm)) fail('birimin tek yöneticisi ayrılabildi: ' + lastAdm);
+  if (/tek yöneticisi/.test(lastAdm)) fail('sistem yöneticisi varken birimin tek yöneticisi istek gönderemedi: ' + lastAdm);
+  if (lastAdm === 'kabul') await call(AK.p, 'move.cancel');
   if (!/Kendinizi/.test(await err(AK.p, 'move.release', { id: await AK.p.evaluate(() => S.me.id) }))) fail('yönetici kendini birimden çıkarabildi');
   const CN = await ctx('can');
   await login(CN.p, 'can@gecis.test', 'GecisSifre1');
@@ -266,7 +268,7 @@ try {
   await RG.p.waitForFunction(() => typeof api === 'function');
   const regE = await err(RG.p, 'auth.register', { name: 'Deneme Kişi', email: 'selin@gecis.test', password: 'GecisSifre1' });
   if (!/Birim değiştir/.test(regE)) fail('kayıtta yönlendirme yok: ' + regE);
-  step('korumalar: birimin tek yöneticisi ayrılamaz; hedefte aynı ad varsa onay olmaz ve iki taraf bozulmaz; kayıt formu “Birim değiştir”e yönlendirir');
+  step('korumalar: birimin tek yöneticisi (sistem yöneticisi varken) istek gönderebilir; hedefte aynı ad varsa onay olmaz ve iki taraf bozulmaz; kayıt formu “Birim değiştir”e yönlendirir');
 
   // ---- 4) Geri al, kendini silme, süre dolması, sistem yöneticisi ----
   await call(AK.p, 'move.release', { id: idSelin });

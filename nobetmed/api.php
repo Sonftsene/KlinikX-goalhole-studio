@@ -1881,7 +1881,7 @@ function a_admin_user_save(): void
         if ($status === 'active' && $u['status'] !== 'active' && function_exists('bl_user_room') && ($e = bl_user_room())) fail($e, 402);
         $approved = $u['status'] === 'pending' && $status === 'active';
         $losingAdmin = $u['role'] === 'admin' && $u['status'] === 'active' && ($role !== 'admin' || $status !== 'active');
-        if ($losingAdmin && admin_count() <= 1) fail('Sistemde en az bir aktif yönetici kalmalıdır.');
+        if ($losingAdmin && nm_last_admin_locked(admin_count())) fail('Sistemde en az bir aktif yönetici kalmalıdır.');
         // Başka bir yöneticiyi önce üyeye düşürüp sonra şifresini sıfırlayarak hesabına geçilmesin: işaret 30 gün kalır (4.66.13)
         if ($losingAdmin && (int)$u['id'] !== (int)$me['id']) set_setting('was_admin_' . (int)$u['id'], (string)time());
         q('UPDATE users SET name = ?, email = ?, role = ?, status = ?, title_id = ?, unit_id = ? WHERE id = ?',
@@ -1976,7 +1976,7 @@ function a_admin_user_delete(): void
     if ($id === (int)$me['id']) fail('Kendi hesabınızı silemezsiniz.');
     $u = one('SELECT * FROM users WHERE id = ?', [$id]);
     if (!$u) fail('Kullanıcı bulunamadı.', 404);
-    if ($u['role'] === 'admin' && $u['status'] === 'active' && admin_count() <= 1) fail('Son yönetici silinemez.');
+    if ($u['role'] === 'admin' && $u['status'] === 'active' && nm_last_admin_locked(admin_count())) fail('Son yönetici silinemez.');
     foreach (['acks', 'views', 'saves'] as $t) q("DELETE FROM $t WHERE user_id = ?", [$id]);
     foreach (['passkeys', 'push_subscriptions', 'notifications'] as $t) q("DELETE FROM $t WHERE user_id = ?", [$id]);
     try { q('DELETE FROM presence WHERE user_id = ?', [$id]); } catch (Throwable $e) { /* çevrimiçi tablosu yok */ }

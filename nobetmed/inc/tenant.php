@@ -275,12 +275,14 @@ function nm_tenant_peek_emails(array $t): array
 /** Süper yönetici paneli için sayılar (kişi, son etkinlik) — içerik okunmaz */
 function nm_tenant_stats(array $t): array
 {
-    $o = ['users' => 0, 'active_users' => 0, 'last_seen' => null, 'org_name' => '', 'disk_mb' => 0.0];
+    $o = ['users' => 0, 'active_users' => 0, 'admins' => 0, 'pending' => 0, 'last_seen' => null, 'org_name' => '', 'disk_mb' => 0.0];
     $p = nm_tenant_peek($t);
     if ($p) {
         try {
             $o['users'] = (int)$p->query('SELECT COUNT(*) FROM users')->fetchColumn();
             $o['active_users'] = (int)$p->query("SELECT COUNT(*) FROM users WHERE status = 'active'")->fetchColumn();
+            $o['admins'] = (int)$p->query("SELECT COUNT(*) FROM users WHERE role = 'admin' AND status = 'active'")->fetchColumn();
+            $o['pending'] = (int)$p->query("SELECT COUNT(*) FROM users WHERE status = 'pending'")->fetchColumn();
             $o['last_seen'] = $p->query('SELECT MAX(last_seen_at) FROM users')->fetchColumn() ?: null;
             $st = $p->query("SELECT v FROM settings WHERE k = 'org_name'"); $o['org_name'] = (string)($st->fetchColumn() ?: '');
         } catch (Throwable $e) { /* yeni birim, tablo henüz yok */ }
@@ -445,6 +447,31 @@ function nm_sa_in(): bool
 {
     if (session_status() !== PHP_SESSION_ACTIVE || empty($_SESSION['sa_in']) || empty($_SESSION['sa']) || empty($_SESSION['sa_ok'])) return false;
     return (int)$_SESSION['sa_ok'] >= time() - (defined('SA_IDLE') ? SA_IDLE : 1800);
+}
+
+/**
+ * Etkin bir sistem yöneticisi hesabı var mı (5.9.3): varsa o, her birimin yöneticisi sayılır
+ * (Birime gir). Bu yüzden birimde gerçek bir yönetici kalması zorunlu değildir.
+ */
+function nm_sa_exists(): bool
+{
+    static $c = null;
+    if (!nm_multi()) return false;
+    if ($c === null) { try { $c = (int)m_val('SELECT COUNT(*) FROM superadmins WHERE totp_on = 1') > 0; } catch (Throwable $e) { $c = false; } }
+    return $c;
+}
+
+/** Birimin son etkin yöneticisi çıkarılabilir mi: sistem yöneticisi varken evet (birim yöneticisiz kalabilir) */
+function nm_last_admin_locked(int $activeAdmins): bool
+{
+    return $activeAdmins <= 1 && !nm_sa_exists();
+}
+
+/** Yöneticisi olmayan birimde yöneticilere gidecek e-postalar sistem yöneticisine gider */
+function nm_sa_mail_rows(): array
+{
+    if (!nm_sa_exists()) return [];
+    try { return array_map(fn($r) => ['id' => 0, 'name' => (string)$r['name'], 'email' => (string)$r['email']], m_all('SELECT name, email FROM superadmins WHERE totp_on = 1')); } catch (Throwable $e) { return []; }
 }
 
 require_once __DIR__ . '/katman.php';

@@ -180,6 +180,7 @@ function tm_outbox_flush(): void
     foreach ($rows as $r) {
         if (m_q('UPDATE mv_outbox SET sent_at = ? WHERE id = ? AND sent_at IS NULL', [now(), $r['id']])->rowCount() !== 1) continue;
         $to = $r['uid'] !== null ? all("SELECT * FROM users WHERE id = ? AND status IN ('active', 'waiting')", [(int)$r['uid']]) : ($admins ??= all("SELECT * FROM users WHERE role = 'admin' AND status = 'active'"));
+        if (!$to && $r['uid'] === null) $to = nm_sa_mail_rows(); // yöneticisiz birim: sistem yöneticisine e-posta
         if (!$to) continue;
         try {
             notify_users($to, (string)$r['kind'], (string)$r['title'], (string)$r['body'], (string)$r['url'],
@@ -199,7 +200,7 @@ function tm_state_out(array $me): array
         [(string)$t['tkey'], (int)$me['id'], date('Y-m-d H:i:s', time() - 30 * 86400)]);
     $o = ['unit' => tm_unit_label($t), 'pending' => $pend ? tm_req_out($pend) : null, 'last' => $last ? tm_req_out($last) : null,
         'waiting' => ($me['status'] ?? '') === 'waiting', 'is_admin' => ($me['role'] ?? '') === 'admin' && ($me['status'] ?? '') === 'active',
-        'last_admin' => ($me['role'] ?? '') === 'admin' && ($me['status'] ?? '') === 'active' && (int)val("SELECT COUNT(*) FROM users WHERE role = 'admin' AND status = 'active'") <= 1];
+        'last_admin' => ($me['role'] ?? '') === 'admin' && ($me['status'] ?? '') === 'active' && nm_last_admin_locked((int)val("SELECT COUNT(*) FROM users WHERE role = 'admin' AND status = 'active'"))];
     if ($o['waiting']) {
         $since = (string)($me['left_at'] ?? '') ?: now();
         $o['since'] = $since;
@@ -241,7 +242,7 @@ function a_move_request(): void
     $me = tm_me();
     if (!in_array($me['status'], ['active', 'waiting'], true)) fail('Hesabınız bu işlem için uygun değil.', 403);
     tm_rate($me);
-    if ($me['role'] === 'admin' && $me['status'] === 'active' && (int)val("SELECT COUNT(*) FROM users WHERE role = 'admin' AND status = 'active'") <= 1)
+    if ($me['role'] === 'admin' && $me['status'] === 'active' && nm_last_admin_locked((int)val("SELECT COUNT(*) FROM users WHERE role = 'admin' AND status = 'active'")))
         fail('Bu birimin tek yöneticisisiniz. Önce Kullanıcılar sayfasından başka birini yönetici yapın; sonra birim değiştirebilirsiniz.', 409);
     [$t, $inv] = tm_target(s('code', 600), $me);
     $title = $me['title_id'] ? (string)(val('SELECT name FROM titles WHERE id = ?', [(int)$me['title_id']]) ?: '') : '';
@@ -329,7 +330,7 @@ function a_move_release(): void
     if ($id === (int)$me['id']) fail('Kendinizi birimden çıkaramazsınız.');
     $u = one('SELECT * FROM users WHERE id = ?', [$id]) ?? fail('Kullanıcı bulunamadı.', 404);
     if (!in_array($u['status'], ['active', 'disabled'], true)) fail('Yalnız etkin ya da devre dışı hesap birimden çıkarılabilir.');
-    if ($u['role'] === 'admin' && $u['status'] === 'active' && (int)val("SELECT COUNT(*) FROM users WHERE role = 'admin' AND status = 'active'") <= 1) fail('Son yönetici birimden çıkarılamaz.');
+    if ($u['role'] === 'admin' && $u['status'] === 'active' && nm_last_admin_locked((int)val("SELECT COUNT(*) FROM users WHERE role = 'admin' AND status = 'active'"))) fail('Son yönetici birimden çıkarılamaz.');
     q('UPDATE users SET status = ?, left_at = ?, left_to = NULL WHERE id = ?', ['waiting', now(), $id]);
     tm_close_items(db(), $id);
     if (function_exists('pr_clear')) { try { q('DELETE FROM presence WHERE user_id = ?', [$id]); } catch (Throwable $e) { /* tablo yok */ } }
@@ -436,7 +437,7 @@ function tm_execute(array $req, array $srcT, array $dstT, PDO $src, PDO $dst, ar
     $dirT = nm_dir_find($email);
     if (!$dirT || (string)$dirT['tkey'] !== (string)$srcT['tkey']) throw new TmError('Kişinin hesabı eski biriminde görünmüyor (başka birime geçmiş olabilir).');
     if (tm_x($dst, 'SELECT id FROM users WHERE email = ?', [$email])->fetch()) throw new TmError('Bu e-posta yeni birimde zaten kayıtlı.');
-    if ($u['role'] === 'admin' && $u['status'] === 'active' && (int)tm_x($src, "SELECT COUNT(*) FROM users WHERE role = 'admin' AND status = 'active'")->fetchColumn() <= 1)
+    if ($u['role'] === 'admin' && $u['status'] === 'active' && nm_last_admin_locked((int)tm_x($src, "SELECT COUNT(*) FROM users WHERE role = 'admin' AND status = 'active'")->fetchColumn()))
         throw new TmError('Kişi eski biriminin tek yöneticisi. Önce orada başka bir yönetici atanmalı.');
     $inv = tm_peek_invite($dst, $req['invite'] ?? null);
     $name = ($inv && $inv['kind'] === 'personal' && trim((string)$inv['name']) !== '') ? trim((string)$inv['name']) : (string)$u['name'];
