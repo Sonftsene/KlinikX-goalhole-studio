@@ -43,14 +43,19 @@ async function isHomeCard(el) {
   const c = r.counts; isSetOpen(c);
   const chips = [...IS_F.slice(1).map(([k, l, ck]) => html`<a class="is-chip is-t-${k} ${c[ck] ? '' : 'zero'}" href="#/sorun/${k}"><b>${c[ck] || 0}</b><span>${l}</span></a>`),
     html`<a class="is-chip is-t-done ${c.done_month ? '' : 'zero'}" href="#/sorun/arsiv" title="Bu ay kapanan (çözülen / temin edilen)"><b>${c.done_month || 0}</b><span>Arşiv</span></a>`];
-  const t = r.top;
+  const tops = r.tops || (r.top ? [r.top] : []);
+  const more = (c.open || 0) - tops.length;
   setHTML(el, html`<div class="card is-board">
     <div class="is-bh"><h3><a href="#/sorun">${icon('alert', 'sm')} Birim durumu</a></h3>
       <a class="is-more" href="#/sorun">Takip ve arşiv ${icon('chevR', 'sm')}</a>
+      ${r.cfg ? html`<button class="btn ghost icon sm is-cfgb" data-act="is-cfg" aria-label="Birim sorunları ayarları" title="Ana ekranda kaç bildirim görünsün">${icon('sliders', 'sm')}</button>` : ''}
       <button class="btn sm primary" data-act="is-new">${icon('plus', 'sm')}<span>Bildir</span></button></div>
     <div class="is-chips">${chips}</div>
-    ${t ? html`<a class="is-top is-t-${isTone(t)}" href="#/sorun/${t.id}"><span class="is-dot"></span>
-      <span class="grow is-top-t"><b>${t.title}${t.place ? ' · ' + t.place : ''}</b><em>${isStLabel(t)} · ${t.by_name} · ${isWhen(t.created_at)}${t.joins ? ` · ${t.joins} kişi daha` : ''}</em></span>${icon('chevR', 'sm')}</a>` : ''}
+    ${tops.map((t) => html`<a class="is-top is-t-${isTone(t)}" href="#/sorun/${t.id}"><span class="is-dot"></span>
+      <span class="grow is-top-t"><span class="is-top-h"><b>${t.title}</b>${t.place ? html`<span class="is-plb">${icon('mapPin', 'sm')}${t.place}</span>` : ''}</span>
+        ${t.note ? html`<span class="is-top-n">${t.note}</span>` : ''}
+        <em>${isStLabel(t)} · ${t.by_name} · ${isWhen(t.created_at)}${t.joins ? ` · ${t.joins} kişi daha` : ''}${t.photos && t.photos.length ? ` · ${t.photos.length} fotoğraf` : ''}</em></span>${icon('chevR', 'sm')}</a>`)}
+    ${more > 0 && tops.length ? html`<a class="is-morel" href="#/sorun">${more} bildirim daha ${icon('chevR', 'sm')}</a>` : ''}
   </div>`);
 }
 
@@ -59,7 +64,7 @@ async function isPage(view, sub) {
   if (sub && /^\d+$/.test(sub)) { IS.f = 'acik'; IS.openId = +sub; }
   else { IS.f = sub === 'arsiv' || IS_F.some((f) => f[0] === sub) ? sub : 'acik'; IS.openId = null; }
   setHTML(view, html`<div class="page-head"><div class="grow"><h1>Birim sorunları</h1><p class="small muted">Arıza, eksik malzeme ve diğer sorunlar. Birimdeki herkes görür, bildirir ve “Ben de” ile ortak olur.</p></div>
-      <button class="btn ghost icon hidden" id="isCfgBtn" data-act="is-cfg" aria-label="Bildirim ayarı" title="Bildirimler kime gitsin">${icon('bell', 'sm')}</button>
+      <button class="btn ghost icon hidden" id="isCfgBtn" data-act="is-cfg" aria-label="Ayarlar" title="Ayarlar: ana ekranda kaç bildirim, bildirimler kime gitsin">${icon('sliders', 'sm')}</button>
       <button class="btn primary" data-act="is-new">${icon('plus', 'sm')}<span>Bildir</span></button></div>
     <div class="is-tabs" id="isTabs"></div><div id="isBody"><div class="empty"><div class="spinner"></div></div></div>`);
   const gone = routeGone();
@@ -205,9 +210,14 @@ ACT['is-menu'] = (el) => {
 };
 
 /* ---------------- Bildirim ayarı (yönetici) ---------------- */
-ACT['is-cfg'] = () => {
-  const n = IS.ntf || { new: 'staff', close: true };
-  const m = openModal({ title: 'Bildirimler kime gitsin', size: 'narrow', body: html`<form class="stack" data-form="is-cfg" id="isCfgF">
+ACT['is-cfg'] = async () => {
+  if (!IS.ntf) { try { const d = await api('issue.list', { view: 'open' }); IS.ntf = d.ntf || null; } catch (e) { /* */ } }
+  const n = IS.ntf || { new: 'staff', close: true, home: 3 };
+  const hn = n.home == null ? 3 : n.home;
+  const m = openModal({ title: 'Birim sorunları ayarları', size: 'narrow', body: html`<form class="stack" data-form="is-cfg" id="isCfgF">
+      <div class="field"><label>Ana ekranda kaç bildirim görünsün</label>
+        <select class="input" name="home">${[0, 1, 2, 3, 4, 5, 6, 8, 10].map((k) => html`<option value="${k}" ${k === hn ? raw('selected') : ''}>${k === 0 ? 'Hiçbiri (yalnız sayaçlar)' : k + ' bildirim' + (k === 3 ? ' (varsayılan)' : '')}</option>`)}</select>
+        <div class="tiny faint">En acilden başlayarak (önce arızalar), yeri ve notuyla birlikte. Birimdeki herkesin ana ekranında geçerli.</div></div>
       <div class="field"><label>Yeni sorun bildirildiğinde</label>
         ${[['staff', 'Yönetici ve sorumlulara', 'Önerilen'], ['all', 'Birimdeki herkese', 'Kalabalık birimde çok bildirim olur'], ['none', 'Kimseye', 'Yalnız ana sayfadaki panoda ve Birim sorunları sayfasında görünür']].map(([k, l, h]) => html`
         <label class="pick" style="border:1px solid var(--border);border-radius:10px"><input type="radio" name="new" value="${k}" ${n.new === k ? raw('checked') : ''}><div><div class="small"><b>${l}</b></div><div class="tiny faint">${h}</div></div></label>`)}</div>
@@ -215,7 +225,7 @@ ACT['is-cfg'] = () => {
       <p class="tiny faint" style="margin:0">Herkes kendi telefonunda Hesabım › Bildirimler › “Birim sorunları”ndan bu bildirimleri ayrıca kapatabilir.</p>
       <div class="form-error hidden" data-err></div></form>`,
   foot: html`<button class="btn" data-close>Vazgeç</button><button class="btn primary" form="isCfgF" type="submit">Kaydet</button>` });
-  FORMS['is-cfg'] = (f) => submitForm(f, async (d) => { const r = await api('issue.cfg', { new: d.new, close: !!d.close }); IS.ntf = r.ntf; m.close(); toast('Bildirim ayarı kaydedildi'); });
+  FORMS['is-cfg'] = (f) => submitForm(f, async (d) => { const r = await api('issue.cfg', { new: d.new, close: !!d.close, home: +d.home }); IS.ntf = r.ntf; m.close(); toast('Ayarlar kaydedildi'); isRefresh(); });
 };
 
 /* ---------------- Ekleme / düzenleme penceresi ---------------- */

@@ -1894,3 +1894,10 @@ Sitenin görünümü yenilendi; açık ve koyu temada aynı düzen:
 
   - Test: e2e-sorun-yer.mjs (yeni), e2e-sorun, e2e-anasayfa, e2e-duzen, e2e-prefs, e2e-tasarim, audit-mobil.
 
+## 131. Birim durumu panosunda yer ve not; kaç bildirim görüneceği (5.9.9)
+
+- Ana sayfa panosunda en acil bildirimler (önce arızalar) **yeri (ör. Yatak 5) rozet olarak** ve **notuyla** birlikte görünür; fazlası için "N bildirim daha" bağlantısı çıkar.
+- Varsayılan **3** bildirim. Yönetici panodaki ayar düğmesinden ya da Birim sorunları sayfasındaki ayar düğmesinden 0–10 arası seçer (0 = yalnız sayaçlar). Aynı pencerede bildirimlerin kime gideceği de ayarlanır.
+
+  - Test: e2e-sorun-yer.mjs, e2e-sorun.
+

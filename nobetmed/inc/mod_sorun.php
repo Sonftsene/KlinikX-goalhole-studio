@@ -126,7 +126,8 @@ function is_pick_reporter(array $me): ?array
 function is_ntf(): array
 {
     $n = (string)setting('is_ntf_new', 'staff');
-    return ['new' => in_array($n, ['none', 'staff', 'all'], true) ? $n : 'staff', 'close' => setting('is_ntf_close', '1') !== '0'];
+    // home: ana sayfa panosunda kaç bildirim (yer ve notuyla) görünür; 0 = yalnız sayaçlar (5.9.9, varsayılan 3)
+    return ['new' => in_array($n, ['none', 'staff', 'all'], true) ? $n : 'staff', 'close' => setting('is_ntf_close', '1') !== '0', 'home' => max(0, min(10, (int)setting('is_home_n', '3')))];
 }
 
 function is_can_edit(array $me, array $r): bool
@@ -186,7 +187,8 @@ function a_issue_summary(): void
 {
     $me = need_user();
     is_ensure();
-    $top = null;
+    $tops = [];
+    $hn = is_ntf()['home'];
     $rows = all("SELECT * FROM issues WHERE status <> 'done' ORDER BY updated_at DESC LIMIT 200");
     if ($rows) {
         $jb = is_joins_for(array_map(fn($r) => (int)$r['id'], $rows));
@@ -197,9 +199,9 @@ function a_issue_summary(): void
             if ($ja !== $jbn) return $jbn <=> $ja;
             return strcmp((string)$a['created_at'], (string)$b['created_at']);
         });
-        $top = is_out($rows[0], $me, $jb[(int)$rows[0]['id']] ?? []);
+        foreach (array_slice($rows, 0, $hn) as $r) $tops[] = is_out($r, $me, $jb[(int)$r['id']] ?? []);
     }
-    out(['counts' => is_counts(), 'top' => $top]);
+    out(['counts' => is_counts(), 'tops' => $tops, 'top' => $tops[0] ?? null, 'home_n' => $hn, 'cfg' => is_manager($me) && ($me['role'] === 'admin' || !empty($me['sa_virtual']))]);
 }
 
 /** Takip listesi: açık olanlar (hepsi) ya da arşiv (ay + arama) */
@@ -400,7 +402,8 @@ function a_issue_cfg(): void
     if (!in_array($n, ['none', 'staff', 'all'], true)) fail('Geçersiz seçim.');
     set_setting('is_ntf_new', $n);
     set_setting('is_ntf_close', b('close') ? '1' : '0');
-    audit($me, 'settings', 'Birim sorunları bildirimleri', ['none' => 'Yeni bildirim: kimseye', 'staff' => 'Yeni bildirim: yönetici ve sorumlulara', 'all' => 'Yeni bildirim: herkese'][$n] . (b('close') ? ' · kapanış: bildiren ve ortaklar' : ' · kapanış: kimseye'));
+    if (array_key_exists('home', $GLOBALS['IN'] ?? [])) set_setting('is_home_n', (string)max(0, min(10, (int)i('home'))));
+    audit($me, 'settings', 'Birim sorunları bildirimleri', ['none' => 'Yeni bildirim: kimseye', 'staff' => 'Yeni bildirim: yönetici ve sorumlulara', 'all' => 'Yeni bildirim: herkese'][$n] . ' · ana sayfada ' . is_ntf()['home'] . ' bildirim' . (b('close') ? ' · kapanış: bildiren ve ortaklar' : ' · kapanış: kimseye'));
     out(['ntf' => is_ntf()]);
 }
 

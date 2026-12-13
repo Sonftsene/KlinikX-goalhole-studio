@@ -37,7 +37,7 @@ const where = (p) => p.evaluate(() => {
   if (c.closest('#homeSide')) return 'yan';
   return 'baska';
 });
-const homeAt = async (p) => { await p.goto(BASE + '#/'); await p.locator('.home-ext-sorun .is-board').waitFor({ timeout: 10000 }); return where(p); };
+const homeAt = async (p) => { if (await p.evaluate(() => location.hash === '#/' || location.hash === '')) await p.reload(); else await p.goto(BASE + '#/'); await p.locator('.home-ext-sorun .is-board').waitFor({ timeout: 10000 }); return where(p); };
 
 try {
   const M = await ctx('elif'); await login(M.p, 'elif@test.com', 'YeniSifre99');
@@ -80,6 +80,34 @@ try {
   const arc = await M.p.locator('.home-ext-sorun .is-chip.is-t-done b').innerText();
   if (+arc < 1) fail('panoda Arşiv sayısı: ' + arc);
   step('“Çözüldü (arşive)” ile kayıt doğrudan arşive gitti; panodaki Arşiv sayacı arttı');
+
+  // Panoda yer ve notuyla en çok 3 bildirim (varsayılan); yönetici sayıyı değiştirir
+  for (const [t, pl, n] of [['Monitör kablosu kopuk', 'Yatak 5', 'Ekran gidip geliyor'], ['Serum askısı kırık', 'Yatak 7', 'Tekerleği dönmüyor'], ['Oksijen manometresi', 'Yatak 2', 'İbre oynamıyor']]) {
+    await apiCall(M.p, 'issue.add', { kind: 'ariza', title: t, place: pl, note: n });
+  }
+  await homeAt(M.p);
+  const rows = M.p.locator('.home-ext-sorun .is-top');
+  if (await rows.count() !== 3) fail('panoda bildirim sayısı (varsayılan 3): ' + await rows.count());
+  const r0 = await rows.first().innerText();
+  if (!/Yatak \d/.test(r0) || !/(Ekran gidip geliyor|Tekerleği dönmüyor|İbre oynamıyor)/.test(r0)) fail('panoda yer / not görünmüyor: ' + r0.replace(/\s+/g, ' '));
+  if (!(await M.p.locator('.home-ext-sorun .is-morel').count())) fail('“bildirim daha” bağlantısı yok');
+  if (await M.p.locator('.home-ext-sorun .is-cfgb').count()) fail('üyede pano ayar düğmesi görünüyor');
+  if ((await M.p.evaluate(() => api('issue.cfg', { new: 'staff', close: true, home: 5 }).then(() => 'kabul', (e) => e.message))) === 'kabul') fail('üye ayarı değiştirdi');
+  await M.p.screenshot({ path: path.join(OUT, 'sorun-yer-pano3.png') });
+  const A = await ctx('ayse'); await login(A.p, 'ayse@test.com', 'Sifre1234');
+  await homeAt(A.p);
+  await A.p.click('.home-ext-sorun .is-cfgb');
+  await A.p.locator('[data-form=is-cfg] [name=home]').waitFor();
+  if (await A.p.locator('[data-form=is-cfg] [name=home]').inputValue() !== '3') fail('ayarda varsayılan 3 değil');
+  await A.p.selectOption('[data-form=is-cfg] [name=home]', '5');
+  await A.p.click('#isCfgF ~ * button[type=submit], .modal button[form=isCfgF]');
+  await A.p.waitForFunction(() => document.querySelectorAll('.home-ext-sorun .is-top').length === 4, null, { timeout: 8000 });
+  await apiCall(A.p, 'issue.cfg', { new: 'staff', close: true, home: 0 });
+  await A.p.reload(); await homeAt(A.p);
+  if (await A.p.locator('.home-ext-sorun .is-top').count()) fail('0 seçilince panoda bildirim kaldı');
+  await apiCall(A.p, 'issue.cfg', { new: 'staff', close: true, home: 3 });
+  await A.c.close();
+  step('panoda en acil 3 bildirim yeri (yatak) ve notuyla; yönetici panodaki düğmeden 5 yaptı (4 açık göründü), 0 = yalnız sayaçlar; üye değiştiremiyor');
 
   // Ana sayfam: oklarla bölüm değiştirme
   await M.p.goto(BASE + '#/profil/gorunum');

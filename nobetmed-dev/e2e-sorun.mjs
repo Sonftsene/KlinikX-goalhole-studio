@@ -72,7 +72,7 @@ try {
   await M.p.screenshot({ path: path.join(OUT, 'sorun-0-form.png') });
   await M.p.click('button[form=isSaveF]');
   await M.p.locator('.is-board .is-chip.is-t-ariza b', { hasText: '1' }).waitFor({ timeout: 10000 });
-  await M.p.locator('.is-board .is-top', { hasText: 'Defibrilatör şarj olmuyor · Yatak 3' }).waitFor();
+  await M.p.locator('.is-board .is-top', { hasText: 'Defibrilatör şarj olmuyor' }).filter({ hasText: 'Yatak 3' }).waitFor(); // 5.9.9: yer ayrı rozet
   const h = await M.p.locator('.is-board').boundingBox();
   if (h.height > 155) fail(`ana sayfa panosu çok yüksek: ${Math.round(h.height)} px`);
   await M.p.screenshot({ path: path.join(OUT, 'sorun-2-pano.png') });
