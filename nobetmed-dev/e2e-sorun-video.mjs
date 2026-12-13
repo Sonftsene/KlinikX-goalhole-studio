@@ -116,9 +116,30 @@ try {
   await M.p.locator('.overlay .is-vt').first().waitFor({ timeout: 10000 });
   const webmI = it.videos.findIndex((v) => /\.webm$/.test(v.f));
   await M.p.locator(`.overlay .is-vt[data-i="${webmI}"]`).click();
-  await M.p.waitForFunction(() => { const v = document.querySelector('.is-big video'); return v && v.readyState >= 1 && v.duration > 1; }, null, { timeout: 15000 });
-  step('video parça isteğiyle (206) geliyor; bildirimden açınca oynatıcıda oynuyor');
-  await M.p.keyboard.press('Escape'); await M.p.keyboard.press('Escape');
+  await M.p.waitForFunction(() => { const v = document.querySelector('.dpv .dp video'); return v && v.readyState >= 1 && v.duration > 1; }, null, { timeout: 15000 });
+  // Kartta ilk kare: küçük resimde video öğesi ve süre
+  await M.p.waitForFunction((i) => { const t = document.querySelector(`.overlay .is-vt[data-i="${i}"] video`); return t && t.readyState >= 1; }, webmI, { timeout: 10000 }).catch(() => {});
+  const thumb = await M.p.evaluate((i) => { const b = document.querySelector(`.overlay .is-vt[data-i="${i}"]`); const t = b && b.querySelector('video'); return t ? [t.readyState, b.querySelector('.is-vt-s').textContent] : null; }, webmI);
+  if (!thumb || thumb[0] < 1 || !/^\d+:\d\d$/.test(thumb[1])) fail('küçük resimde ilk kare / süre yok: ' + JSON.stringify(thumb));
+  // YouTube gibi: oynatıcı ekranın üstünde, logolu, bilgiler altında
+  const lay = await M.p.evaluate(() => { const p = document.querySelector('.dpv .dp').getBoundingClientRect(), i = document.querySelector('.dpv-info').getBoundingClientRect(); return { top: p.top, w: p.width, vw: innerWidth, infoTop: i.top, pBottom: p.bottom, logo: !!document.querySelector('.dpv .dp-wm[src*="logo-dark"]') }; });
+  if (lay.top > 80 || lay.w < lay.vw - 2 || lay.infoTop < lay.pBottom - 1 || !lay.logo) fail('oynatıcı üstte değil: ' + JSON.stringify(lay));
+  await M.p.waitForFunction(() => { const v = document.querySelector('.dpv video'); return v && !v.paused && v.currentTime > 0.2; }, null, { timeout: 10000 });
+  // Geri tuşu: yalnız video kapanır, bildirim penceresi ve sayfa yerinde kalır
+  const hashBefore = await M.p.evaluate(() => location.hash);
+  await M.p.goBack(); await M.p.waitForTimeout(400);
+  const after = await M.p.evaluate(() => ({ dpv: !!document.querySelector('.dpv'), modal: !!document.querySelector('.overlay .is-card'), hash: location.hash, playing: [...document.querySelectorAll('video')].some((v) => !v.paused) }));
+  if (after.dpv || !after.modal || after.hash !== hashBefore || after.playing) fail('geri tuşu: ' + JSON.stringify(after));
+  await M.p.goBack(); await M.p.waitForTimeout(400);
+  const after2 = await M.p.evaluate(() => ({ modal: !!document.querySelector('.overlay .is-card'), app: typeof S !== 'undefined' && !!S.me, hash: location.hash }));
+  if (after2.modal || !after2.app) fail('ikinci geri: ' + JSON.stringify(after2));
+  // Kapat düğmesi
+  await M.p.goto(BASE + '#/sorun'); await M.p.waitForTimeout(300); await M.p.goto(BASE + '#/sorun/' + it.id);
+  await M.p.locator(`.overlay .is-vt[data-i="${webmI}"]`).click({ timeout: 8000 }).catch(async (e) => { await M.p.screenshot({ path: OUT + '/vid-takildi.png' }); fail('yeniden açılamadı: ' + JSON.stringify(after2) + ' ' + e.message.split('\n')[0]); });
+  await M.p.locator('.dpv-x').click({ timeout: 8000 });
+  if (await M.p.locator('.dpv').count()) fail('kapat düğmesi videoyu kapatmadı');
+  step('kartta videonun ilk karesi ve süresi; oynatıcı üstte, logolu, otomatik oynuyor; geri tuşu yalnız videoyu kapatıyor (pencere ve sayfa yerinde), ikinci geri pencereyi kapatıyor');
+  await M.p.keyboard.press('Escape');
 
   // Video olmayan dosya
   const fakeId = await upload(M.p, med('sahte.mp4'));

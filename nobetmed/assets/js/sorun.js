@@ -110,7 +110,7 @@ function isCard(x) {
     <div class="is-ch"><span class="is-st"><i></i>${x.label}</span><span class="is-kind">${icon(IS_KIND[x.kind][1], 'sm')}${IS_KIND[x.kind][0]}</span>${joinBtn}</div>
     <a class="is-tt" href="#/sorun/${x.id}" data-act="is-open" data-id="${x.id}">${x.title}${x.place ? html`<span> · ${x.place}</span>` : ''}</a>
     ${x.note ? html`<div class="is-note">${x.note}</div>` : ''}
-    ${(x.photos && x.photos.length) || (x.videos && x.videos.length) ? html`<div class="is-ph">${(x.photos || []).map((p, i) => html`<button type="button" class="is-th" data-act="is-photo" data-id="${x.id}" data-i="${i}" aria-label="Fotoğrafı büyüt"><img src="${p.url}" alt="" loading="lazy"></button>`)}${(x.videos || []).map((v, i) => html`<button type="button" class="is-th is-vt" data-act="is-video" data-id="${x.id}" data-i="${i}" aria-label="Videoyu oynat">${icon('play')}<span>${isMB(v.size)}</span></button>`)}</div>` : ''}
+    ${(x.photos && x.photos.length) || (x.videos && x.videos.length) ? html`<div class="is-ph">${(x.photos || []).map((p, i) => html`<button type="button" class="is-th" data-act="is-photo" data-id="${x.id}" data-i="${i}" aria-label="Fotoğrafı büyüt"><img src="${p.url}" alt="" loading="lazy"></button>`)}${(x.videos || []).map((v, i) => html`<button type="button" class="is-th is-vt" data-act="is-video" data-id="${x.id}" data-i="${i}" aria-label="Videoyu oynat"><video src="${v.url}#t=0.5" preload="metadata" muted playsinline tabindex="-1"></video><span class="is-vt-ic">${raw(DP_I.play)}</span><span class="is-vt-s">${isMB(v.size)}</span></button>`)}</div>` : ''}
     <div class="is-who">Bildiren <b>${x.by_name}</b> · ${isWhen(x.created_at)}${done ? html` · Kapatan <b>${x.closed_name || ''}</b> · ${isWhen(x.closed_at)} · ${isDur(x.created_at, x.closed_at)} sürdü` : ''}</div>
     ${x.joins ? html`<div class="is-who">Ben de: ${x.join_names.join(', ')}</div>` : ''}
     ${done && x.close_note ? html`<div class="is-note">${icon('check', 'sm')} ${x.close_note}</div>` : ''}
@@ -380,9 +380,168 @@ ACT['is-vd-del'] = (el) => { if (!IS.vd) return; if (el.dataset.k === 'keep') IS
 ACT['is-video'] = (el) => {
   const x = isFind(+el.dataset.id) || IS.detail;
   if (!x || !x.videos || !x.videos[+el.dataset.i]) return;
-  const v = x.videos[+el.dataset.i];
-  openModal({ title: x.title, size: 'wide', body: html`<div class="is-big"><video src="${v.url}" controls playsinline autoplay preload="metadata"></video></div>` });
+  isVideoView(x, +el.dataset.i);
 };
+// Kartlardaki küçük resimde videonun süresi (ilk kare yüklenince)
+document.addEventListener('loadedmetadata', (e) => {
+  const v = e.target; if (!v.closest || !v.closest('.is-vt')) return;
+  const s = v.closest('.is-vt').querySelector('.is-vt-s'); if (s && isFinite(v.duration)) s.textContent = dpTime(v.duration);
+}, true);
+
+/* ---------------- dupcii video oynatıcı (5.9.11) ----------------
+   YouTube gibi: video ekranın üstünde açılır, bilgiler altında. Telefonun geri tuşu yalnız videoyu kapatır (ovOpen katmanı).
+   Logolu kapak, marka renginde ilerleme çubuğu, iki kez dokun ±10 sn, hız, ses, tam ekran, klavye. */
+const DP_I = {
+  play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l10.6-6.86a1 1 0 0 0 0-1.7L9.52 4.29A1 1 0 0 0 8 5.14z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4" height="15" rx="1.3"/><rect x="14" y="4.5" width="4" height="15" rx="1.3"/></svg>',
+  vol: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>',
+  mute: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="m23 9-6 6M17 9l6 6"/></svg>',
+  fs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>',
+  fsx: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/></svg>',
+  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
+  fwd: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>',
+};
+const DP_LOGO = 'assets/logo-dark.png';
+function dpTime(s) { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); }
+/** Oynatıcıyı kurar; { destroy } döner */
+function dpPlayer(root, src, { title = '', sub = '', autoplay = false } = {}) {
+  root.classList.add('dp');
+  root.tabIndex = 0;
+  root.innerHTML = `
+    <video playsinline preload="metadata" src="${esc(src)}"></video>
+    <div class="dp-topshade"></div><img class="dp-wm" src="${DP_LOGO}" alt="dupcii">
+    <div class="dp-flash l"><span>${DP_I.back}−10 sn</span></div><div class="dp-flash r"><span>${DP_I.fwd}+10 sn</span></div>
+    <div class="dp-spin"></div><div class="dp-center"></div>
+    <div class="dp-poster"><div class="dp-pin"><img src="${DP_LOGO}" alt="dupcii"><button type="button" class="dp-big" data-dp="play" aria-label="Oynat">${DP_I.play}</button><div class="dp-ttl">${esc(title)}</div><div class="dp-sub">${esc(sub)}</div></div></div>
+    <div class="dp-shade"></div>
+    <div class="dp-menu" role="menu">${[0.5, 1, 1.5, 2].map((r) => `<button type="button" data-r="${r}" class="${r === 1 ? 'on' : ''}">${String(r).replace('.', ',')}×</button>`).join('')}</div>
+    <div class="dp-ctl">
+      <div class="dp-prog" aria-label="İlerleme"><div class="dp-rail"><div class="dp-buf"></div><div class="dp-cur"></div><div class="dp-knob"></div></div><div class="dp-tip">0:00</div></div>
+      <div class="dp-row">
+        <button type="button" class="dp-b" data-dp="play" aria-label="Oynat">${DP_I.play}</button>
+        <span class="dp-vgrp"><button type="button" class="dp-b" data-dp="mute" aria-label="Ses">${DP_I.vol}</button><span class="dp-vol"><input type="range" min="0" max="1" step="0.05" value="1" aria-label="Ses düzeyi"></span></span>
+        <span class="dp-time">0:00 / 0:00</span><span class="dp-sp"></span>
+        <button type="button" class="dp-b dp-rate" data-dp="rate" aria-label="Oynatma hızı">1×</button>
+        <button type="button" class="dp-b" data-dp="fs" aria-label="Tam ekran">${DP_I.fs}</button>
+      </div>
+    </div>`;
+  const v = root.querySelector('video'), q = (s) => root.querySelector(s);
+  const prog = q('.dp-prog'), cur = q('.dp-cur'), buf = q('.dp-buf'), knob = q('.dp-knob'), tip = q('.dp-tip'), time = q('.dp-time'), menu = q('.dp-menu'), center = q('.dp-center');
+  let idleT = 0, drag = false, lastTap = 0, tapT = 0;
+  const idle = () => { root.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => { if (!v.paused && !menu.classList.contains('on')) root.classList.add('idle'); }, 3000); };
+  const pulse = (svg) => { center.innerHTML = svg; center.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(() => center.classList.remove('on'))); };
+  const play = () => { root.classList.add('started'); const p = v.play(); if (p && p.catch) p.catch(() => { root.classList.remove('started'); }); };
+  const toggle = () => { if (v.paused) play(); else v.pause(); };
+  const draw = () => {
+    const d = v.duration || 0, p = d ? v.currentTime / d : 0;
+    cur.style.width = p * 100 + '%'; knob.style.left = p * 100 + '%';
+    time.textContent = dpTime(v.currentTime) + ' / ' + dpTime(d);
+    if (v.buffered.length && d) buf.style.width = (v.buffered.end(v.buffered.length - 1) / d) * 100 + '%';
+  };
+  const icons = () => { root.querySelectorAll('.dp-row [data-dp=play]').forEach((b) => { b.innerHTML = v.paused ? DP_I.play : DP_I.pause; b.setAttribute('aria-label', v.paused ? 'Oynat' : 'Durdur'); }); root.classList.toggle('playing', !v.paused); };
+  v.addEventListener('play', () => { icons(); pulse(DP_I.play); idle(); });
+  v.addEventListener('pause', () => { icons(); if (root.classList.contains('started')) pulse(DP_I.pause); root.classList.remove('idle'); });
+  ['timeupdate', 'progress', 'loadedmetadata', 'durationchange'].forEach((ev) => v.addEventListener(ev, draw));
+  v.addEventListener('waiting', () => root.classList.add('wait'));
+  ['playing', 'canplay', 'seeked', 'pause'].forEach((ev) => v.addEventListener(ev, () => root.classList.remove('wait')));
+  v.addEventListener('error', () => { root.classList.remove('wait'); if (v.readyState >= 2 || !v.getAttribute('src')) return; q('.dp-sub').textContent = 'Video oynatılamadı. Bu cihaz videonun biçimini desteklemiyor olabilir.'; root.classList.remove('started'); });
+  const seekAt = (x) => { const r = prog.getBoundingClientRect(), p = Math.min(1, Math.max(0, (x - r.left) / r.width)); return [p, p * (v.duration || 0), r]; };
+  prog.addEventListener('pointermove', (e) => { const [p, t, r] = seekAt(e.clientX); tip.textContent = dpTime(t); tip.style.left = p * r.width + 'px'; if (drag) { v.currentTime = t; draw(); } });
+  prog.addEventListener('pointerdown', (e) => { drag = true; prog.classList.add('drag'); try { prog.setPointerCapture(e.pointerId); } catch (x) { /* */ } const [, t] = seekAt(e.clientX); v.currentTime = t; draw(); e.stopPropagation(); });
+  const up = () => { drag = false; prog.classList.remove('drag'); };
+  prog.addEventListener('pointerup', up); prog.addEventListener('pointercancel', up);
+  const fsToggle = async () => {
+    if (document.fullscreenElement) { try { await document.exitFullscreen(); } catch (x) { /* */ } return; }
+    if (root.requestFullscreen) { try { await root.requestFullscreen(); await screen.orientation.lock('landscape'); } catch (x) { /* yatay kilit desteklenmiyor */ } }
+    else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen(); // iPhone
+  };
+  const onFs = () => { const on = document.fullscreenElement === root; root.classList.toggle('fs', on); q('[data-dp=fs]').innerHTML = on ? DP_I.fsx : DP_I.fs; };
+  document.addEventListener('fullscreenchange', onFs);
+  root.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-dp], [data-r]');
+    if (b && b.dataset.r) { v.playbackRate = +b.dataset.r; menu.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); q('.dp-rate').textContent = b.textContent; menu.classList.remove('on'); return; }
+    if (b) {
+      const a = b.dataset.dp;
+      if (a === 'play') toggle();
+      else if (a === 'mute') { v.muted = !v.muted; b.innerHTML = v.muted ? DP_I.mute : DP_I.vol; }
+      else if (a === 'rate') menu.classList.toggle('on');
+      else if (a === 'fs') fsToggle();
+      idle();
+      return;
+    }
+    if (e.target.closest('.dp-ctl, .dp-menu')) return;
+    menu.classList.remove('on');
+    // Dokunuş: iki kez (kenarlarda) ±10 sn; tek dokunuş düğmeler gizliyse gösterir, değilse oynat / durdur
+    const now = Date.now(), r = root.getBoundingClientRect();
+    const side = e.clientX < r.left + r.width / 3 ? 'l' : e.clientX > r.right - r.width / 3 ? 'r' : '';
+    if (now - lastTap < 300 && side && root.classList.contains('started')) {
+      clearTimeout(tapT); lastTap = 0;
+      v.currentTime = Math.min(v.duration || 0, Math.max(0, v.currentTime + (side === 'r' ? 10 : -10)));
+      const f = q('.dp-flash.' + side); f.classList.add('on'); setTimeout(() => f.classList.remove('on'), 450);
+      return;
+    }
+    lastTap = now;
+    if (root.classList.contains('idle')) { idle(); return; }
+    clearTimeout(tapT);
+    if (side && root.classList.contains('started')) tapT = setTimeout(toggle, 300); else toggle();
+  });
+  root.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') idle(); });
+  q('.dp-vol input').addEventListener('input', (e) => { v.volume = +e.target.value; v.muted = v.volume === 0; });
+  root.addEventListener('keydown', (e) => {
+    const k = e.key.toLowerCase();
+    if (k === ' ' || k === 'k') { e.preventDefault(); toggle(); }
+    else if (k === 'arrowright') v.currentTime = Math.min(v.duration || 0, v.currentTime + 5);
+    else if (k === 'arrowleft') v.currentTime = Math.max(0, v.currentTime - 5);
+    else if (k === 'f') fsToggle();
+    else if (k === 'm') q('[data-dp=mute]').click();
+    else return;
+    idle();
+  });
+  if (autoplay) play();
+  return { video: v, destroy() { clearTimeout(idleT); clearTimeout(tapT); document.removeEventListener('fullscreenchange', onFs); try { v.pause(); v.removeAttribute('src'); v.load(); } catch (x) { /* */ } if (document.fullscreenElement === root) document.exitFullscreen().catch(() => {}); } };
+}
+/** Video ekranı: üstte oynatıcı, altında bildirimin bilgileri; birden çok video varsa altta liste */
+function isVideoView(x, i) {
+  const old = $('.dpv'); if (old && old._close) old._close();
+  const ov = document.createElement('div');
+  ov.className = 'dpv';
+  ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', x.title);
+  document.body.appendChild(ov);
+  document.body.style.overflow = 'hidden';
+  let P = null;
+  const draw = () => {
+    const v = x.videos[i];
+    setHTML(ov, html`<div class="dpv-top"><button type="button" class="dpv-x" data-dpv="close" aria-label="Videoyu kapat">${icon('chevL')}</button>
+        <b class="grow ellipsis">${x.title}</b>${x.videos.length > 1 ? html`<span class="dpv-n">${i + 1} / ${x.videos.length}</span>` : ''}</div>
+      <div class="dpv-stage"><div class="dpv-p"></div></div>
+      <div class="dpv-info">
+        <div class="is-ch"><span class="is-st is-t-${isTone(x)}"><i></i>${x.label}</span><span class="is-kind">${icon(IS_KIND[x.kind][1], 'sm')}${IS_KIND[x.kind][0]}</span></div>
+        <h2 class="dpv-h">${x.title}${x.place ? html`<span class="is-plb is-t-${isTone(x)}">${icon('mapPin', 'sm')}${x.place}</span>` : ''}</h2>
+        ${x.note ? html`<p class="dpv-note">${x.note}</p>` : ''}
+        <div class="dpv-who">Bildiren <b>${x.by_name}</b> · ${isWhen(x.created_at)}${x.joins ? html` · Ben de: ${x.join_names.join(', ')}` : ''} · ${isMB(v.size)}</div>
+        ${x.videos.length > 1 ? html`<div class="dpv-list">${x.videos.map((o, k) => html`<button type="button" class="dpv-it ${k === i ? 'on' : ''}" data-dpv="go" data-k="${k}"><span class="is-th is-vt"><video src="${o.url}#t=0.5" preload="metadata" muted playsinline tabindex="-1"></video><span class="is-vt-ic">${raw(DP_I.play)}</span><span class="is-vt-s">${isMB(o.size)}</span></span><span>Video ${k + 1}${k === i ? ' · oynatılıyor' : ''}</span></button>`)}</div>` : ''}
+      </div>`);
+    if (P) P.destroy();
+    P = dpPlayer(ov.querySelector('.dpv-p'), v.url, { title: x.title, sub: (x.place ? x.place + ' · ' : '') + isMB(v.size), autoplay: true });
+    setTimeout(() => { const p = ov.querySelector('.dp'); if (p) p.focus({ preventScroll: true }); }, 30);
+  };
+  const close = () => {
+    if (!document.body.contains(ov)) return;
+    if (P) P.destroy();
+    ov.remove();
+    ovShut(h);
+    if (!modalStack.length) document.body.style.overflow = '';
+  };
+  ov._close = close;
+  const h = ovOpen(close, () => document.body.contains(ov)); // telefonun geri tuşu: yalnız videoyu kapatır
+  ov.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-dpv]'); if (!b) return;
+    if (b.dataset.dpv === 'close') close();
+    else if (b.dataset.dpv === 'go') { i = +b.dataset.k; draw(); }
+  });
+  ov.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !document.fullscreenElement) { e.stopPropagation(); close(); } });
+  draw();
+}
 
 /* ---------------- Sistem yönetimi › Site ve yedek: video boyut sınırı ---------------- */
 async function isSaDraw() {

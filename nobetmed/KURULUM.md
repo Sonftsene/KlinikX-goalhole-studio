@@ -1911,3 +1911,12 @@ Sitenin görünümü yenilendi; açık ve koyu temada aynı düzen:
 
   - Test: e2e-sorun-video.mjs (yeni; video klasörü 5. argüman), e2e-sorun, e2e-sorun-yer.
 
+
+## 133. dupcii video oynatıcı (5.9.11)
+
+- Kartlarda video artık siyah kare değil, **videonun ilk karesi** ve süresi (ör. 0:06) olarak görünür. Cihaz ilk kareyi gösteremezse boyut yazısı kalır.
+- Videoya dokununca **YouTube gibi ekranın üstünde** açılır: üstte dupcii logolu oynatıcı, altında bildirimin durumu, yeri, notu, bildireni ve "Ben de" diyenler. Birden çok video varsa altta liste çıkar.
+- Oynatıcı: logolu kapak, marka renginde ilerleme çubuğu (sürükle / dokun, üstünde süre), iki kez dokun ±10 sn, hız 0,5× / 1× / 1,5× / 2×, ses, tam ekran (telefon yatay döner; iPhone'da cihazın tam ekranı), 3 sn sonra düğmeler gizlenir; klavye: boşluk, ← →, F, M.
+- **Geri tuşu yalnız videoyu kapatır**; bildirim penceresi ve sayfa yerinde kalır. İkinci geri basış pencereyi kapatır. Sol üstteki ok ve Esc de videoyu kapatır.
+
+  - Test: e2e-sorun-video (ilk kare, üstte açılma, geri tuşu, kapat düğmesi), e2e-sorun, e2e-sorun-yer. Önizleme görüntüleri: onizleme-sorun.mjs.
