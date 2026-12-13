@@ -1868,11 +1868,16 @@ Sitenin görünümü yenilendi; açık ve koyu temada aynı düzen:
 ## 127. İki adımlı doğrulamayı sistem yöneticisi yönetir (5.9.5)
 
 - **Sistem yönetimi › Site ve yedek › İki adımlı doğrulama (tüm birimler)**:
-  - **Kapalı**: kimse açamaz; daha önce açmış olanlardan da girişte kod istenmez. Hesabım ve Ayarlar'da görünmez.
+  - **Kapalı** (varsayılan, 5.9.6): kimse açamaz; daha önce açmış olanlardan da girişte kod istenmez. Hesabım ve Ayarlar'da görünmez.
   - **İsteğe bağlı**: isteyen kendi hesabında açar; birim yöneticisi zorunlu yapamaz (Ayarlar'daki anahtar kilitli).
-  - **İsteğe bağlı, birim yöneticisi zorunlu yapabilir** (varsayılan, 5.9.4 davranışı).
+  - **İsteğe bağlı, birim yöneticisi zorunlu yapabilir** (5.9.4 davranışı).
   - **Yönetici ve sorumlulara zorunlu**: tüm birimlerde; kurmamış olan bir sonraki açılışta önce kurar. Birim yöneticisi değiştiremez.
 - Her değişiklik sistem işlem günlüğüne yazılır. Tek birimli (MySQL) kurulumda sistem yöneticisi olmadığından varsayılan davranış geçerlidir.
 
   - Test: e2e-tfa-sa.mjs (yeni), e2e-sorun.
+
+## 128. İki adımlı doğrulama varsayılan kapalı (5.9.6)
+
+- Sistem yöneticisi **Sistem yönetimi › Site ve yedek › İki adımlı doğrulama**'dan açana kadar özellik kapalıdır: Hesabım ve Ayarlar'da görünmez, girişte kod istenmez. 5.9.4/5.9.5'te kodu açmış olanlardan da sistem yöneticisi yeniden açana kadar kod istenmez (kurulumları silinmez).
+- Tek birimli (MySQL) kurulumda sistem yöneticisi olmadığından özellik isteğe bağlı kalır.
 

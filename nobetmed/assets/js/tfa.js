@@ -110,9 +110,9 @@ CHANGE['tfa-pol'] = async (el) => {
 
 /* ---------- Sistem yönetimi › Site ve yedek: özelliği yönet ---------- */
 const TFA_SA_OPTS = [
-  ['off', 'Kapalı', 'Kimse açamaz; açmış olanlardan da girişte kod istenmez.'],
+  ['off', 'Kapalı', 'Varsayılan. Kimse açamaz; açmış olanlardan da girişte kod istenmez.'],
   ['optional', 'İsteğe bağlı', 'İsteyen kendi hesabında açar; birim yöneticisi zorunlu yapamaz.'],
-  ['unit', 'İsteğe bağlı, birim yöneticisi zorunlu yapabilir', 'Varsayılan. Birim yöneticisi Ayarlar › Güvenlik’ten kendi biriminde yönetici ve sorumlulara zorunlu yapabilir.'],
+  ['unit', 'İsteğe bağlı, birim yöneticisi zorunlu yapabilir', 'Birim yöneticisi Ayarlar › Güvenlik’ten kendi biriminde yönetici ve sorumlulara zorunlu yapabilir.'],
   ['required', 'Yönetici ve sorumlulara zorunlu', 'Tüm birimlerde; kurmamış olan bir sonraki açılışta önce kurar. Üyeler isterse açar.'],
 ];
 async function tfaSaDraw() {

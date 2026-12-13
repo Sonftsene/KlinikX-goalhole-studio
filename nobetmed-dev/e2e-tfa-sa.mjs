@@ -63,9 +63,10 @@ try {
   await SA.p.goto(BASE + '#/sistem'); await SA.p.reload();
   await SA.p.click('[data-act=sys-tab][data-t=site]');
   await SA.p.locator('#tfaSaBox [data-form=tfa-sa]').waitFor({ timeout: 10000 });
-  if (!(await SA.p.locator('#tfaSaBox input[value=unit]').isChecked())) fail('varsayılan “birime bırak” seçili değil');
+  if (!(await SA.p.locator('#tfaSaBox input[value=off]').isChecked())) fail('varsayılan “Kapalı” seçili değil');
+  if ((await apiCall(SA.p, 'sa.tfa', { mode: 'unit' })).mode !== 'unit') fail('birime bırak kaydedilmedi');
   await SA.p.screenshot({ path: path.join(OUT, 'tfa-sa.png') });
-  step('Sistem yönetimi › Site ve yedek’te iki adımlı doğrulama kartı (varsayılan: birim zorunlu yapabilir)');
+  step('Sistem yönetimi › Site ve yedek’te iki adımlı doğrulama kartı (varsayılan: Kapalı)');
 
   // Kapalı
   await SA.p.check('#tfaSaBox input[value=off]', { force: true });
@@ -108,8 +109,9 @@ try {
   const pol = await apiCall(A.p, 'tfa.policy');
   if (pol.mode !== 'unit' || pol.on) fail('birim ayarı: ' + JSON.stringify(pol));
   const audit = (await apiCall(SA.p, 'sa.audit')).items.filter((x) => x.action === 'tfa.mode').length;
-  if (audit < 4) fail('sistem günlüğünde değişiklikler yok: ' + audit);
+  if (audit < 5) fail('sistem günlüğünde değişiklikler yok: ' + audit);
   step('Birime bırakınca eski davranış; her değişiklik sistem günlüğünde');
+  await apiCall(SA.p, 'sa.tfa', { mode: 'off' });
 } catch (e) {
   fail('hata: ' + (e && e.message ? e.message.split('\n')[0] : e));
 }

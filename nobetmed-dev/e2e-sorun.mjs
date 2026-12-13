@@ -9,10 +9,14 @@
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const BASE = process.argv[2] || 'http://127.0.0.1:8241/';
 const OUT = process.argv[3] || '.';
+const SITE = process.argv[4];
+// İki adımlı doğrulama varsayılan kapalı (5.9.6): bu test için sistem yöneticisi ayarı “birime bırak”
+const tfaMode = (m) => execFileSync('php', ['-r', `define('NM_ROOT_X', 1); require '${path.join(SITE, 'inc/bootstrap.php').replace(/\\/g, '/')}'; if (nm_multi()) m_q('INSERT OR REPLACE INTO m_settings (k, v) VALUES (?, ?)', ['tfa_mode', '${m}']);`], { encoding: 'utf8' });
 const errors = [];
 const browser = await chromium.launch(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {});
 const step = (s) => console.log('✓', s);
@@ -200,6 +204,7 @@ try {
   step('Yayıncı Yönetim › Duyuru bandı’nı düzenledi; üye düzenleyemiyor');
 
   // 5) İki adımlı doğrulama (yönetici)
+  tfaMode('unit'); await A.p.reload(); await loggedIn(A.p);
   const st = await apiCall(A.p, 'me.tfa.start');
   await apiCall(A.p, 'me.tfa.confirm', { code: totpAt(st.secret, stepNow()) });
   await A.p.goto(BASE + '#/profil/guvenlik'); await A.p.reload(); await loggedIn(A.p);
@@ -250,6 +255,7 @@ try {
 } catch (e) {
   fail('hata: ' + (e && e.message ? e.message.split('\n')[0] : e));
 }
+try { tfaMode('off'); } catch (e) { /* */ }
 await browser.close();
 console.log(errors.length ? `\n${errors.length} sorun:\n` + errors.join('\n') : '\nTÜM ADIMLAR GEÇTİ');
 process.exit(errors.length ? 1 : 0);

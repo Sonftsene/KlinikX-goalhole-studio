@@ -6,9 +6,9 @@
  * Kod girişte şifreden (ve Google ile girişten) sonra istenir; parmak izi / Face ID ve QR ile giriş zaten ikinci bir cihaz gerektirdiği için kod istemez.
  * Saklama: settings 'tfa_s_<id>' (gizli anahtar), 'tfa_last_<id>' (son kullanılan adım; aynı kod iki kez geçmez). Veritabanı şeması değişmez (SQLite ve MySQL).
  * TOTP hesapları mod_sistem.php'deki sa_totp_* işlevleriyle ortaktır.
- * Sistem yöneticisi (çok birimli kurulum, merkez m_settings 'tfa_mode') özelliği yönetir:
- *   off = kapalı (kimse açamaz, açık olanlardan da kod istenmez) · optional = isteğe bağlı (birim yöneticisi zorunlu yapamaz)
- *   unit = isteğe bağlı, birim yöneticisi kendi biriminde zorunlu yapabilir (varsayılan) · required = tüm birimlerde yönetici ve sorumlulara zorunlu
+ * Sistem yöneticisi (çok birimli kurulum, merkez m_settings 'tfa_mode') özelliği yönetir; tek birimli kurulumda (sistem yöneticisi yok) 'unit':
+ *   off = kapalı (varsayılan, 5.9.6; kimse açamaz, açık olanlardan da kod istenmez) · optional = isteğe bağlı (birim yöneticisi zorunlu yapamaz)
+ *   unit = isteğe bağlı, birim yöneticisi kendi biriminde zorunlu yapabilir · required = tüm birimlerde yönetici ve sorumlulara zorunlu
  */
 declare(strict_types=1);
 
@@ -18,8 +18,8 @@ function tfa_mode(): string
     static $m = null;
     if ($m !== null) return $m;
     if (!nm_multi()) return $m = 'unit';
-    try { $v = m_setting('tfa_mode', 'unit'); } catch (Throwable $e) { $v = 'unit'; }
-    return $m = in_array($v, TFA_MODES, true) ? $v : 'unit';
+    try { $v = m_setting('tfa_mode', 'off'); } catch (Throwable $e) { $v = 'off'; }
+    return $m = in_array($v, TFA_MODES, true) ? $v : 'off';
 }
 function tfa_secret(int $uid): string { return $uid > 0 ? (string)setting('tfa_s_' . $uid, '') : ''; }
 function tfa_on(int $uid): bool { return tfa_mode() !== 'off' && tfa_secret($uid) !== ''; }
@@ -157,8 +157,8 @@ function a_sa_tfa(): void
         m_q('INSERT OR REPLACE INTO m_settings (k, v) VALUES (?, ?)', ['tfa_mode', $m]);
         sa_audit($sa, 'tfa.mode', 'İki adımlı doğrulama', ['off' => 'Kapalı', 'optional' => 'İsteğe bağlı', 'unit' => 'İsteğe bağlı, birim zorunlu yapabilir', 'required' => 'Yönetici ve sorumlulara zorunlu'][$m]);
     }
-    $v = m_setting('tfa_mode', 'unit');
-    out(['mode' => in_array($v, TFA_MODES, true) ? $v : 'unit']);
+    $v = m_setting('tfa_mode', 'off');
+    out(['mode' => in_array($v, TFA_MODES, true) ? $v : 'off']);
 }
 
 return [
