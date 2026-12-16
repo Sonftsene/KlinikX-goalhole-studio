@@ -2,7 +2,7 @@
 // e2e.mjs verisi üstünde çalışır (ayse yönetici, elif ve burak üye).
 //   node e2e-sorun.mjs http://127.0.0.1:8241/ <çıktı klasörü>
 // 1) Üye ana sayfadaki panodan arıza bildirir; sayaç düğmeleri ve en acil satır görünür.
-// 2) Yönetici: "Ben de", benzer bildirim önerisi, düzenleme, bildiren atama, durum (Serviste), kapatma (Kapatan), arşiv, yeniden açma, silme.
+// 2) Yönetici: "Doğrula", benzer bildirim önerisi, düzenleme, bildiren atama, durum (Serviste), kapatma (Kapatan), arşiv, yeniden açma, silme.
 // 3) Yetki: üye başkasının bildirimini kapatamaz, bildiren atayamaz; kendi bildirimini düzenler.
 // 4) Yayıncı (sorumlu) Yönetim › Duyuru bandı'nı düzenler; üye düzenleyemez.
 // 5) İki adımlı doğrulama: kurulum, girişte kod, zorunlulukta kurulum ekranı, yönetici sıfırlaması.
@@ -63,6 +63,7 @@ try {
   await M.p.click('.is-board [data-act=is-new]');
   await M.p.locator('[data-form=is-save]').waitFor();
   if (await M.p.locator('[data-form=is-save] [name=by_id]').count()) fail('üyeye "Bildiren" seçimi görünüyor');
+  await M.p.check('[data-form=is-save] .is-kd input[value=ariza]', { force: true });
   await M.p.fill('[data-form=is-save] [name=title]', 'Defibrilatör şarj olmuyor');
   await M.p.fill('[data-form=is-save] [name=place]', 'Yatak 3');
   // Fotoğraf: galeriden (ekran görüntüsü dosyası) — tarayıcıda küçültülüp önizlenir
@@ -71,10 +72,10 @@ try {
   if (!(await M.p.locator('[data-form=is-save] input[type=file][capture=environment]').count())) fail('kamera ile çekme düğmesi yok');
   await M.p.screenshot({ path: path.join(OUT, 'sorun-0-form.png') });
   await M.p.click('button[form=isSaveF]');
-  await M.p.locator('.is-board .is-chip.is-t-ariza b', { hasText: '1' }).waitFor({ timeout: 10000 });
+  await M.p.locator('.is-board .is-chip.is-s-open b', { hasText: '1' }).waitFor({ timeout: 10000 });
   await M.p.locator('.is-board .is-top', { hasText: 'Defibrilatör şarj olmuyor' }).filter({ hasText: 'Yatak 3' }).waitFor(); // 5.9.9: yer ayrı rozet
   const h = await M.p.locator('.is-board').boundingBox();
-  if (h.height > 155) fail(`ana sayfa panosu çok yüksek: ${Math.round(h.height)} px`);
+  if (h.height > 170) fail(`ana sayfa panosu çok yüksek: ${Math.round(h.height)} px`);
   await M.p.screenshot({ path: path.join(OUT, 'sorun-2-pano.png') });
   step(`Üye ana sayfadan arıza bildirdi; pano ${Math.round(h.height)} px, sayaç ve en acil satır görünüyor`);
 
@@ -86,7 +87,7 @@ try {
   if (it0.by_name !== 'Elif Şahin' && !it0.by_name.startsWith('Elif')) fail('bildiren adı yanlış: ' + it0.by_name);
   await card.locator('[data-act=is-join]').click();
   await A.p.locator('.is-card[data-id="' + it0.id + '"] .is-me.on b', { hasText: '1' }).waitFor();
-  step('Yönetici “Ben de” ile ortak oldu (sayı 1)');
+  step('Yönetici “Doğrula”ya dokundu (sayı 1)');
   // Fotoğraf kartta görünüyor, büyütülüyor; giriş yapmamış kişi göremez
   const th = A.p.locator(`.is-card[data-id="${it0.id}"] .is-th img`);
   await th.waitFor();
@@ -99,7 +100,7 @@ try {
   if (ar.status() !== 404) fail('giriş yapmamış kişi fotoğrafı açabildi: ' + ar.status());
   step('Fotoğraf kartta görünüyor ve büyütülüyor; giriş yapmamış kişiye kapalı');
   // Benzer bildirim önerisi
-  await A.p.click('.page-head [data-act=is-new]');
+  await A.p.click('.is-newbig[data-act=is-new]');
   await A.p.fill('[data-form=is-save] [name=title]', 'defibrilatör bozuk');
   await A.p.locator('#isSim .is-sim', { hasText: 'Defibrilatör şarj olmuyor' }).waitFor({ timeout: 8000 });
   step('Yazarken benzer açık bildirim öneriliyor');
@@ -121,15 +122,17 @@ try {
   await A.p.locator('.is-card', { hasText: '10 cc enjektör stoğu bitti (depo)' }).waitFor();
   step('Bildirim düzenlendi');
   // Durum: Temin bekliyor → sayaç
-  await A.p.locator(`.is-card[data-id="${id2}"] [data-act=is-st][data-s=wait]`).click();
+  await A.p.locator(`.is-card[data-id="${id2}"] [data-act=is-sto]`).click();
+  await A.p.click('.overlay [data-st=wait]');
+  await A.p.click('button[form=isStF]');
   await A.p.locator(`.is-card[data-id="${id2}"] .is-st`, { hasText: 'Temin bekliyor' }).waitFor();
   const cnt = (await apiCall(A.p, 'issue.summary')).counts;
-  if (cnt.temin !== 1 || cnt.malzeme !== 0 || cnt.ariza !== 1) fail('sayılar yanlış: ' + JSON.stringify(cnt));
-  step('Durum “Temin bekliyor”; sayılar doğru (arıza 1, eksik 0, temin 1)');
+  if (cnt.st.wait !== 1 || cnt.st.open !== 1 || cnt.cats.ariza !== 1 || cnt.cats.malzeme !== 1) fail('sayılar yanlış: ' + JSON.stringify(cnt));
+  step('Durum “Temin bekliyor”; sayılar doğru (yeni 1, işlemde 1; arıza 1, malzeme 1)');
   // Kapatma
-  await A.p.locator(`.is-card[data-id="${id2}"] [data-act=is-close]`).click();
-  await A.p.fill('[data-form=is-close] [name=note]', 'Depodan 2 kutu geldi');
-  await A.p.click('button[form=isCloseF]');
+  await A.p.locator(`.is-card[data-id="${id2}"] [data-act=is-stp][data-s=done]`).click();
+  await A.p.fill('[data-form=is-stf] [name=note]', 'Depodan 2 kutu geldi');
+  await A.p.click('button[form=isStF]');
   await A.p.locator(`.is-card[data-id="${id2}"]`).waitFor({ state: 'detached' });
   await A.p.goto(BASE + '#/sorun/arsiv');
   const arc = A.p.locator('.is-card', { hasText: '10 cc enjektör stoğu bitti (depo)' });
@@ -144,12 +147,13 @@ try {
   if (!/birim-sorunlari-\d{4}-\d{2}\.xlsx/.test(dl.suggestedFilename())) fail('Excel adı: ' + dl.suggestedFilename());
   step('Arşiv Excel’e aktarıldı');
   // Yeniden aç ve sil
-  await arc.locator('[data-act=is-st][data-s=open]').click();
+  await arc.locator('[data-act=is-stp][data-s=open]').click();
+  await A.p.click('button[form=isStF]');
   await A.p.waitForFunction((id) => !document.querySelector(`.is-card[data-id="${id}"]`), id2);
   const del = await apiErr(A.p, 'issue.delete', { id: id2 });
   if (del !== 'kabul') fail('silinemedi: ' + del);
   const log = (await apiCall(A.p, 'issue.get', { id: it0.id })).item.log.map((l) => l.what);
-  if (!log.includes('Ben de yaşadım')) fail('geçmişte “Ben de” yok');
+  if (!log.some((w) => w.startsWith('Doğruladı'))) fail('geçmişte “Doğruladı” yok');
   step('Yeniden açıldı ve silindi; geçmiş kayıtları tutuluyor');
 
   // 3) Yetkiler
@@ -169,7 +173,7 @@ try {
   const nl = await apiCall(M.p, 'notif.list');
   if (!nl.items.some((n) => n.kind === 'issue' && /Çözüldü/.test(n.title))) fail('bildirene kapanış bildirimi gitmedi');
   const al = await apiCall(A.p, 'notif.list');
-  if (!al.items.some((n) => n.kind === 'issue' && /Arıza bildirildi/.test(n.title))) fail('yöneticiye yeni bildirim gitmedi');
+  if (!al.items.some((n) => n.kind === 'issue' && /Cihaz arızası bildirildi/.test(n.title))) fail('yöneticiye yeni bildirim gitmedi');
   step('Yeni bildirim yöneticiye, kapanış bildirene gitti (varsayılan ayar)');
   // Yönetici bildirimleri kapatır: yeni kayıt ve kapanış kimseye gitmez
   await A.p.goto(BASE + '#/sorun');

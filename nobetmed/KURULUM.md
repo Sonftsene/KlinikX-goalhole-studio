@@ -1920,3 +1920,20 @@ Sitenin görünümü yenilendi; açık ve koyu temada aynı düzen:
 - **Geri tuşu yalnız videoyu kapatır**; bildirim penceresi ve sayfa yerinde kalır. İkinci geri basış pencereyi kapatır. Sol üstteki ok ve Esc de videoyu kapatır.
 
   - Test: e2e-sorun-video (ilk kare, üstte açılma, geri tuşu, kapat düğmesi), e2e-sorun, e2e-sorun-yer. Önizleme görüntüleri: onizleme-sorun.mjs.
+
+## 134. Birim sorunları pro sürüm ve kullanım istatistiği (5.9.12)
+
+- **Tek liste kategoriler:** Bildir penceresinde "Arıza / alt seçenek" yerine doğrudan kategoriler: Cihaz arızası, Eksik malzeme, Bina ve tesisat, Bilgisayar ve yazıcı, Temizlik, Diğer (her birinin altında kısa açıklama). Bildirirken durum sorulmaz; isteğe bağlı **Acil** ve "Sorun zaten giderildi" (doğrudan arşiv) anahtarları var.
+- **Kategori yönetimi:** Sistem yöneticisi Sistem › Site ve yedek › "Kategorileri düzenle (tüm birimler)" ile genel listeyi ekler, düzenler, sıralar, kaldırır. Birim yöneticisi Birim sorunları › Ayarlar › Kategoriler ile birime özel kategori ekler, genel olanı birimde gizler ya da adını, simgesini, rengini değiştirir, sıralar. Her kategorinin tipi (Arıza / Malzeme / Genel) durum adlarını belirler. Kaldırılan kategorinin eski bildirimleri adıyla kalır; en az bir kategori açık kalmalıdır.
+- **Durumlar:** Arıza tipinde Arızada → Serviste → Parça bekleniyor → Giderilemedi → Çözüldü / İptal edildi; malzemede Eksik → Temin bekliyor → Sipariş verildi → Temin edilemedi → Temin edildi; genel tipte Bildirildi → İlgileniliyor → Dışarıdan bekleniyor → Çözülemedi → Çözüldü. Her durum değişikliğine not yazılabilir; bildirene ve doğrulayanlara haber gider.
+- **Düzenleme:** bildiren, sorumlu (yayıncı) ve yönetici kategoriyi, durumu, acil işaretini, yeri, notu, fotoğraf ve videoları değiştirir, siler.
+- **Tek sayfa ayrıntı:** karta dokununca bildirim kendi sayfasında açılır (#/sorun/numara): durum, yer, not, fotoğraf/video, kim bildirdi, ne zamandır açık, kimler doğruladı, durum düğmeleri ve geçmiş. Arkada ikinci bir pencere kalmaz.
+- **"Ben de" yerine "Doğrula":** aynı sorunu gören dokunur; "3 kişi doğruladı" yazar.
+- **Tek dokunuşla geri bildirim:** bildiren dışındaki herkes "Düzelmiş" ya da "Hâlâ var" (kapanmışta "Sorun tekrar etti") der; bildirene (tekrar ettiyse kapatana da) haber gider. Aynı kişi aynı bildirime 10 dakikada bir.
+- **Geçmiş silme:** birim yöneticisi geçmiş satırlarını tek tek ya da tümünü siler; bildirimin kendisi kalır. İşlem günlüğüne yazılır.
+- **Belirgin düğme:** ana sayfa panosunda kırmızı "Sorun bildir", sayfada büyük "Sorun bildir · Arıza, eksik malzeme ya da başka bir sorun" düğmesi.
+- **Süzgeçler:** açık listede kategori ve durum çipleri (Acil, Yeni, İşlemde, Parça / temin, Giderilemedi); arşivde ay (Tüm aylar dahil), kategori, durum (çözülen / iptal) ve arama; ortalama çözüm süresi; Excel.
+- **Kişi silinince** bildirimleri ve geçmişi adıyla kalır; yalnız hesap bağı kopar (aynı numara yeni kişiye geçse de eski kaydın sahibi olmaz).
+- **Kullanım istatistiği:** Yönetim › Kullanım istatistiği (birim yöneticisi): son 7 / 30 gün, 3 ay, 1 yıl; kişi kişi kullanım süresi, bölüm açılışı, girilen gün, son giriş, en çok kullandığı bölümler; bölüm çubukları, günlük grafik, hiç girmeyen etkin kişiler, Excel. Sistem yöneticisi Sistem › Kullanım sekmesinde hastane ve birim toplamlarını, birime dokununca o birimin kişilerini görür. Yalnız bölüm adı ve süre sayılır; içerik kaydedilmez. 400 günden eski kayıtlar silinir, gizlilik metnine eklendi.
+
+  - Test: e2e-sorun-pro (yeni), e2e-sorun, e2e-sorun-yer, e2e-sorun-video. Önizleme: onizleme-sorun.mjs.

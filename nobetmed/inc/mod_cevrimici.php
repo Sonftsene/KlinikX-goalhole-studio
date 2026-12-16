@@ -45,6 +45,7 @@ function pr_touch(array $me): void
     $last = $_SESSION['pr'] ?? null;
     if (is_array($last) && $last[0] === $key && $last[1] > time() - 30) return;
     $_SESSION['pr'] = [$key, time()];
+    if (function_exists('ku_count')) ku_count($me, $page, $label, $vis); // kullanım istatistiği (inc/mod_kullanim.php, 5.9.12)
     try {
         pr_ensure();
         $n = q('UPDATE presence SET page = ?, label = ?, vis = ?, dev = ?, at = ? WHERE user_id = ?', [$page, $label, $vis, $dev, time(), (int)$me['id']])->rowCount();

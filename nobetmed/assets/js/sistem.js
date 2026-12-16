@@ -33,7 +33,7 @@ FORMS['sys-totp'] = (f) => submitForm(f, async (d) => { await api('sa.totp', d);
 
 /* ---------------- Panel ---------------- */
 const SYS = { data: null, tab: 'birimler' };
-const SYS_TABS = ['birimler', 'yetki', 'klinik', 'gecis', 'basvuru', 'destek', 'abonelik', 'site', 'saglik', 'gunluk'];
+const SYS_TABS = ['birimler', 'yetki', 'klinik', 'gecis', 'basvuru', 'destek', 'abonelik', 'site', 'saglik', 'kullanim', 'gunluk'];
 function sysTabFromHash() { const m = /^#\/sistem\/([a-z]+)/.exec(location.hash); return m && SYS_TABS.includes(m[1]) ? m[1] : null; }
 // Sekmeler adreste (#/sistem/<sekme>): telefonun geri tuşu bir önceki sekmeye döner
 window.addEventListener('hashchange', () => {
@@ -52,7 +52,7 @@ async function renderSistem() {
       <button class="btn sm" data-act="sys-out">${icon('logout', 'sm')}<span>Çıkış</span></button></header>
     <main class="sys-main">
       <div class="page-head" id="sysHead">${sysHeadHtml()}</div>
-      <div class="seg sys-tabs" role="tablist" style="margin-bottom:14px"><button class="${SYS.tab === 'birimler' ? 'on' : ''}" data-act="sys-tab" data-t="birimler">Birimler</button><button class="${SYS.tab === 'yetki' ? 'on' : ''}" data-act="sys-tab" data-t="yetki">Yetkiler</button><button class="${SYS.tab === 'klinik' ? 'on' : ''}" data-act="sys-tab" data-t="klinik">Klinik</button><button class="${SYS.tab === 'gecis' ? 'on' : ''}" data-act="sys-tab" data-t="gecis">Birim geçişleri</button><button class="${SYS.tab === 'basvuru' ? 'on' : ''}" data-act="sys-tab" data-t="basvuru">Başvurular<span class="sys-badge" id="sysApN"></span></button><button class="${SYS.tab === 'destek' ? 'on' : ''}" data-act="sys-tab" data-t="destek">Destek<span class="sys-badge" id="sysSpN"></span></button><button class="${SYS.tab === 'abonelik' ? 'on' : ''}" data-act="sys-tab" data-t="abonelik">Abonelik ve ödeme</button><button class="${SYS.tab === 'site' ? 'on' : ''}" data-act="sys-tab" data-t="site">Site ve yedek</button><button class="${SYS.tab === 'saglik' ? 'on' : ''}" data-act="sys-tab" data-t="saglik">Sistem sağlığı</button><button class="${SYS.tab === 'gunluk' ? 'on' : ''}" data-act="sys-tab" data-t="gunluk">İşlem günlüğü</button></div>
+      <div class="seg sys-tabs" role="tablist" style="margin-bottom:14px"><button class="${SYS.tab === 'birimler' ? 'on' : ''}" data-act="sys-tab" data-t="birimler">Birimler</button><button class="${SYS.tab === 'yetki' ? 'on' : ''}" data-act="sys-tab" data-t="yetki">Yetkiler</button><button class="${SYS.tab === 'klinik' ? 'on' : ''}" data-act="sys-tab" data-t="klinik">Klinik</button><button class="${SYS.tab === 'gecis' ? 'on' : ''}" data-act="sys-tab" data-t="gecis">Birim geçişleri</button><button class="${SYS.tab === 'basvuru' ? 'on' : ''}" data-act="sys-tab" data-t="basvuru">Başvurular<span class="sys-badge" id="sysApN"></span></button><button class="${SYS.tab === 'destek' ? 'on' : ''}" data-act="sys-tab" data-t="destek">Destek<span class="sys-badge" id="sysSpN"></span></button><button class="${SYS.tab === 'abonelik' ? 'on' : ''}" data-act="sys-tab" data-t="abonelik">Abonelik ve ödeme</button><button class="${SYS.tab === 'site' ? 'on' : ''}" data-act="sys-tab" data-t="site">Site ve yedek</button><button class="${SYS.tab === 'saglik' ? 'on' : ''}" data-act="sys-tab" data-t="saglik">Sistem sağlığı</button><button class="${SYS.tab === 'kullanim' ? 'on' : ''}" data-act="sys-tab" data-t="kullanim">Kullanım</button><button class="${SYS.tab === 'gunluk' ? 'on' : ''}" data-act="sys-tab" data-t="gunluk">İşlem günlüğü</button></div>
       <div id="sysBody"><div class="empty"><div class="spinner"></div></div></div>
     </main></div>`);
   sysLoad();
@@ -68,6 +68,7 @@ const SYS_HEAD = {
   abonelik: ['Abonelik ve ödeme', 'Paketler, deneme süresi, kişilerin abonelikleri ve ödemeler.'],
   site: ['Site ve yedek', 'Sitenin adresi, iki adımlı doğrulama, güncelleme, sunucu dışı yedek ve yasal metinler.'],
   saglik: ['Sistem sağlığı', 'Sunucu, e-posta, disk ve hata denetimi.'],
+  kullanim: ['Kullanım istatistiği', 'Hastane ve birimlere göre portalın ne kadar kullanıldığı. Birime dokununca kişi kişi görünür (salt-okur; yalnız bölüm adı ve süre).'],
   gunluk: ['İşlem günlüğü', 'Sistem yöneticisi işlemlerinin son 200 kaydı.'],
 };
 function sysHeadHtml() {
@@ -123,6 +124,7 @@ async function sysLoad() {
   if (SYS.tab === 'destek' && typeof spSaRender === 'function') return spSaRender(box);
   if (SYS.tab === 'site' && typeof lgSaRender === 'function') return lgSaRender(box);
   if (SYS.tab === 'saglik' && typeof hlRender === 'function') return hlRender(box, 'sa.health');
+  if (SYS.tab === 'kullanim' && typeof kuSaRender === 'function') return kuSaRender(box);
   try {
     if (SYS.tab === 'gunluk') {
       const r = await api('sa.audit');
@@ -156,6 +158,7 @@ const SYS_ACT = {
   'update.apply': 'Güncelleme kuruldu', 'update.rollback': 'Güncelleme geri alındı', 'update.maint': 'Bakım modu',
   'support.delete': 'Destek talebi silindi', 'support.canned': 'Hazır yanıtlar',
   'legal.save': 'Yasal metinler / künye', 'health.mail': 'Deneme e-postası', 'backup.cfg': 'Yedek ayarları', 'backup.send': 'Yedek gönderildi', 'backup.download': 'Yedek indirildi',
+  'issue.cats': 'Birim sorunları kategorileri', 'issue.video': 'Birim sorunları video sınırı',
 };
 function sysTenantRow(t) {
   return html`<div class="list-row sys-t ${t.status === 'frozen' ? 'frozen' : ''}"><div class="grow">

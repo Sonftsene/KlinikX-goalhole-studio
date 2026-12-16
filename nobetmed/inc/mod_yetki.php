@@ -21,7 +21,7 @@ const NM_MODULES = [
     'mesaj' => ['Mesajlaşma', 'Birim grubu, özel gruplar (birimler arası olabilir), birebir sohbet, dosya ve fotoğraf', null],
     'hbelge' => ['Hastane belgeleri', 'Hastane geneli protokol, talimat, form ve duyurular; birimler arası ortak, okundu onayı', null],
     'cizelge' => ['Nöbet çizelgesi hazırlama', 'Excel kullanmayan birimler için çizelgeyi portalda hazırlama: kural denetimi, otomatik doldurma, yayımlama', 'nobet'],
-    'sorun' => ['Birim sorunları', 'Arıza, eksik malzeme ve sorun bildirimi: ana sayfada durum panosu, “Ben de” ile ortak olma, takip ve tarihli arşiv. Yönetir: her bildirimin durumunu değiştirir, kapatır, siler', null],
+    'sorun' => ['Birim sorunları', 'Arıza, eksik malzeme ve sorun bildirimi: ana sayfada durum panosu, “Doğrula” ve geri bildirim, kategoriler, takip ve tarihli arşiv. Yönetir: her bildirimi düzenler, kategorisini ve durumunu değiştirir, kapatır, siler', null],
     'yemek' => ['Yemek listesi', 'Hastane yemek menüsü: aylık listeyi PDF / Excel’den yükleme, gün gün menü, saate göre sıradaki öğün, nöbetteki öğünler', null],
     // Temel özellik (modül olarak kapatılmaz): yalnız rol yetkisi — Yönetir: yayımlar · Kullanır: öneri gönderir (onaya düşer) · Kapalı: ekleyemez (4.62.0)
     'icerik' => ['İçerik ekleme', 'Duyuru ve içerik ekleme. Yönetir: doğrudan yayımlar · Kullanır: öneri gönderir, onaya düşer · Kapalı: ekleyemez. Üyelerde başlangıçta kapalı.', null],

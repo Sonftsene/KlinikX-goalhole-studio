@@ -86,7 +86,7 @@ try {
   const M = await ctx('elif', true); await login(M.p, 'elif@test.com', 'YeniSifre99');
   await M.p.goto(BASE + '#/sorun');
   await M.p.locator('#isTabs .is-tab').first().waitFor();
-  await M.p.click('.page-head [data-act=is-new]');
+  await M.p.click('.is-newbig[data-act=is-new]');
   await M.p.locator('[data-change=is-vd-add]').waitFor({ state: 'attached' });
   if (!/50 MB/.test(await M.p.locator('#isSaveF').innerText())) fail('formda sınır yazmıyor');
   await M.p.setInputFiles('[data-change=is-vd-add]', med('cok-buyuk.mp4'));
@@ -94,6 +94,7 @@ try {
   if (await M.p.locator('#isVd .is-vd').count()) fail('sınırı aşan video listeye girdi');
   await M.p.setInputFiles('[data-change=is-vd-add]', med('buyuk.mp4'));
   await M.p.setInputFiles('[data-change=is-vd-add]', med('kisa.webm'));
+  await M.p.check('[data-form=is-save] .is-kd input[value=ariza]', { force: true });
   await M.p.fill('[data-form=is-save] [name=title]', 'Aspiratör sesli çalışıyor');
   await M.p.fill('[data-form=is-save] [name=place]', 'Yatak 4');
   if (await M.p.locator('.is-upv').isVisible()) fail('2 videodan sonra ekleme düğmesi görünüyor');
@@ -113,13 +114,13 @@ try {
   const rng = await M.p.evaluate(async (u) => { const r = await fetch(u, { headers: { Range: 'bytes=0-99' } }); return [r.status, r.headers.get('content-range'), (await r.arrayBuffer()).byteLength]; }, big.url);
   if (rng[0] !== 206 || !/^bytes 0-99\//.test(rng[1] || '') || rng[2] !== 100) fail('parça isteği: ' + rng);
   await M.p.goto(BASE + '#/sorun/' + it.id);
-  await M.p.locator('.overlay .is-vt').first().waitFor({ timeout: 10000 });
+  await M.p.locator('#isDet .is-vt').first().waitFor({ timeout: 10000 });
   const webmI = it.videos.findIndex((v) => /\.webm$/.test(v.f));
-  await M.p.locator(`.overlay .is-vt[data-i="${webmI}"]`).click();
+  await M.p.locator(`#isDet .is-vt[data-i="${webmI}"]`).click();
   await M.p.waitForFunction(() => { const v = document.querySelector('.dpv .dp video'); return v && v.readyState >= 1 && v.duration > 1; }, null, { timeout: 15000 });
   // Kartta ilk kare: küçük resimde video öğesi ve süre
-  await M.p.waitForFunction((i) => { const t = document.querySelector(`.overlay .is-vt[data-i="${i}"] video`); return t && t.readyState >= 1; }, webmI, { timeout: 10000 }).catch(() => {});
-  const thumb = await M.p.evaluate((i) => { const b = document.querySelector(`.overlay .is-vt[data-i="${i}"]`); const t = b && b.querySelector('video'); return t ? [t.readyState, b.querySelector('.is-vt-s').textContent] : null; }, webmI);
+  await M.p.waitForFunction((i) => { const t = document.querySelector(`#isDet .is-vt[data-i="${i}"] video`); return t && t.readyState >= 1; }, webmI, { timeout: 10000 }).catch(() => {});
+  const thumb = await M.p.evaluate((i) => { const b = document.querySelector(`#isDet .is-vt[data-i="${i}"]`); const t = b && b.querySelector('video'); return t ? [t.readyState, b.querySelector('.is-vt-s').textContent] : null; }, webmI);
   if (!thumb || thumb[0] < 1 || !/^\d+:\d\d$/.test(thumb[1])) fail('küçük resimde ilk kare / süre yok: ' + JSON.stringify(thumb));
   // YouTube gibi: oynatıcı ekranın üstünde, logolu, bilgiler altında
   const lay = await M.p.evaluate(() => { const p = document.querySelector('.dpv .dp').getBoundingClientRect(), i = document.querySelector('.dpv-info').getBoundingClientRect(); return { top: p.top, w: p.width, vw: innerWidth, infoTop: i.top, pBottom: p.bottom, logo: !!document.querySelector('.dpv .dp-wm[src*="logo-dark"]') }; });
@@ -128,14 +129,14 @@ try {
   // Geri tuşu: yalnız video kapanır, bildirim penceresi ve sayfa yerinde kalır
   const hashBefore = await M.p.evaluate(() => location.hash);
   await M.p.goBack(); await M.p.waitForTimeout(400);
-  const after = await M.p.evaluate(() => ({ dpv: !!document.querySelector('.dpv'), modal: !!document.querySelector('.overlay .is-card'), hash: location.hash, playing: [...document.querySelectorAll('video')].some((v) => !v.paused) }));
+  const after = await M.p.evaluate(() => ({ dpv: !!document.querySelector('.dpv'), modal: !!document.querySelector('#isDet .is-dcard'), hash: location.hash, playing: [...document.querySelectorAll('video')].some((v) => !v.paused) }));
   if (after.dpv || !after.modal || after.hash !== hashBefore || after.playing) fail('geri tuşu: ' + JSON.stringify(after));
   await M.p.goBack(); await M.p.waitForTimeout(400);
-  const after2 = await M.p.evaluate(() => ({ modal: !!document.querySelector('.overlay .is-card'), app: typeof S !== 'undefined' && !!S.me, hash: location.hash }));
-  if (after2.modal || !after2.app) fail('ikinci geri: ' + JSON.stringify(after2));
+  const after2 = await M.p.evaluate(() => ({ modal: !!document.querySelector('#isDet .is-dcard'), app: typeof S !== 'undefined' && !!S.me, hash: location.hash }));
+  if (!after2.app || /#\/sorun\/\d+$/.test(after2.hash)) fail('ikinci geri: ' + JSON.stringify(after2));
   // Kapat düğmesi
   await M.p.goto(BASE + '#/sorun'); await M.p.waitForTimeout(300); await M.p.goto(BASE + '#/sorun/' + it.id);
-  await M.p.locator(`.overlay .is-vt[data-i="${webmI}"]`).click({ timeout: 8000 }).catch(async (e) => { await M.p.screenshot({ path: OUT + '/vid-takildi.png' }); fail('yeniden açılamadı: ' + JSON.stringify(after2) + ' ' + e.message.split('\n')[0]); });
+  await M.p.locator(`#isDet .is-vt[data-i="${webmI}"]`).click({ timeout: 8000 }).catch(async (e) => { await M.p.screenshot({ path: OUT + '/vid-takildi.png' }); fail('yeniden açılamadı: ' + JSON.stringify(after2) + ' ' + e.message.split('\n')[0]); });
   await M.p.locator('.dpv-x').click({ timeout: 8000 });
   if (await M.p.locator('.dpv').count()) fail('kapat düğmesi videoyu kapatmadı');
   step('kartta videonun ilk karesi ve süresi; oynatıcı üstte, logolu, otomatik oynuyor; geri tuşu yalnız videoyu kapatıyor (pencere ve sayfa yerinde), ikinci geri pencereyi kapatıyor');
@@ -160,7 +161,8 @@ try {
   }
   await B.p.goto(BASE + '#/sorun');
   await B.p.locator(`.is-card[data-id="${it.id}"]`).waitFor();
-  if (await B.p.locator(`.is-card[data-id="${it.id}"] .is-acts`).count()) fail('üyede başkasının bildiriminde durum düğmeleri var');
+  if (await B.p.locator(`.is-card[data-id="${it.id}"]  [data-act=is-sto], .is-card[data-id="${it.id}"] [data-act=is-stp]`).count()) fail('üyede başkasının bildiriminde durum düğmeleri var');
+  if (!(await B.p.locator(`.is-card[data-id="${it.id}"] [data-act=is-fb]`).count())) fail('üyede geri bildirim düğmeleri yok');
   step('üye başkasının bildiriminde “Serviste” / “Çözüldü” yapamıyor, düğmeleri görmüyor; başkasının yüklediği video kullanılamıyor');
 
   // Düzenle: bir videoyu çıkar → diskten silinir; sil → hepsi silinir
@@ -177,7 +179,7 @@ try {
   // Kapalı
   await apiCall(SA.p, 'sa.issue.video', { mb: 0 });
   await M.p.goto(BASE + '#/sorun'); await M.p.reload(); await M.p.waitForFunction(() => S.me);
-  await M.p.locator('.page-head [data-act=is-new]').click();
+  await M.p.locator('.is-newbig[data-act=is-new]').click();
   await M.p.locator('#isSaveF').waitFor();
   if (await M.p.locator('[data-change=is-vd-add]').count()) fail('kapalıyken video düğmesi var');
   const up2 = await upload(M.p, med('kisa.webm'));

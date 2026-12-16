@@ -309,8 +309,9 @@ function a_move_delete(): void
 function tm_delete_account(array $u, string $why): void
 {
     $id = (int)$u['id'];
-    foreach (['acks', 'views', 'saves', 'passkeys', 'push_subscriptions', 'notifications', 'password_resets', 'push_state', 'presence'] as $t) { try { q("DELETE FROM $t WHERE user_id = ?", [$id]); } catch (Throwable $e) { /* tablo yok */ } }
+    foreach (['acks', 'views', 'saves', 'passkeys', 'push_subscriptions', 'notifications', 'password_resets', 'push_state', 'presence', 'ku_day'] as $t) { try { q("DELETE FROM $t WHERE user_id = ?", [$id]); } catch (Throwable $e) { /* tablo yok */ } }
     try { q('UPDATE user_sessions SET revoked_at = ?, reason = ? WHERE user_id = ? AND revoked_at IS NULL', [now(), 'deleted', $id]); } catch (Throwable $e) { /* */ }
+    if (function_exists('is_user_gone')) is_user_gone((int)$id); // birim sorunları silinmez, yalnız hesap bağı kopar (5.9.12)
     if (function_exists('avatar_delete_file')) avatar_delete_file($u);
     q('DELETE FROM users WHERE id = ?', [$id]);
     nm_dir_del((string)$u['email']);
@@ -501,7 +502,7 @@ function tm_execute(array $req, array $srcT, array $dstT, PDO $src, PDO $dst, ar
         $src->beginTransaction();
         $n = tm_x($src, 'UPDATE users SET ' . implode(', ', array_map(fn($k) => "$k = ?", array_keys($set))) . " WHERE id = ? AND status IN ('active', 'waiting')", array_merge(array_values($set), [$suid]))->rowCount();
         if ($n !== 1) throw new TmError('Kişinin eski hesabı bu arada değişti. Tekrar deneyin.');
-        foreach (['passkeys', 'push_subscriptions', 'password_resets', 'notifications', 'push_state', 'presence'] as $t) { try { tm_x($src, "DELETE FROM $t WHERE user_id = ?", [$suid]); } catch (Throwable $e) { /* tablo yok */ } }
+        foreach (['passkeys', 'push_subscriptions', 'password_resets', 'notifications', 'push_state', 'presence', 'ku_day'] as $t) { try { tm_x($src, "DELETE FROM $t WHERE user_id = ?", [$suid]); } catch (Throwable $e) { /* tablo yok */ } }
         try { tm_x($src, 'UPDATE user_sessions SET revoked_at = ?, reason = ? WHERE user_id = ? AND revoked_at IS NULL', [date('Y-m-d H:i:s'), 'moved', $suid]); } catch (Throwable $e) { /* */ }
         tm_close_items($src, $suid);
         tm_x($src, 'INSERT INTO audit_log (user_id, user_name, action, target, detail, ip, at) VALUES (?, ?, ?, ?, ?, ?, ?)',

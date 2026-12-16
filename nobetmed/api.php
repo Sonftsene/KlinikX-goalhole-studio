@@ -1988,6 +1988,8 @@ function a_admin_user_delete(): void
     foreach (['acks', 'views', 'saves'] as $t) q("DELETE FROM $t WHERE user_id = ?", [$id]);
     foreach (['passkeys', 'push_subscriptions', 'notifications'] as $t) q("DELETE FROM $t WHERE user_id = ?", [$id]);
     try { q('DELETE FROM presence WHERE user_id = ?', [$id]); } catch (Throwable $e) { /* çevrimiçi tablosu yok */ }
+    try { q('DELETE FROM ku_day WHERE user_id = ?', [$id]); } catch (Throwable $e) { /* kullanım tablosu yok */ }
+    if (function_exists('is_user_gone')) is_user_gone($id); // birim sorunları silinmez, yalnız hesap bağı kopar (5.9.12)
     avatar_delete_file($u);
     q('DELETE FROM users WHERE id = ?', [$id]);
     nm_dir_del((string)$u['email']);

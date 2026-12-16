@@ -44,32 +44,28 @@ try {
   let w = await homeAt(M.p);
   if (w !== 'kisayol-ustu') fail('varsayılan yer kısayolların üstü değil: ' + w);
   const chips = await M.p.locator('.home-ext-sorun .is-chip span').allInnerTexts();
-  if (chips.join('|') !== 'Arızada|Eksik malzeme|Temin bekliyor|Sorun|Arşiv') fail('pano sayaçları: ' + chips.join('|'));
+  if (chips.join('|') !== 'Yeni|İşlemde|Parça / temin|Giderilemedi|Arşiv') fail('pano sayaçları: ' + chips.join('|'));
   await M.p.screenshot({ path: path.join(OUT, 'sorun-yer-masaustu.png') });
   step('varsayılan: Birim durumu kısayolların üstünde; 5 sayaç (Arşiv dahil) sıfırken de görünüyor');
 
-  // Bildir: Temin bekliyor sekmesinden
+  // Bildir: eski "Temin" bağlantısından açınca Eksik malzeme seçili gelir
   await M.p.goto(BASE + '#/sorun/temin');
-  await M.p.click('.page-head [data-act=is-new]');
-  await M.p.locator('#isSts').waitFor();
-  const pre = await M.p.evaluate(() => [document.querySelector('[data-form=is-save] [name=kind]:checked').value, document.querySelector('[data-form=is-save] [name=status]:checked').value]);
-  if (pre.join() !== 'malzeme,wait') fail('Temin sekmesinden ön seçim: ' + pre);
-  const labels = await M.p.locator('#isSts .is-sp span').allInnerTexts();
-  if (!/Temin bekliyor/.test(labels.join('|')) || !/Temin edildi/.test(labels.join('|'))) fail('durum seçenekleri: ' + labels.join('|'));
-  await M.p.click('[data-form=is-save] .is-kd:has(input[value=ariza])');
-  const l2 = await M.p.locator('#isSts .is-sp span').allInnerTexts();
-  if (!/Serviste/.test(l2.join('|'))) fail('tür değişince durum adları değişmedi: ' + l2.join('|'));
-  await M.p.click('[data-form=is-save] .is-kd:has(input[value=malzeme])');
+  await M.p.locator('#isBody').waitFor();
+  await M.p.click('.is-newbig[data-act=is-new]');
+  await M.p.locator('[data-form=is-save] .is-kd').first().waitFor();
+  const pre = await M.p.evaluate(() => (document.querySelector('[data-form=is-save] [name=kind]:checked') || {}).value);
+  if (pre !== 'malzeme') fail('Temin bağlantısından ön seçim: ' + pre);
+  if (await M.p.locator('[data-form=is-save] [name=status]').count()) fail('bildirirken durum seçimi var');
   await M.p.fill('[data-form=is-save] [name=title]', 'Eldiven (M) bitti');
   await M.p.click('.modal button[type=submit]');
-  await M.p.locator('.is-tab.is-t-temin em', { hasText: '1' }).waitFor({ timeout: 10000 });
-  step('Temin bekliyor sekmesinden Bildir: Eksik malzeme + Temin bekliyor hazır geldi; tür değişince durum adları değişti; kayıt Temin bekliyor’da');
+  await M.p.locator('.is-fc.on', { hasText: 'Eksik malzeme' }).locator('em', { hasText: '1' }).waitFor({ timeout: 10000 });
+  step('Eski Temin bağlantısından Bildir: Eksik malzeme hazır geldi; bildirirken durum sorulmuyor');
 
   // Doğrudan arşive
-  await M.p.click('.page-head [data-act=is-new]');
-  await M.p.locator('#isSts').waitFor();
+  await M.p.click('.is-newbig[data-act=is-new]');
+  await M.p.locator('[data-form=is-save] .is-kd').first().waitFor();
   await M.p.click('[data-form=is-save] .is-kd:has(input[value=ariza])');
-  await M.p.click('#isSts .is-sp:has(input[value=done])');
+  await M.p.click('[data-form=is-save] label.switch:has([name=done])');
   await M.p.fill('[data-form=is-save] [name=title]', 'Aspiratör hortumu değişti');
   await M.p.click('.modal button[type=submit]');
   await M.p.waitForFunction(() => [...document.querySelectorAll('.toast')].some((t) => /arşive/.test(t.textContent)), null, { timeout: 8000 });
@@ -77,7 +73,7 @@ try {
   const a1 = arch.items.find((x) => x.title === 'Aspiratör hortumu değişti');
   if (!a1 || a1.status !== 'done' || !a1.closed_name) fail('doğrudan arşiv kaydı: ' + JSON.stringify(a1));
   w = await homeAt(M.p);
-  const arc = await M.p.locator('.home-ext-sorun .is-chip.is-t-done b').innerText();
+  const arc = await M.p.locator('.home-ext-sorun .is-chip.is-s-done b').innerText();
   if (+arc < 1) fail('panoda Arşiv sayısı: ' + arc);
   step('“Çözüldü (arşive)” ile kayıt doğrudan arşive gitti; panodaki Arşiv sayacı arttı');
 
