@@ -312,7 +312,7 @@ try {
   const kWd = ks.find((k) => wd(k) && holD[d(k)] === undefined), kWe = ks.find((k) => !wd(k));
   const ownC = { [d(kWd)]: nov.c8, [d(kWe)]: nov.c24 };
   const NEED = { weekday: { day: 2, night: 1 }, weekend: { day: 1, night: 1 } };
-  const ob = await apiCall(A.p, 'plan.auto', { roster_id: ro.id, ym, draft: { people: ppl, cells: { [S0]: ownC }, outside: { [S0]: true }, needs: NEED, mode: '24', full_code: nov.c24, day_code: nov.c8, night_code: nov.c16, balance: true } });
+  const ob = await apiCall(A.p, 'plan.auto', { roster_id: ro.id, ym, draft: { people: ppl, cells: { [S0]: ownC }, outside: { [S0]: true }, needs: NEED, mode: '24', full_code: nov.c24, day_code: nov.c8, night_code: nov.c16, balance: true, lead_day: false } });
   const covO = (dd, withS0) => ppl.filter((p) => withS0 || p.name !== S0).map((p) => CV[(ob.cells[p.name] || {})[dd]] || [0, 0]).reduce((a, x) => [a[0] + x[0], a[1] + x[1]], [0, 0]);
   const s0c = JSON.stringify(ob.cells[S0]) === JSON.stringify(ownC);
   const cWd = covO(d(kWd), false), cWe = covO(d(kWe), false);
@@ -322,6 +322,16 @@ try {
   // Ek nöbet işareti kapatılırsa hafta sonu 24’ü de sayılmaz → o gün eksik kalır
   const chkX = await apiCall(A.p, 'plan.check', { roster_id: ro.id, ym, draft: { people: ppl, cells: ob.cells, outside: { [S0]: true }, xtra: { [S0]: { [d(kWe)]: 0 } }, needs: NEED } });
   if (!chkX.short.some((x) => x.date === d(kWe))) fail('ek nöbet işareti kaldırılınca gün eksik görünmedi');
+  // 5.9.13: “Sorumlulara hafta içi gündüz yaz” açıkken (varsayılan) sorumluya hafta içi, resmî tatil olmayan boş günlere gündüz yazılır;
+  // bunlar gereken sayıya sayılmaz (başkaları yine 2 gündüz + 1 gece), hafta sonu / tatil günlerine yazılmaz
+  const ol = await apiCall(A.p, 'plan.auto', { roster_id: ro.id, ym, draft: { people: ppl, cells: { [S0]: ownC }, outside: { [S0]: true }, needs: NEED, mode: '24', full_code: nov.c24, day_code: nov.c8, night_code: nov.c16, balance: true } });
+  const lc = ol.cells[S0] || {};
+  const wdays = ks.filter((k) => wd(k) && (holD[d(k)] === undefined || /arife/i.test(String(holD[d(k)]))));
+  const missL = wdays.filter((k) => lc[d(k)] !== nov.c8);
+  const badL = ks.filter((k) => (!wd(k) || (holD[d(k)] !== undefined && !/arife/i.test(String(holD[d(k)])))) && lc[d(k)] && d(k) !== d(kWe));
+  const othersOk = wdays.every((k) => { const c = ppl.filter((p) => p.name !== S0).map((p) => CV[(ol.cells[p.name] || {})[d(k)]] || [0, 0]).reduce((a, x) => [a[0] + x[0], a[1] + x[1]], [0, 0]); return c[0] >= 2 && c[1] >= 1; });
+  if (missL.length || badL.length || !othersOk || !ol.lead) fail('sorumlu gündüzü: ' + JSON.stringify({ missL, badL, othersOk, lead: ol.lead }));
+  else step(`sorumlu gündüzü: sorumluya ${ol.lead} hafta içi gündüz yazıldı, hafta sonu / resmî tatile yazılmadı; gereken sayıya sayılmadı (diğerleri yine 2 gündüz + 1 gece)`);
   step(`nöbet dışı (sorumlu): otomatik dağıtıma girmedi; hafta içi kendi mesaisi (${d(kWd)} 08-16) gereken sayıya sayılmadı, başkaları 2 gündüz + 1 gece yazıldı; hafta sonu ek nöbeti (${d(kWe)} 24 saat) sayıldı, o güne başkası yazılmadı; boşluk kuralı aranmadı; ek nöbet işareti kaldırılınca gün eksik göründü`);
 
   // Arayüz: kişi menüsünden nöbet dışı yap → satır işaretlenir, hücre penceresinde “ek nöbet” seçeneği; geri al

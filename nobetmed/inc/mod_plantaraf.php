@@ -15,6 +15,7 @@
  */
 declare(strict_types=1);
 require_once __DIR__ . '/plan_space.php';
+require_once __DIR__ . '/plan_opt.php';
 
 /** Planlamaya giren taraflar: listesi seçilmiş olanlar (sırasıyla) */
 function pt_sides(): array
@@ -179,6 +180,8 @@ function pt_drafts_in(string $ym): array
 function a_plan_sides_auto(): void
 {
     $me = need_publisher();
+    $tStart = microtime(true);
+    @set_time_limit(60);
     pt_need_ok();
     $ym = plan_ym();
     $sides = pt_sides();
@@ -519,6 +522,42 @@ function a_plan_sides_auto(): void
             $P[$k]['days'] = $dd[$k];
             $auto[$k] = array_fill_keys(array_keys($au[$k]), true) + array_intersect_key($auto[$k] ?? [], $xd[$k] ?? []);
         }
+    }
+    // 4d) İyileştirme (5.9.13): her taraf kendi içinde; saat, hafta sonu / tatil, bayram, gece ve aralık birlikte dengelenir
+    //     (inc/plan_opt.php). Tarafın gün gün sayısı, karşıya geçiş nöbetleri, kurallar, istekler ve elle yazılanlar korunur.
+    $optInfo = null;
+    $xd = [];
+    foreach ($cross as $x) $xd[swap_key((string)$x['name'])][$x['date']] = true;
+    $PO = [];
+    foreach ($P as $k => $p) {
+        if (!$field($k)) continue;
+        $au = [];
+        foreach (array_keys(array_diff_key($auto[$k] ?? [], $xd[$k] ?? [])) as $d) $au[(string)$d] = 1;
+        $PO[$k] = ['name' => $p['name'], 'days' => $p['days'], 'req' => $p['req'], 'auto' => $au, 'grp' => $p['side']];
+    }
+    if (count($PO) >= 2) {
+        $weD = []; $holD = [];
+        foreach ($days as $d) { $weD[$d] = day_type($d) === 'weekend'; $h = holiday_on($d); $holD[$d] = $h !== null && !$h['half']; }
+        $hist = po_history($ym);
+        foreach ($sides as $sd) {
+            $sub = array_filter($PO, fn($p) => $p['grp'] === $sd['key']);
+            if (!$sub) continue;
+            $past = [];
+            foreach ($sub as $k => $_) $past[$k] = $hist[(string)$k] ?? [];
+            po_targets($sub, $days, $weD, $holD, $past);
+            foreach ($sub as $k => $p) $PO[$k] = $p;
+        }
+        $oldAu = [];
+        foreach ($PO as $k => $p) $oldAu[$k] = $p['auto'];
+        $optInfo = po_optimize($PO, ['first' => $first, 'last' => end($days), 'cfg' => $cfg, 'dist' => $dist, 'full' => null, 'partD' => null, 'partN' => null,
+            'budget' => max(2.0, min(8.0, 24.0 - (microtime(true) - $tStart))), 'we' => $weD, 'hol' => $holD]);
+        foreach ($PO as $k => $p) {
+            $rid = $P[$k]['rid']; $nm = $P[$k]['name'];
+            foreach ($oldAu[$k] as $d => $_) { unset($cells[$rid][$nm][$d]); unset($auto[$k][$d]); }
+            foreach ($p['auto'] as $d => $_) { $cells[$rid][$nm][$d] = $p['days'][$d]['code']; $auto[$k][$d] = true; }
+            $P[$k]['days'] = $p['days'];
+        }
+        $balanced += $optInfo['moves'];
     }
     // 5) Cuma / Cumartesi sorumlular (sırayla; o günün otomatik gündüzü varsa yerine)
     $teamDone = ['fri' => [], 'sat' => []];

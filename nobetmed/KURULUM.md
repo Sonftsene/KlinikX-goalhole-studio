@@ -1937,3 +1937,19 @@ Sitenin görünümü yenilendi; açık ve koyu temada aynı düzen:
 - **Kullanım istatistiği:** Yönetim › Kullanım istatistiği (birim yöneticisi): son 7 / 30 gün, 3 ay, 1 yıl; kişi kişi kullanım süresi, bölüm açılışı, girilen gün, son giriş, en çok kullandığı bölümler; bölüm çubukları, günlük grafik, hiç girmeyen etkin kişiler, Excel. Sistem yöneticisi Sistem › Kullanım sekmesinde hastane ve birim toplamlarını, birime dokununca o birimin kişilerini görür. Yalnız bölüm adı ve süre sayılır; içerik kaydedilmez. 400 günden eski kayıtlar silinir, gizlilik metnine eklendi.
 
   - Test: e2e-sorun-pro (yeni), e2e-sorun, e2e-sorun-yer, e2e-sorun-video. Önizleme: onizleme-sorun.mjs.
+
+## 135. Otomatik nöbet dağıtımı yenilendi, sorumlu gündüzü, resmî tatiller kendiliğinden (5.9.13)
+
+- **Daha adil otomatik doldurma:** Çizelge › Otomatik doldur önce eskisi gibi gün gün yerleştirir, sonra çizelgeyi birkaç saniye boyunca iyileştirir. Otomatik yazılan nöbetler kişiler arasında devredilir, takas edilir, aynı gün gündüz ↔ gece değiştirilir, 24 saat gerekirse 08-16 / 16-08 olarak bölünür ya da birleştirilir. Aynı anda eşitlenenler:
+  - herkesin çalışma saati (izinli günlere göre orantılı),
+  - hafta sonu ve resmî tatil nöbeti sayısı (önceki 2 ayın hafta sonları da hesaba katılır),
+  - bayram / resmî tatil nöbeti (son 12 ayda bayram tutan bu ay daha az alır),
+  - gece sayısı ve nöbet aralıkları (gün aşırı / ardışık nöbet ve art arda iki hafta sonu cezalı).
+- Her adımda birim kuralları (dinlenme, üst üste çalışma, iki nöbet arası en fazla boşluk) ve dağıtım seçenekleri denetlenir. Günlerin gereken kişi sayısı, istekler (izin / boşluk) ve elle yazılan hücreler hiç değişmez.
+- **Zor günler:** Kurallar yüzünden kimse yazılamayan bir vardiya kalırsa, bir kişinin yakındaki nöbeti başka birine devredilip o kişi boş vardiyaya yazılır. Yine olmazsa vardiya boş kalır ve bildirilir.
+- **Sorumlulara gündüz:** Çizelge ayarlarında "Sorumlulara hafta içi gündüz yaz" (varsayılan açık). Nöbet dışı işaretli sorumlulara (Sorumlular ekibi) hafta içi, resmî tatil olmayan boş günlerde gündüz kodu (ya da seçilen "Sorumlu kodu") yazılır. Bu günler gereken kişi sayısına sayılmaz. "Hesaplara dahil edilmeyen" kişilere yazılmaz.
+- "Basamakları birlikte planla" ekranında da aynı iyileştirme her basamakta ayrı çalışır; karşıya geçiş nöbetlerine dokunulmaz.
+- **Resmî tatiller kendiliğinden:** Her yılın tatilleri bir kez hesaplanıp eklenir. Sabit günler kanundaki gibidir; Ramazan ve Kurban bayramları Diyanet'in kullandığı hilal ölçütüyle (Uluslararası Hicri Takvim Kongresi, İstanbul 2016) hesaplanır, arifeler yarım gün olarak eklenir. 2017–2030 arasında Diyanet tarihleriyle bire bir aynı çıktığı denetlendi. Yönetim › Ayarlar › Nöbet › Resmî tatiller'de düzeltilebilir; düzeltmeniz korunur. Önceden kayıtlı yıllara dokunulmaz.
+
+  - Test: e2e-dagitim.mjs (yeni), e2e-plan, e2e-aralik, e2e-resmi (sorumlu gündüzü), e2e-blokplan.
+

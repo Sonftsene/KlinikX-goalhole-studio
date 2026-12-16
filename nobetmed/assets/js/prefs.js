@@ -699,7 +699,7 @@ function drawHolidays() {
   const today = ymd(new Date());
   const list = (RL.data.holidays || []).filter((h) => h.date >= today.slice(0, 4) + '-01-01');
   const yrs = [...new Set(list.map((h) => h.date.slice(0, 4)))];
-  setHTML(c, html`<div><h3 style="font-size:15px">${icon('calendar', 'sm')} Resmî tatiller ve bayramlar</h3><p class="small muted">Takvimde işaretlenir, zorunlu çalışma saatinden düşülür ve kişisel ücret tahmininde bayram/resmî tatil ücreti uygulanır. Dini bayram tarihleri Diyanet takvimine göre girilmiştir; gerekirse düzeltin.</p></div>
+  setHTML(c, html`<div><h3 style="font-size:15px">${icon('calendar', 'sm')} Resmî tatiller ve bayramlar</h3><p class="small muted">Takvimde işaretlenir, zorunlu çalışma saatinden düşülür ve kişisel ücret tahmininde bayram/resmî tatil ücreti uygulanır. Tarihler her yıl için kendiliğinden hesaplanır (dini bayramlar Diyanet’in kullandığı hilal ölçütüyle); gerekirse düzeltin, düzeltmeniz korunur.</p></div>
     ${yrs.map((y) => html`<details ${y === today.slice(0, 4) ? raw('open') : ''}><summary class="small" style="cursor:pointer;font-weight:700;padding:6px 0">${y} (${list.filter((h) => h.date.startsWith(y)).length} gün)</summary>
       ${list.filter((h) => h.date.startsWith(y)).map((h) => html`<div class="hd-row"><span class="hol-mark"></span><span style="min-width:92px" class="small">${fmtDate(h.date, true)}</span><span class="grow small">${h.name}${h.half ? html` <span class="badge">yarım gün</span>` : ''}</span><button type="button" class="btn ghost icon sm" data-act="hol-del" data-d="${h.date}" aria-label="Sil">${icon('trash', 'sm')}</button></div>`)}</details>`)}
     <div class="stack" style="gap:8px">

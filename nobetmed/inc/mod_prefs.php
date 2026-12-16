@@ -100,6 +100,7 @@ function prefs_holidays(): array
 {
     $from = (date('Y') - 1) . '-01-01';
     $to = (date('Y') + 1) . '-12-31';
+    if (function_exists('hol_ensure_range')) hol_ensure_range($from, $to);
     $out = [];
     foreach (all('SELECT date, name, half FROM holidays WHERE date >= ? AND date <= ? ORDER BY date', [$from, $to]) as $h) {
         $out[] = ['date' => $h['date'], 'name' => $h['name'], 'half' => (int)$h['half'] === 1,

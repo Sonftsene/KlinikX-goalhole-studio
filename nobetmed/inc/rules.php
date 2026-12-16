@@ -80,8 +80,35 @@ function rules_leave_weekend(array $days, string $date, string $name = ''): ?str
 /* Resmî tatiller                                                      */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Resmî tatillerin otomatik hesabı (5.9.13): bir yılın tatilleri birimde bir kez hesaplanıp eklenir (inc/hol_calc.php).
+ * Önceden kayıtlı (kurulumla gelen) yıllara dokunulmaz; yöneticinin eklediği / sildiği günler korunur (yıl işaretlenince yeniden eklenmez).
+ */
+function hol_ensure(int $y): void
+{
+    static $done = [];
+    if (isset($done[$y]) || $y < 2017 || $y > (int)date('Y') + 6) return;
+    $done[$y] = true;
+    if (setting('hol_auto_' . $y) === '1') return;
+    try {
+        $has = (int)val('SELECT COUNT(*) FROM holidays WHERE custom = 0 AND date >= ? AND date <= ?', ["$y-01-01", "$y-12-31"]);
+        if ($has < 5) {
+            require_once __DIR__ . '/hol_calc.php';
+            $calc = hc_year($y);
+            $now = array_flip(array_column(all('SELECT date FROM holidays WHERE date >= ? AND date <= ?', [($y - 1) . '-12-01', ($y + 1) . '-01-31']), 'date'));
+            foreach ($calc as $d => $h) if (!isset($now[$d])) { try { q('INSERT INTO holidays (date, name, half, custom) VALUES (?, ?, ?, 0)', [$d, $h['name'], $h['half']]); } catch (Throwable $e) { /* aynı anda başka istek */ } }
+        }
+        set_setting('hol_auto_' . $y, '1');
+    } catch (Throwable $e) { error_log('[dupcii] tatil hesabı ' . $y . ': ' . $e->getMessage()); }
+}
+function hol_ensure_range(string $from, string $to): void
+{
+    for ($y = (int)substr($from, 0, 4); $y <= (int)substr($to, 0, 4); $y++) hol_ensure($y);
+}
+
 function holidays_between(string $from, string $to): array
 {
+    hol_ensure_range($from, $to);
     $out = [];
     foreach (all('SELECT date, name, half FROM holidays WHERE date >= ? AND date <= ? ORDER BY date', [$from, $to]) as $h) $out[$h['date']] = ['name' => $h['name'], 'half' => (bool)$h['half']];
     return $out;
@@ -91,6 +118,7 @@ function holiday_on(string $date): ?array
 {
     static $cache = [];
     if (!array_key_exists($date, $cache)) {
+        hol_ensure((int)substr($date, 0, 4));
         $h = one('SELECT name, half FROM holidays WHERE date = ?', [$date]);
         $cache[$date] = $h ? ['name' => $h['name'], 'half' => (bool)$h['half']] : null;
     }

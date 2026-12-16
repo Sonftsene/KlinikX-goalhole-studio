@@ -8,6 +8,7 @@
  */
 declare(strict_types=1);
 require_once __DIR__ . '/plan_space.php';
+require_once __DIR__ . '/plan_opt.php';
 
 const PLAN_MAX_PEOPLE = 120;
 
@@ -146,7 +147,9 @@ function plan_clean(array $in, string $ym): array
         // Saat eşitleme (4.38): otomatik yazılanlar fazla çalışandan az çalışana; 24 saat 08-16 / 16-08 olarak bölünebilir
         'balance' => !array_key_exists('balance', $in) || !empty($in['balance']),
         // Dağıtım seçenekleri (4.60): aralık dengesi, gün aşırı / haftalık / hafta sonu sınırları
-        'dist' => sp_opts($in['dist'] ?? [])];
+        'dist' => sp_opts($in['dist'] ?? []),
+        // Sorumlular (nöbet dışı) hafta içi gündüz (5.9.13): otomatik dağıtımda boş hafta içi günlerine gündüz kodu yazılır
+        'lead_day' => !array_key_exists('lead_day', $in) || !empty($in['lead_day']), 'lead_code' => mb_substr(trim((string)($in['lead_code'] ?? '')), 0, 20)];
 }
 
 /**
@@ -499,6 +502,8 @@ function a_plan_check(): void
 function a_plan_auto(): void
 {
     need_publisher();
+    $tStart = microtime(true);
+    @set_time_limit(60);
     $r = plan_roster((int)i('roster_id'));
     $ym = plan_ym();
     $data = plan_clean(arr('draft'), $ym);
@@ -559,6 +564,21 @@ function a_plan_auto(): void
     }
     $outOf = [];
     foreach ($people as $n) $outOf[$n] = plan_outside($data, $n);
+    // Sorumlular: hafta içi (resmî tatil değil) boş günlere gündüz kodu — günün gereken kişi sayısına sayılmaz
+    $lead = 0;
+    if ($data['lead_day']) {
+        $lc = $data['lead_code'] !== '' ? $data['lead_code'] : $dayCode;
+        $lRow = plan_row($lc, $dict);
+        if ($lRow['kind'] === 'shift') foreach ($people as $n) {
+            if (!$outOf[$n] || pl_excluded_name($n)) continue;
+            foreach (plan_days($ym) as $d) {
+                if (day_type($d) !== 'weekday' || isset($daysOf[$n][$d]) || isset($reqOf[$n][$d])) continue;
+                $try = $daysOf[$n]; $try[$d] = $lRow; ksort($try);
+                if (swap_check($try, [$d], [], $cfg, $n)) continue;
+                $daysOf[$n] = $try; $cells[$n][$d] = $lc; $lead++;
+            }
+        }
+    }
     // Günün kapsaması: nöbet dışı kişinin yalnız ek nöbeti sayılır
     $haveOf = function ($d, $per) use (&$daysOf, $people, $data, $outOf) { $h = 0.0; foreach ($people as $n) if (isset($daysOf[$n][$d]) && plan_counts($data, $n, $d, $daysOf[$n][$d], $outOf[$n])) $h += shift_cover($daysOf[$n][$d])[$per]; return $h; };
     // Aralık dengesi (4.60.0): kişinin çalışabileceği gün sayısına göre hedef saat ve ideal nöbet aralığı
@@ -575,7 +595,8 @@ function a_plan_auto(): void
     $Htot = 0.0; $picks = 0.0;
     foreach ($pdays as $d) {
         $nq = $data['needs'][day_type($d)] ?? ['day' => 0, 'night' => 0];
-        $Htot += 8 * (float)$nq['day'] + 16 * (float)$nq['night'];
+        $n24 = $fRow ? min((float)$nq['day'], (float)$nq['night']) : 0.0;
+        $Htot += $n24 * (float)($fRow['hours'] ?? 24) + ((float)$nq['day'] - $n24) * (float)($dRow['hours'] ?? 8) + ((float)$nq['night'] - $n24) * (float)($nRow['hours'] ?? 16);
         $picks += $fRow ? max((float)$nq['day'], (float)$nq['night']) : (float)$nq['day'] + (float)$nq['night'];
     }
     $avgH = $picks > 0 ? max(1.0, $Htot / $picks) : 12.0;
@@ -641,131 +662,79 @@ function a_plan_auto(): void
             }
         }
     }
-    // Saat eşitleme: kişilerin saat sapması (izinli günlere göre hedef küçülür) kapanana kadar otomatik yazılmış nöbet ya da
-    // 24 saatin bir parçası (08-16 / 16-08) fazla çalışandan az çalışana geçer. Günün kapsaması değişmez; her hamle kurallarla denetlenir.
+    // Onarım: kurallara uyan kimse bulunamayan vardiya için bir kişinin yakındaki otomatik nöbeti başka birine devredilip
+    // o kişi boş vardiyaya yazılır (tek adımlı zincir). Günlerin kapsaması bozulmaz.
+    $repaired = 0;
+    if ($unfilled) {
+        $left = [];
+        foreach ($unfilled as $u) {
+            $d = $u['date'];
+            $row = $u['period'] === 'day' ? $dRow : $nRow;
+            if (shift_cover($row)[$u['period']] < 0.01) { $left[] = $u; continue; }
+            $miss = (float)$u['missing'];
+            while ($miss > 0.01) {
+                $done = false;
+                foreach ($people as $n) {
+                    if ($outOf[$n] || isset($daysOf[$n][$d]) || isset($reqOf[$n][$d])) continue;
+                    foreach (array_keys($auto[$n] ?? []) as $d2) {
+                        $d2 = (string)$d2;
+                        if (abs(sp_diff($d2, $d)) > 2 || !isset($daysOf[$n][$d2])) continue;
+                        $r2 = $daysOf[$n][$d2];
+                        $tn = $daysOf[$n]; unset($tn[$d2]); $tn[$d] = $row; ksort($tn);
+                        if (swap_check($tn, [$d], [], $cfg, $n)) continue;
+                        foreach ($people as $m) {
+                            if ($m === $n || $outOf[$m] || isset($daysOf[$m][$d2]) || isset($reqOf[$m][$d2])) continue;
+                            $tm = $daysOf[$m]; $tm[$d2] = $r2; ksort($tm);
+                            if (swap_check($tm, [$d2], [], $cfg, $m)) continue;
+                            $daysOf[$n] = $tn; $daysOf[$m] = $tm;
+                            unset($cells[$n][$d2], $auto[$n][$d2]);
+                            $cells[$m][$d2] = $r2['code']; $auto[$m][$d2] = 1;
+                            $cells[$n][$d] = $row['code']; $auto[$n][$d] = 1;
+                            $filled++; $repaired++; $done = true;
+                            break 3;
+                        }
+                    }
+                }
+                if (!$done) break;
+                $miss -= shift_cover($row)[$u['period']];
+            }
+            if ($miss > 0.01) $left[] = ['date' => $d, 'period' => $u['period'], 'missing' => $miss];
+        }
+        $unfilled = $left;
+    }
+    // İyileştirme (5.9.13): otomatik yazılan nöbetler kişiler arasında yeniden dağıtılır; saat, hafta sonu / tatil, bayram,
+    // gece sayısı ve nöbet aralığı birlikte dengelenir (inc/plan_opt.php). Kapsama, kurallar, istekler ve elle yazılanlar korunur.
     $balanced = 0;
-    if ($data['balance']) {
-        $only = fn(array $r, string $per) => ($r['kind'] ?? '') === 'shift' && shift_periods($r) === [$per];
-        $partD = $only($dRow, 'day') ? $dRow : null;
-        $partN = $only($nRow, 'night') ? $nRow : null;
-        $nd = count(plan_days($ym));
-        $w = [];
-        foreach ($people as $n) {
-            if ($outOf[$n]) continue;
-            $off = 0;
-            foreach (plan_days($ym) as $d) if (isset($reqOf[$n][$d]) || (isset($daysOf[$n][$d]) && ($daysOf[$n][$d]['kind'] ?? '') !== 'shift')) $off++;
-            $w[$n] = max(0, $nd - $off) / $nd;
-        }
-        $mem = array_map('strval', array_keys(array_filter($w, fn($x) => $x > 0))); // yalnız rakam adlar int olmasın
-        // Önce alan kişiye ardışık / gün aşırı nöbet vermeden; saat farkı kapanmazsa korumasız ikinci tur (aralık takası sonra düzeltir)
-        $guard = true;
-        $t0 = microtime(true);
-        for ($it = 0; $it < 400 && count($mem) >= 2 && microtime(true) - $t0 < 10; $it++) {
-            $tot = 0.0; $sw = 0.0;
-            foreach ($mem as $n) { $tot += $hoursOf($n); $sw += $w[$n]; }
-            $dev = [];
-            foreach ($mem as $n) $dev[$n] = $hoursOf($n) - $tot * $w[$n] / $sw;
-            arsort($dev);
-            $his = array_keys(array_filter($dev, fn($v) => $v > 2));
-            $los = array_reverse(array_keys(array_filter($dev, fn($v) => $v < -2)));
-            $best = null;
-            foreach ($his as $hk) foreach ($los as $lk) {
-                if (microtime(true) - $t0 > 10) break 2; // süre sınırı her çiftte
-                $gap = $dev[$hk] - $dev[$lk];
-                if ($gap <= 4) continue;
-                // Korumasız tur (gün aşırı verilebilir) yalnız fark bir gece parçasından (16 saat) büyükse: küçük fark için kişi sıkıştırılmaz
-                if (!$guard && $dist['spread'] !== 'off' && $gap <= 16) continue;
-                foreach ($auto[$hk] ?? [] as $d => $_) {
-                    if (isset($daysOf[$lk][$d]) || isset($reqOf[$lk][$d])) continue;
-                    // Alan kişiyi sıkıştırma: ideal aralığı 3+ gün olana ardışık / gün aşırı nöbet verilmez
-                    if ($dist['spread'] !== 'off' && sp_dist($daysOf[$lk], $d) < ($guard && ($ideal[$lk] ?? 0) >= 3 ? 3 : 2)) continue;
-                    $row = $daysOf[$hk][$d];
-                    $opts = [[$row, null]];
-                    if (shift_periods($row) === ['day', 'night'] && $partD && $partN) { $opts[] = [$partN, $partD]; $opts[] = [$partD, $partN]; }
-                    foreach ($opts as [$give, $keep]) {
-                        $h = (float)($give['hours'] ?? 0);
-                        if ($h <= 0 || $h >= $gap) continue;
-                        $gain = 2 * $h * ($gap - $h);
-                        if ($best && $gain < $best['gain'] - 1e-9) continue;
-                        // Alan: kurallara uymalı; veren: kalan parça / boşalan gün kurala uymalı
-                        $tl = $daysOf[$lk]; $tl[$d] = $give; ksort($tl);
-                        if (swap_check($tl, [$d], [], $cfg, $lk)) continue;
-                        if (sp_viol($tl, $first, $dist) > sp_viol($daysOf[$lk], $first, $dist)) continue;
-                        $th = $daysOf[$hk];
-                        if ($keep) { $th[$d] = $keep; ksort($th); if (swap_check($th, [$d], [], $cfg, $hk)) continue; }
-                        else { unset($th[$d]); if (swap_check($th, [], [$d], $cfg, $hk)) continue; }
-                        // Eşit kazançta aralığı en az bozan gün seçilir (hep ayın ilk günleri değil)
-                        $pc = 0.0;
-                        if ($dist['spread'] !== 'off') {
-                            $pc = sp_pen(sp_shift_dates($tl), $first, $ideal[$lk] ?? 4.0) - sp_pen(sp_shift_dates($daysOf[$lk]), $first, $ideal[$lk] ?? 4.0)
-                                + sp_pen(sp_shift_dates($th), $first, $ideal[$hk] ?? 4.0) - sp_pen(sp_shift_dates($daysOf[$hk]), $first, $ideal[$hk] ?? 4.0);
-                        }
-                        if ($best && abs($gain - $best['gain']) < 1e-9 && $pc >= $best['pc']) continue;
-                        $best = ['gain' => $gain, 'pc' => $pc, 'hk' => $hk, 'lk' => $lk, 'd' => $d, 'give' => $give, 'keep' => $keep];
-                    }
-                }
-            }
-            if (!$best) {
-                // Takas: fazla çalışanın uzun nöbeti ile az çalışanın kısa nöbeti yer değiştirir (ör. 16-08 ↔ 08-16 → 8 saat geçer).
-                // Günlerin kapsaması ve hafta sonu sayıları aynı kalır; ikisine de ardışık gün düşmez, kurallar ve seçenekler denetlenir.
-                $ex = null;
-                foreach ($his as $hk) foreach ($los as $lk) {
-                    if (microtime(true) - $t0 > 10) break 2;
-                    $gap = $dev[$hk] - $dev[$lk];
-                    if ($gap <= 4) continue;
-                    foreach ($auto[$hk] ?? [] as $d1 => $_) {
-                        if (isset($daysOf[$lk][$d1]) || isset($reqOf[$lk][$d1])) continue;
-                        $rA = $daysOf[$hk][$d1];
-                        foreach ($auto[$lk] ?? [] as $d2 => $__) {
-                            if ($d2 === $d1 || isset($daysOf[$hk][$d2]) || isset($reqOf[$hk][$d2]) || $isWe($d1) !== $isWe($d2)) continue;
-                            $rB = $daysOf[$lk][$d2];
-                            $h = (float)($rA['hours'] ?? 0) - (float)($rB['hours'] ?? 0);
-                            if ($h <= 0 || $h >= $gap) continue;
-                            $gain = 2 * $h * ($gap - $h);
-                            if ($ex && $gain <= $ex['gain']) continue;
-                            $tl = $daysOf[$lk]; unset($tl[$d2]); $tl[$d1] = $rA; ksort($tl);
-                            $th = $daysOf[$hk]; unset($th[$d1]); $th[$d2] = $rB; ksort($th);
-                            if ($dist['spread'] !== 'off' && (sp_dist($tl, $d1) < 2 || sp_dist($th, $d2) < 2 || !sp_gap_ok($daysOf[$lk], $tl, $first, $ideal[$lk] ?? 4.0) || !sp_gap_ok($daysOf[$hk], $th, $first, $ideal[$hk] ?? 4.0))) continue;
-                            if (swap_check($tl, [$d1], [$d2], $cfg, $lk) || swap_check($th, [$d2], [$d1], $cfg, $hk)) continue;
-                            if (sp_viol($tl, $first, $dist) > sp_viol($daysOf[$lk], $first, $dist) || sp_viol($th, $first, $dist) > sp_viol($daysOf[$hk], $first, $dist)) continue;
-                            $ex = ['gain' => $gain, 'hk' => $hk, 'lk' => $lk, 'd1' => $d1, 'd2' => $d2, 'tl' => $tl, 'th' => $th];
-                        }
-                    }
-                }
-                if ($ex) {
-                    ['hk' => $hk, 'lk' => $lk, 'd1' => $d1, 'd2' => $d2] = $ex;
-                    $daysOf[$hk] = $ex['th']; $daysOf[$lk] = $ex['tl'];
-                    $cA = $cells[$hk][$d1]; $cB = $cells[$lk][$d2];
-                    unset($cells[$hk][$d1], $cells[$lk][$d2], $auto[$hk][$d1], $auto[$lk][$d2]);
-                    $cells[$hk][$d2] = $cB; $cells[$lk][$d1] = $cA; $auto[$hk][$d2] = 1; $auto[$lk][$d1] = 1;
-                    $balanced++;
-                    continue;
-                }
-                if ($guard) { $guard = false; continue; }
-                break;
-            }
-            ['hk' => $hk, 'lk' => $lk, 'd' => $d, 'give' => $give, 'keep' => $keep] = $best;
-            if ($keep) { $daysOf[$hk][$d] = $keep; $cells[$hk][$d] = $keep['code']; }
-            else { unset($daysOf[$hk][$d], $cells[$hk][$d], $auto[$hk][$d]); }
-            $daysOf[$lk][$d] = $give; ksort($daysOf[$lk]); $cells[$lk][$d] = $give['code']; $auto[$lk][$d] = 1;
-            $balanced++;
-        }
-    }
-    // Aralık düzeltme: aynı kod ve gün türündeki iki otomatik nöbet takas edilir (saat, hafta sonu ve kapsama aynı kalır)
     $spaced = 0;
-    if ($ideal && $dist['spread'] !== 'off') {
-        $au = array_intersect_key($auto, $ideal);
-        $spaced = sp_smooth($daysOf, $au, $ideal, $first,
-            function ($n, $d) use (&$daysOf, $reqOf) { return !isset($daysOf[$n][$d]) && !isset($reqOf[$n][$d]); },
-            fn($n) => '',
-            function ($n, $t, $add, $rem) use (&$daysOf, $cfg, $first, $dist) { return swap_check($t, [$add], [$rem], $cfg, $n) === null && sp_viol($t, $first, $dist) <= sp_viol($daysOf[$n], $first, $dist); },
-            function ($a, $d1, $b, $d2) use (&$cells) {
-                $c1 = $cells[$a][$d1]; $c2 = $cells[$b][$d2];
-                unset($cells[$a][$d1], $cells[$b][$d2]);
-                $cells[$a][$d2] = $c2; $cells[$b][$d1] = $c1;
-            }, 6.0, true); // tek listede üçlü döngü takası da denenir
+    $opt = null;
+    $P = [];
+    foreach ($people as $n) if (!$outOf[$n]) $P[$n] = ['name' => $n, 'days' => $daysOf[$n], 'req' => $reqOf[$n], 'auto' => $auto[$n] ?? [], 'grp' => ''];
+    if (count($P) >= 2) {
+        $we = []; $hol = [];
+        foreach ($pdays as $d) { $we[$d] = day_type($d) === 'weekend'; $h = holiday_on($d); $hol[$d] = $h !== null && !$h['half']; }
+        $hist = po_history($ym);
+        $past = [];
+        foreach ($P as $n => $_) $past[$n] = $hist[swap_key((string)$n)] ?? [];
+        po_targets($P, $pdays, $we, $hol, $past);
+        $only = fn(array $r, string $per) => ($r['kind'] ?? '') === 'shift' && shift_periods($r) === [$per];
+        $split = $fRow && $data['balance'] && $only($dRow, 'day') && $only($nRow, 'night');
+        $budget = max(2.0, min(9.0, 22.0 - (microtime(true) - $tStart)));
+        $old = [];
+        foreach ($P as $n => $p) $old[$n] = $p['auto'];
+        $opt = po_optimize($P, ['first' => $first, 'last' => end($pdays), 'cfg' => $cfg, 'dist' => $dist, 'full' => $fRow,
+            'partD' => $split ? $dRow : null, 'partN' => $split ? $nRow : null, 'budget' => $budget, 'we' => $we, 'hol' => $hol]);
+        foreach ($P as $n => $p) {
+            foreach ($old[$n] as $d => $_) unset($cells[$n][$d]);
+            foreach ($p['auto'] as $d => $_) $cells[$n][$d] = $p['days'][$d]['code'];
+            $daysOf[$n] = $p['days'];
+            $auto[$n] = $p['auto'];
+        }
+        $balanced = $opt['moves'];
     }
-    out(['cells' => (object)$cells, 'rqw' => (object)$rqw, 'filled' => $filled, 'full' => $full, 'unfilled' => $unfilled, 'placed' => $placed, 'balanced' => $balanced, 'spaced' => $spaced, 'relaxed' => $relaxed]);
+    $filled = 0; $full = 0;
+    foreach ($auto as $n => $ds) foreach ($ds as $d => $_) { $filled++; if ($fRow && ($cells[$n][$d] ?? '') === $fRow['code']) $full++; }
+    out(['cells' => (object)$cells, 'rqw' => (object)$rqw, 'filled' => $filled, 'full' => $full, 'unfilled' => $unfilled, 'placed' => $placed, 'balanced' => $balanced, 'spaced' => $spaced,
+        'relaxed' => $relaxed, 'repaired' => $repaired, 'lead' => $lead, 'score' => $opt ? ['before' => $opt['before'], 'after' => $opt['after']] : null]);
 }
 
 /** Birim kuralları (çizelge ekranından; yönetici ve yayıncı): değişim / ilan / çağrı / çizelge hepsi bunlara uyar */
