@@ -17,6 +17,8 @@ excl=(--exclude=./data --exclude=./uploads --exclude=./config.php --exclude=./.g
 (cd "$here/../nobetmed" && tar cf - "${excl[@]}" .) | (cd "$tmp" && tar xf -)
 # sw.js uygulama sürümüyle DEĞİŞMEZ (4.66.14): her değişimde telefon servis çalışanını yeniden kurar ve iPhone'da bildirim aboneliği
 # düşebilir. İçinde NM_VERSION / SW_BUILD olmamalı; SW_CODE yalnız sw.js'in mantığı değişince elle artırılır.
+# sw.js LF olmalı: CRLF hâlini Windows Defender yanlış alarmla siliyor (5.9.18, .gitattributes)
+sed -i 's/\r$//' "$tmp/sw.js"
 grep -qE "^const SW_CODE = '[0-9]+';" "$tmp/sw.js" || { echo "HATA: sw.js içinde SW_CODE yok" >&2; exit 1; }
 if grep -qE "SW_BUILD|NM_VERSION *=" "$tmp/sw.js"; then echo "HATA: sw.js uygulama sürümünü taşımamalı (SW_BUILD)" >&2; exit 1; fi
 if [ "$small" = 1 ]; then
