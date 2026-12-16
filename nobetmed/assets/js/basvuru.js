@@ -41,8 +41,8 @@ function apDraw() {
       ${apSteps()}
       ${I.notice ? html`<div class="mk-box info" style="margin-bottom:12px">${icon('info', 'sm')}<span>${I.notice}</span></div>` : ''}
       ${AP.step === 'email' ? html`<form class="stack" data-form="ap-email">
-          <div class="field"><label>İş e-postanız</label><input class="input" type="email" name="email" autocomplete="email" required value="${AP.email}" placeholder="ad.soyad@saglik.gov.tr">
-            <div class="tiny faint" style="margin-top:4px">Kurum e-postası (ör. saglik.gov.tr) başvurunuzu hızlandırır. Bu adres birimin yönetici hesabı olur.</div></div>
+          <div class="field"><label>E-posta adresiniz</label><input class="input" type="email" name="email" autocomplete="email" required value="${AP.email}" placeholder="ornek@eposta.com">
+            <div class="tiny faint" style="margin-top:4px">Sık kullandığınız e-posta adresiniz. Doğrulama kodu ve başvurunun sonucu bu adrese gelir.</div></div>
           <input class="ap-hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
           <div class="form-error hidden" data-err></div>
           <button class="btn primary block" type="submit">Doğrulama kodu gönder</button></form>`

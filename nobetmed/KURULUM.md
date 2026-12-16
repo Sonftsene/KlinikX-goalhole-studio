@@ -526,7 +526,7 @@ Yeni bir birimin sorumlusu portala kendisi başvurur; **hiçbir birim sistem yö
 3. Doğrulama kodları ve sonuç e-postaları, e-posta ayarı yapılmış bir birimin (Ayarlar › E-posta) ayarıyla gider. Hangi birimin kullanılacağını Başvurular › Ayarlar'dan seçebilirsiniz. Hiçbir birimde e-posta ayarı yoksa kod gönderilemez ve başvurular "e-posta doğrulanmadı" işaretiyle gelir. O durumda başvuranı telefonla doğrulayın.
 
 ### Sorumlu ne yapar (başvuru adımları)
-1. **E-posta:** İş e-postasını yazar ve gelen 6 haneli kodu girer. Kod 10 dakika geçerlidir ve 5 hatalı denemede kilitlenir. Bu e-posta biriminin yönetici hesabı olur. Kurum e-postası (saglik.gov.tr gibi) güven işaretidir.
+1. **E-posta:** Kullandığı e-postayı yazar ve gelen 6 haneli kodu girer. Kod 10 dakika geçerlidir ve 5 hatalı denemede kilitlenir. Bu e-posta biriminin yönetici hesabı olur. Formda kurum e-postası istenmez; başvuran kurum e-postası kullandıysa inceleme ekranında güven işareti olarak görünür.
 2. **Hastane:** Hastanesini arayıp seçer ve o hastanede portalı kullanan birimleri görür. Birimi zaten varsa yeni başvuru yerine o birimin yöneticisinden davet ister. Hastanesi listede yoksa "Hastanem listede yok" deyip hastanenin adını ve ilini yazar.
 3. **Birim ve kendisi:** Birim adı, yaklaşık kişi sayısı, ad soyad, unvan, birimdeki görevi ve cep telefonu.
 4. **Belge (isteğe bağlı ya da zorunlu):** Görevlendirme yazısı ya da kurum kimlik kartı (PDF, JPG ya da PNG, en fazla 3 MB). Fotoğraf telefonda küçültülür.
@@ -1958,3 +1958,8 @@ Sitenin görünümü yenilendi; açık ve koyu temada aynı düzen:
 - Hostinger yeni alan adlarında DKIM kaydını `hostingermail-a`, `hostingermail-b`, `hostingermail-c` adlarıyla açıyor. Sistem sağlığı yalnız eski adlara (hostingermail1/2/3) baktığından kayıt varken "DKIM kaydı bulunamadı" uyarısı çıkıyordu; artık yeni adlar da denetleniyor.
 - Anahtarı boş olan yedek kayıtlar (`p=` boş) geçerli DKIM sayılmaz; gerçek anahtarı olan seçici gösterilir.
 
+## 137. Giriş ekranı metinleri ve başvuru e-postası (5.9.15)
+
+- Giriş, kayıt ve şifre ekranlarında logonun altındaki kurum adı, marka adıyla aynıysa ("dupcii") gösterilmez; birimin kendine özel adı varsa görünmeye devam eder.
+- Giriş ekranının sol panelindeki tanıtım metni güncel özelliklere göre yenilendi: otomatik ve adil nöbet çizelgesi (resmî tatiller dahil), kurallı nöbet değişimi ve eksik personel çağrısı, ekip mesajlaşması ve klinik araçlar, birim verilerinin ayrı tutulması.
+- Birim açma başvurusunda kurum e-postası (saglik.gov.tr) önerisi kaldırıldı; başvuran sık kullandığı e-postayı yazar. Kurum e-postasıyla gelen başvurular inceleme ekranında yine güven işareti alır.
