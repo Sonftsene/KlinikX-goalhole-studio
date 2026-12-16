@@ -1953,3 +1953,8 @@ Sitenin görünümü yenilendi; açık ve koyu temada aynı düzen:
 
   - Test: e2e-dagitim.mjs (yeni), e2e-plan, e2e-aralik, e2e-resmi (sorumlu gündüzü), e2e-blokplan.
 
+## 136. Sistem sağlığında DKIM denetimi (5.9.14)
+
+- Hostinger yeni alan adlarında DKIM kaydını `hostingermail-a`, `hostingermail-b`, `hostingermail-c` adlarıyla açıyor. Sistem sağlığı yalnız eski adlara (hostingermail1/2/3) baktığından kayıt varken "DKIM kaydı bulunamadı" uyarısı çıkıyordu; artık yeni adlar da denetleniyor.
+- Anahtarı boş olan yedek kayıtlar (`p=` boş) geçerli DKIM sayılmaz; gerçek anahtarı olan seçici gösterilir.
+

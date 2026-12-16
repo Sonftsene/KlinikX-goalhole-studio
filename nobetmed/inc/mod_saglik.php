@@ -6,7 +6,7 @@
  */
 declare(strict_types=1);
 
-const HL_DKIM_SELECTORS = ['hostingermail1', 'hostingermail2', 'hostingermail3', 'default', 'google', 'selector1', 'selector2', 'k1', 'mail', 'dkim', 's1', 's2'];
+const HL_DKIM_SELECTORS = ['hostingermail-a', 'hostingermail-b', 'hostingermail-c', 'hostingermail1', 'hostingermail2', 'hostingermail3', 'default', 'google', 'selector1', 'selector2', 'k1', 'mail', 'dkim', 's1', 's2'];
 
 function hl_item(string $t, string $s, string $d, string $f = ''): array { return ['t' => $t, 's' => $s, 'd' => $d, 'f' => $f]; }
 function hl_ago(?int $ts): string
@@ -144,7 +144,8 @@ function hl_checks(): array
             $M[] = array_filter($dm, fn($x) => stripos($x, 'v=DMARC1') === 0) ? hl_item('DMARC kaydı', 'ok', '_dmarc.' . $dom . ' var')
                 : hl_item('DMARC kaydı', 'warn', 'DMARC kaydı yok', 'DNS bölgesine TXT kaydı ekleyin: ad “_dmarc”, değer “v=DMARC1; p=none;”.');
             $dk = null;
-            foreach (HL_DKIM_SELECTORS as $sel) { $r = hl_txt($sel . '._domainkey.' . $dom); if ($r && array_filter($r, fn($x) => stripos($x, 'p=') !== false)) { $dk = $sel; break; } }
+            // Anahtarı boş (p=) yedek kayıtlar sayılmaz
+            foreach (HL_DKIM_SELECTORS as $sel) { $r = hl_txt($sel . '._domainkey.' . $dom); if ($r && array_filter($r, fn($x) => preg_match('#(^|;)\s*p=[A-Za-z0-9+/]{40,}#', $x) === 1)) { $dk = $sel; break; } }
             $M[] = $dk ? hl_item('DKIM kaydı', 'ok', 'Seçici: ' . $dk) : hl_item('DKIM kaydı', 'warn', 'Bilinen seçicilerde DKIM kaydı bulunamadı (seçici adı farklı olabilir)', 'hPanel › E-postalar › alan adınız › DNS kayıtlarında DKIM’in “etkin” olduğunu kontrol edin.');
             $siteDom = preg_replace('/^www\./', '', mb_strtolower(preg_replace('/:\d+$/', '', $host)));
             if ($siteDom !== '' && !$local && !str_ends_with($dom, $siteDom) && !str_ends_with($siteDom, $dom)) $M[] = hl_item('Gönderen alan adı', 'info', 'Gönderen (' . $dom . ') site alan adından (' . $siteDom . ') farklı', 'Sorun değil; yalnız SPF/DKIM kayıtlarının gönderen alan adında olduğundan emin olun.');
