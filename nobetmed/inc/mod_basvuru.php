@@ -6,7 +6,12 @@
  * isterse görevlendirme belgesi ekler → başvuru "incelemede" olur. Hiçbir birim kendiliğinden açılmaz: sistem yöneticisi
  * doğrulama işaretlerine (e-posta doğrulandı mı, kurumsal alan adı, aynı hastanedeki birim yöneticilerinin teyidi, belge,
  * olası kopya birim, aynı IP'den başvurular) bakıp onaylar, reddeder ya da bilgi ister. Onayda hastane (gerekirse),
- * birim ve başvuranın yönetici hesabı tek işlemde açılır.
+ * birim ve başvuranın hesabı tek işlemde açılır. Başvuran birimin sorumlusu (yayıncı, role = editor) olur; birim yöneticisini
+ * her zaman sistem yöneticisi atar (5.9.16).
+ *
+ * Davet isteği (5.9.16): birimde çalışan ama sorumlu olmayan kişi "Birimimi davet et" der: hastane, birim ve sorumlunun
+ * adı / e-postası yazılır; sorumluya bilgileri hazır bir başvuru bağlantısı gider (aynı birim için ikinci istek yeni kayıt
+ * açmaz, "N kişi bekliyor" olur). Sorumlu bu bağlantıdan başvurup onaylanınca isteyenler birime üye olarak eklenir.
  *
  * Veri: merkez veritabanı (ap_*). Belge şifreli saklanır ve karar verilince silinir; reddedilen / geri çekilen
  * başvurular 90 gün sonra silinir, onaylananların iletişim ayrıntıları 1 yıl sonra temizlenir (KVKK).
@@ -44,6 +49,16 @@ function ap_ensure(): void
     $p->exec('CREATE TABLE IF NOT EXISTS ap_hits (k TEXT NOT NULL, at INTEGER NOT NULL)');
     $p->exec('CREATE INDEX IF NOT EXISTS ap_hits_k ON ap_hits (k, at)');
     $p->exec('CREATE TABLE IF NOT EXISTS ap_blocks (k TEXT PRIMARY KEY, at TEXT NOT NULL)');
+    // Davet istekleri: status open (sorumlu bekleniyor) | applied (sorumlu başvurdu) | done (birim açıldı) | closed
+    $p->exec("CREATE TABLE IF NOT EXISTS ap_reqs (id INTEGER PRIMARY KEY AUTOINCREMENT, token_hash TEXT NOT NULL UNIQUE, token_enc TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'open',
+        hospital_id INTEGER, hospital_name TEXT NOT NULL DEFAULT '', city TEXT NOT NULL DEFAULT '', unit_name TEXT NOT NULL,
+        lead_name TEXT NOT NULL DEFAULT '', lead_email TEXT NOT NULL DEFAULT '', lead_phone TEXT NOT NULL DEFAULT '',
+        app_id INTEGER, tkey TEXT, mails INTEGER NOT NULL DEFAULT 0, last_mail_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)");
+    $p->exec("CREATE TABLE IF NOT EXISTS ap_req_people (id INTEGER PRIMARY KEY AUTOINCREMENT, req_id INTEGER NOT NULL, token_hash TEXT NOT NULL UNIQUE, token_enc TEXT NOT NULL DEFAULT '',
+        email TEXT NOT NULL, name TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', joined INTEGER NOT NULL DEFAULT 0, remind_at TEXT, created_at TEXT NOT NULL)");
+    $p->exec('CREATE INDEX IF NOT EXISTS ap_req_people_r ON ap_req_people (req_id)');
+    $cols = array_column($p->query('PRAGMA table_info(ap_apps)')->fetchAll(PDO::FETCH_ASSOC), 'name');
+    if (!in_array('req_id', $cols, true)) $p->exec('ALTER TABLE ap_apps ADD COLUMN req_id INTEGER');
 }
 
 function ap_cfg(): array
@@ -222,6 +237,11 @@ function ap_gc(bool $force = false): void
     }
     // Onaylanan başvurunun iletişim ayrıntıları 1 yıl sonra temizlenir (birim ve yönetici hesabı kalır)
     m_q("UPDATE ap_apps SET phone = '', note = '', reply = NULL, ip = '', ua = '' WHERE status = 'approved' AND decided_at < ?", [date('Y-m-d H:i:s', time() - 365 * 86400)]);
+    // Davet istekleri: 180 gün sorumlusu gelmeyen ve sonuçlanmasının üzerinden 30 gün geçen istekler kişi bilgileriyle silinir
+    $cond = "(status = 'open' AND updated_at < ?) OR (status IN ('done', 'closed') AND updated_at < ?)";
+    $args = [date('Y-m-d H:i:s', time() - 180 * 86400), date('Y-m-d H:i:s', time() - 30 * 86400)];
+    m_q("DELETE FROM ap_req_people WHERE req_id IN (SELECT id FROM ap_reqs WHERE $cond)", $args);
+    m_q("DELETE FROM ap_reqs WHERE $cond", $args);
     // 60 gündür yanıtlanmayan bilgi isteği: başvuru kapanır
     foreach (m_all("SELECT id, doc FROM ap_apps WHERE status = 'info' AND updated_at < ?", [date('Y-m-d H:i:s', time() - 60 * 86400)]) as $r) {
         ap_doc_del($r['doc']);
@@ -386,6 +406,11 @@ function a_apply_submit(): void
     $dup = ap_dup($hid, $unit);
     if ($dup && !b('dup_ok')) out(['dup' => $dup['name']]);
     ap_hit('sub:' . client_ip(), 10, 86400, 'Bu bağlantıdan bugün çok fazla başvuru yapıldı. Yarın tekrar deneyin.');
+    // Ekibin davet isteği: sorumluya giden bağlantıyla geldiyse o, yoksa aynı hastane ve birim için açık istek
+    $req = null;
+    $it = s('invite', 64);
+    if ($it !== '' && preg_match('/^[A-Za-z0-9_-]{20,64}$/', $it)) $req = m_one("SELECT * FROM ap_reqs WHERE token_hash = ? AND status IN ('open', 'applied')", [hash('sha256', $it)]);
+    if (!$req) $req = ap_req_find($hid, $hid ? '' : $hname, $unit);
     $doc = null; $docName = null; $docMime = null; $docSize = 0;
     $data = is_string($GLOBALS['IN']['doc'] ?? null) ? (string)$GLOBALS['IN']['doc'] : '';
     if ($c['doc'] !== 'off' && $data !== '') {
@@ -395,16 +420,22 @@ function a_apply_submit(): void
     }
     if ($c['doc'] === 'required' && !$doc) fail('Görevlendirme belgesi ya da kurum kimlik kartı ekleyin.');
     [$tok, $th, $te] = ap_new_token();
-    m_q('INSERT INTO ap_apps (token_hash, token_enc, status, email, email_ok, name, title, duty, phone, hospital_id, hospital_name, city, unit_name, staff, note, doc, doc_name, doc_mime, doc_size, ip, ua, created_at, updated_at)
-        VALUES (?, ?, \'pending\', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    m_q('INSERT INTO ap_apps (token_hash, token_enc, status, email, email_ok, name, title, duty, phone, hospital_id, hospital_name, city, unit_name, staff, note, doc, doc_name, doc_mime, doc_size, ip, ua, created_at, updated_at, req_id)
+        VALUES (?, ?, \'pending\', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [$th, $te, $email, empty($s['ok']) ? 0 : 1, $name, $title, $duty, (string)$phone, $hid, $hname, $city, $unit, $staff, $note, $doc, $docName, $docMime, $docSize,
-         client_ip(), mb_substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 200), now(), now()]);
+         client_ip(), mb_substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 200), now(), now(), $req ? (int)$req['id'] : null]);
+    $appId = (int)merkez()->lastInsertId();
     unset($_SESSION['ap']);
+    if ($req) {
+        m_q("UPDATE ap_reqs SET status = 'applied', app_id = ?, lead_name = CASE WHEN lead_name = '' THEN ? ELSE lead_name END, updated_at = ? WHERE id = ?", [$appId, $name, now(), $req['id']]);
+        ap_req_mail_people($req, 'Sorumlunuz birim için başvurdu', 'Sorumlunuz başvurdu',
+            [$name . ', "' . $req['unit_name'] . '" biriminin açılması için başvurdu. Başvuru onaylanınca birime üye olarak eklenirsiniz ve giriş bilgileriniz bu adrese gelir.']);
+    }
     $hn = $hid ? (string)$h['name'] : $hname . ' (yeni hastane)';
     ap_mail([['name' => $name, 'email' => $email]], 'Birim başvurunuz alındı', 'Başvurunuz alındı',
         ['"' . $unit . '" (' . $hn . ') birimi için başvurunuz incelemeye alındı.', 'Sonuç bu adrese e-postayla bildirilir. Durumu ve ek bilgi isteklerini aşağıdaki bağlantıdan takip edebilirsiniz; bağlantıyı kimseyle paylaşmayın.'],
         'Başvurumu gör', ap_status_url($tok));
-    ap_mail_sa('Yeni birim başvurusu', [$hn . ' › ' . $unit, $name . ' · ' . $title . ' · ' . $duty, 'Sistem yönetimi › Başvurular sekmesinden inceleyin.']);
+    ap_mail_sa('Yeni birim başvurusu', array_values(array_filter([$hn . ' › ' . $unit, $name . ' · ' . $title . ' · ' . $duty, $req ? 'Ekipten ' . ap_req_n((int)$req['id']) . ' kişi bu birimi davet etmişti; onayda üye olarak eklenirler.' : '', 'Sistem yönetimi › Başvurular sekmesinden inceleyin.'])));
     out(['token' => $tok]);
 }
 
@@ -442,6 +473,7 @@ function a_apply_withdraw(): void
     if (!ap_on()) fail('Başvuru bulunamadı.', 404);
     $a = ap_by_token(s('token', 64));
     if (!in_array($a['status'], ['pending', 'info'], true)) fail('Sonuçlanmış başvuru geri çekilemez.', 409);
+    ap_req_reopen($a);
     ap_doc_del($a['doc']);
     m_q('DELETE FROM ap_votes WHERE app_id = ?', [$a['id']]);
     m_q('DELETE FROM ap_peer_sent WHERE app_id = ?', [$a['id']]);
@@ -535,7 +567,9 @@ function ap_sa_row(array $a, array $votes, array $ipCount): array
         'dup' => $dup ? $dup['name'] : null, 'yes' => $yes, 'no' => $no,
         'votes' => array_map(fn($v) => ['who' => $v['who'], 'unit' => $v['unit'], 'vote' => $v['vote'], 'note' => (string)$v['note'], 'at' => $v['at']], $votes),
         'same_ip' => $same, 'level' => $level, 'created_at' => $a['created_at'], 'updated_at' => $a['updated_at'],
-        'decided_at' => $a['decided_at'], 'decided_by' => $a['decided_by'], 'tenant' => $tk ? $tk['name'] : null];
+        'decided_at' => $a['decided_at'], 'decided_by' => $a['decided_by'], 'tenant' => $tk ? $tk['name'] : null,
+        'req' => !empty($a['req_id']) && ($rq = m_one('SELECT id FROM ap_reqs WHERE id = ?', [(int)$a['req_id']]))
+            ? ['n' => ap_req_n((int)$rq['id']), 'names' => array_map(fn($x) => $x['name'] . ($x['title'] !== '' ? ' (' . $x['title'] . ')' : ''), m_all('SELECT name, title FROM ap_req_people WHERE req_id = ? ORDER BY id', [(int)$rq['id']]))] : null];
 }
 
 function a_sa_apply_list(): void
@@ -555,6 +589,7 @@ function a_sa_apply_list(): void
     $src = ap_mail_src();
     out(['items' => array_map(fn($r) => ap_sa_row($r, $votes[(int)$r['id']] ?? [], $ipc), $rows),
         'open' => (int)m_val("SELECT COUNT(*) FROM ap_apps WHERE status = 'pending'"),
+        'reqs' => (int)m_val("SELECT COUNT(*) FROM ap_reqs WHERE status = 'open'"),
         'cfg' => $c + ['mail_src' => $src ? $src['name'] : null, 'link' => ap_site() . '#/basvuru'],
         'hospitals' => array_map(fn($h) => ['id' => (int)$h['id'], 'name' => $h['name']], m_all('SELECT id, name FROM hospitals ORDER BY name')),
         'tenants' => array_map(fn($t) => ['key' => $t['tkey'], 'name' => $t['hospital_name'] . ' › ' . $t['name']], nm_tenants())]);
@@ -581,7 +616,7 @@ function a_sa_apply_cfg(): void
     out(['cfg' => ap_cfg()]);
 }
 
-/** Onay: hastane (gerekirse) + birim + başvuranın yönetici hesabı */
+/** Onay: hastane (gerekirse) + birim + başvuranın sorumlu (yayıncı) hesabı + davet isteyen ekip üyeleri. Birim yöneticisini sistem yöneticisi ayrıca atar. */
 function a_sa_apply_approve(): void
 {
     $sa = need_sa();
@@ -615,8 +650,10 @@ function a_sa_apply_approve(): void
     sa_audit($sa, 'apply.approve', $h['name'] . ' › ' . $unit, $email);
     $src = ap_mail_src();
     $t = nm_tenant_by_key($key);
-    $r = sa_make_admin($sa, $t, $name, $email, $src ? (string)$src['tkey'] : '', b('send_email'));
-    out($r + ['key' => $key]);
+    $r = sa_make_admin($sa, $t, $name, $email, $src ? (string)$src['tkey'] : '', b('send_email'), 'editor');
+    $members = [];
+    if (!empty($a['req_id']) && ($req = m_one('SELECT * FROM ap_reqs WHERE id = ?', [(int)$a['req_id']]))) $members = ap_req_join($req, $key, b('send_email'));
+    out($r + ['key' => $key, 'members' => $members]);
 }
 
 /** Ret / bilgi iste / geçersiz / yeniden aç / not / sil / engelle */
@@ -644,11 +681,13 @@ function a_sa_apply_decide(): void
             if (!in_array($a['status'], ['pending', 'info'], true)) fail('Bu başvuru zaten sonuçlandı.', 409);
             if (mb_strlen($msg) < 5) fail('Ret gerekçesini yazın (başvurana gönderilir).');
             ap_doc_del($a['doc']);
+            ap_req_reopen($a);
             m_q("UPDATE ap_apps SET status = 'rejected', doc = NULL, sa_msg = ?, decided_at = ?, decided_by = ?, updated_at = ? WHERE id = ?", [$msg, now(), (string)$sa['name'], now(), $a['id']]);
             $mailed = ap_mail($to, 'Birim başvurunuz sonuçlandı', 'Başvurunuz onaylanmadı', ['"' . $a['unit_name'] . '" birimi için başvurunuz onaylanmadı.', 'Gerekçe: ' . $msg, 'Bilgileri düzelterek yeniden başvurabilirsiniz.']);
             break;
         case 'spam':
             ap_doc_del($a['doc']);
+            ap_req_reopen($a);
             m_q("UPDATE ap_apps SET status = 'spam', doc = NULL, decided_at = ?, decided_by = ?, updated_at = ? WHERE id = ?", [now(), (string)$sa['name'], now(), $a['id']]);
             if (b('block')) m_q('INSERT OR REPLACE INTO ap_blocks (k, at) VALUES (?, ?)', ['e:' . hash('sha256', mb_strtolower((string)$a['email'])), now()]);
             break;
@@ -659,6 +698,7 @@ function a_sa_apply_decide(): void
             break;
         case 'delete':
             ap_doc_del($a['doc']);
+            if (in_array($a['status'], ['pending', 'info'], true)) ap_req_reopen($a);
             m_q('DELETE FROM ap_votes WHERE app_id = ?', [$a['id']]);
             m_q('DELETE FROM ap_peer_sent WHERE app_id = ?', [$a['id']]);
             m_q('DELETE FROM ap_apps WHERE id = ?', [$a['id']]);
@@ -692,6 +732,302 @@ function a_sa_apply_doc(): void
 }
 $GLOBALS['NM_GET']['sa.apply.doc'] = 'a_sa_apply_doc';
 
+/* ---------------- Davet isteği: sorumlu olmayan çalışan biriminin açılmasını ister (5.9.16) ---------------- */
+
+const AP_REQ_TXT = ['open' => 'Sorumlu bekleniyor', 'applied' => 'Sorumlu başvurdu, incelemede', 'done' => 'Birim açıldı', 'closed' => 'Kapandı'];
+
+function ap_invite_url(string $tok): string { return ap_site() . '#/basvuru/davet/' . $tok; }
+function ap_req_url(string $tok): string { return ap_site() . '#/basvuru/istek/' . $tok; }
+function ap_req_n(int $id): int { return (int)m_val('SELECT COUNT(*) FROM ap_req_people WHERE req_id = ?', [$id]); }
+function ap_req_hosp(array $r): string
+{
+    if ($r['hospital_id'] && ($h = m_one('SELECT name FROM hospitals WHERE id = ?', [(int)$r['hospital_id']]))) return (string)$h['name'];
+    return (string)$r['hospital_name'];
+}
+/** "Ayşe Yılmaz" → "Ayşe Y." (KVKK: sorumluya ve ekibe kısaltılmış ad) */
+function ap_short(string $n): string
+{
+    $p = preg_split('/\s+/u', trim($n)) ?: [];
+    if (count($p) < 2) return trim($n);
+    $last = array_pop($p);
+    return implode(' ', $p) . ' ' . mb_strtoupper(mb_substr($last, 0, 1)) . '.';
+}
+function ap_req_names(int $id): string
+{
+    $ns = array_map(fn($x) => ap_short((string)$x['name']), m_all('SELECT name FROM ap_req_people WHERE req_id = ? ORDER BY id', [$id]));
+    if (count($ns) <= 2) return implode(' ve ', $ns);
+    return $ns[0] . ', ' . $ns[1] . ' ve ' . (count($ns) - 2) . ' kişi daha';
+}
+
+/** Aynı hastane ve birim için açık (ya da sorumlusu başvurmuş) istek */
+function ap_req_find(?int $hid, string $hname, string $unit): ?array
+{
+    foreach (m_all("SELECT * FROM ap_reqs WHERE status IN ('open', 'applied') ORDER BY id") as $r) {
+        $sameH = $hid ? (int)$r['hospital_id'] === $hid : (!$r['hospital_id'] && $hname !== '' && ap_same((string)$r['hospital_name'], $hname));
+        if ($sameH && ap_same((string)$r['unit_name'], $unit)) return $r;
+    }
+    return null;
+}
+
+/** Sorumluya bilgileri hazır başvuru bağlantısı */
+function ap_req_mail_lead(array $r): bool
+{
+    if ((string)$r['lead_email'] === '' || $r['status'] !== 'open') return false;
+    $tok = ap_token_of($r);
+    if ($tok === '') return false;
+    $n = ap_req_n((int)$r['id']);
+    $ok = ap_mail([['name' => (string)($r['lead_name'] ?: $r['lead_email']), 'email' => (string)$r['lead_email']]], 'Ekibiniz biriminizi dupcii’de açmak istiyor', 'Ekibiniz sizi bekliyor',
+        ['Merhaba' . ($r['lead_name'] !== '' ? ' ' . $r['lead_name'] : '') . ',',
+         'Ekibinizden ' . ap_req_names((int)$r['id']) . ($n > 1 ? ' (' . $n . ' kişi)' : '') . ', "' . $r['unit_name'] . '" (' . ap_req_hosp($r) . ') biriminin dupcii nöbet ve ekip portalında açılmasını istiyor.',
+         'dupcii ile nöbet çizelgesi otomatik ve adil hazırlanır, nöbet değişimleri kurallara göre denetlenip sizin onayınızla kesinleşir, eksik personel olduğunda ekibe aynı anda sorulur.',
+         'Birimi açmak için aşağıdaki bağlantıdan başvurun; bilgiler hazır gelir. Başvurunuz onaylanınca hesabınız birimin sorumlusu (yayıncı) olarak açılır ve sizi davet eden ekip arkadaşlarınız birime kendiliğinden eklenir.',
+         'Bu e-postayı beklemiyorsanız yok sayabilirsiniz.'],
+        'Birimi açmak için başvur', ap_invite_url($tok));
+    if ($ok) m_q('UPDATE ap_reqs SET mails = mails + 1, last_mail_at = ? WHERE id = ?', [now(), $r['id']]);
+    return $ok;
+}
+/** İsteyen herkese kısa haber */
+function ap_req_mail_people(array $r, string $subject, string $title, array $lines): void
+{
+    foreach (m_all('SELECT * FROM ap_req_people WHERE req_id = ? AND joined = 0', [$r['id']]) as $p) {
+        $tok = ap_token_of($p);
+        ap_mail([['name' => (string)$p['name'], 'email' => (string)$p['email']]], $subject, $title, $lines, $tok !== '' ? 'İsteğimi gör' : null, $tok !== '' ? ap_req_url($tok) : null);
+    }
+}
+/** Sorumlunun başvurusu reddedildi / geri çekildi / silindi: istek yeniden sorumlu bekler */
+function ap_req_reopen(array $a): void
+{
+    if (empty($a['req_id'])) return;
+    m_q("UPDATE ap_reqs SET status = 'open', app_id = NULL, updated_at = ? WHERE id = ? AND status = 'applied'", [now(), (int)$a['req_id']]);
+}
+/** Birim açıldı: isteyenler üye olarak eklenir (birim veritabanı açıkken çağrılır) */
+function ap_req_join(array $req, string $tkey, bool $send): array
+{
+    $o = [];
+    $first = val('SELECT id FROM titles ORDER BY sort, id LIMIT 1');
+    foreach (m_all('SELECT * FROM ap_req_people WHERE req_id = ? AND joined = 0 ORDER BY id', [$req['id']]) as $p) {
+        $em = mb_strtolower((string)$p['email']);
+        if (nm_dir_find($em)) { $o[] = ['name' => $p['name'], 'email' => $em, 'skip' => true]; continue; }
+        $pw = random_token(9);
+        $tid = $p['title'] !== '' ? val('SELECT id FROM titles WHERE name = ?', [(string)$p['title']]) : null;
+        q('INSERT INTO users (name, email, password_hash, title_id, role, status, created_at, must_change) VALUES (?, ?, ?, ?, ?, ?, ?, 1)',
+            [$p['name'], $em, password_hash($pw, PASSWORD_DEFAULT), ($tid ?: $first) ?: null, 'member', 'active', now()]);
+        $uid = insert_id();
+        if (function_exists('default_notify_mode')) q('UPDATE users SET notify_mode = ? WHERE id = ?', [default_notify_mode(), $uid]);
+        if ((string)$p['phone'] !== '') q('UPDATE users SET phone = ? WHERE id = ?', [(string)$p['phone'], $uid]);
+        nm_dir_put($em);
+        audit(['id' => null, 'name' => 'Sistem yöneticisi'], 'user.create', (string)$p['name'], 'Üye (birim davet isteğinden)');
+        $mailed = $send && function_exists('send_credentials') && send_credentials(['name' => (string)$p['name'], 'email' => $em], $pw, true) > 0;
+        m_q('UPDATE ap_req_people SET joined = 1 WHERE id = ?', [$p['id']]);
+        $o[] = ['name' => $p['name'], 'email' => $em, 'password' => $mailed ? null : $pw];
+    }
+    m_q("UPDATE ap_reqs SET status = 'done', tkey = ?, updated_at = ? WHERE id = ?", [$tkey, now(), $req['id']]);
+    return $o;
+}
+
+function ap_req_person(string $tok): array
+{
+    if (!preg_match('/^[A-Za-z0-9_-]{20,64}$/', $tok)) fail('İstek bulunamadı.', 404);
+    ap_ensure();
+    $p = m_one('SELECT * FROM ap_req_people WHERE token_hash = ?', [hash('sha256', $tok)]) ?? fail('İstek bulunamadı ya da silindi.', 404);
+    $r = m_one('SELECT * FROM ap_reqs WHERE id = ?', [(int)$p['req_id']]) ?? fail('İstek bulunamadı ya da silindi.', 404);
+    return [$p, $r];
+}
+function ap_req_can_remind(array $r): bool
+{
+    return $r['status'] === 'open' && (string)$r['lead_email'] !== '' && (!$r['last_mail_at'] || strtotime((string)$r['last_mail_at']) < time() - 7 * 86400);
+}
+function ap_req_public(array $r, array $p): array
+{
+    $o = ['status' => $r['status'], 'status_txt' => AP_REQ_TXT[$r['status']] ?? $r['status'], 'unit' => $r['unit_name'], 'hospital' => ap_req_hosp($r),
+        'lead_name' => $r['lead_name'], 'lead_mail' => (string)$r['lead_email'] !== '', 'n' => ap_req_n((int)$r['id']), 'names' => ap_req_names((int)$r['id']),
+        'name' => $p['name'], 'email' => $p['email'], 'created_at' => $p['created_at'], 'last_mail_at' => $r['last_mail_at'], 'can_remind' => ap_req_can_remind($r),
+        'share' => in_array($r['status'], ['open', 'applied'], true) ? ap_invite_url(ap_token_of($r)) : ''];
+    if ($r['status'] === 'done' && $r['tkey'] && ($t = nm_tenant_by_key((string)$r['tkey']))) $o['link'] = ap_site() . ((int)$t['is_default'] === 1 ? '' : '?b=' . $t['tkey']);
+    return $o;
+}
+
+/** "Birimimi davet et": e-postası doğrulanan çalışan */
+function a_apply_req(): void
+{
+    ap_need_open();
+    $s = ap_sess();
+    if (s('website', 100) !== '') out(['token' => random_token(24), 'share' => '', 'n' => 1, 'lead_mailed' => false]);
+    $email = (string)$s['email'];
+    $name = s('name', 120);
+    $title = s('title', 60);
+    $phone = (string)preg_replace('/[^\d+]/', '', s('phone', 30));
+    $unit = s('unit_name', 120);
+    $hid = (int)(i('hospital_id') ?? 0) ?: null;
+    $hname = s('hospital_name', 160);
+    $city = s('city', 60);
+    $lname = s('lead_name', 120);
+    $lmail = mb_strtolower(trim(s('lead_email', 190)));
+    $lphone = (string)preg_replace('/[^\d+]/', '', s('lead_phone', 30));
+    if (mb_strlen($name) < 5 || !str_contains($name, ' ')) fail('Adınızı ve soyadınızı yazın.');
+    if (mb_strlen($title) < 2) fail('Unvanınızı yazın.');
+    if (mb_strlen($unit) < 2) fail('Birim adını yazın.');
+    if ($hid) {
+        m_one("SELECT id FROM hospitals WHERE id = ? AND status = 'active'", [$hid]) ?? fail('Hastane bulunamadı. Listede yoksa "Hastanem listede yok" seçeneğini kullanın.', 404);
+        $hname = ''; $city = '';
+    } else {
+        if (mb_strlen($hname) < 5) fail('Hastanenin tam adını yazın.');
+        if (mb_strlen($city) < 2) fail('Hastanenin bulunduğu ili yazın.');
+    }
+    if (mb_strlen($lname) < 3) fail('Biriminizin sorumlusunun adını yazın.');
+    if ($lmail !== '' && !filter_var($lmail, FILTER_VALIDATE_EMAIL)) fail('Sorumlunun e-posta adresi geçersiz.');
+    if ($lmail !== '' && $lmail === $email) fail('Sorumlunun e-postası sizinkiyle aynı olamaz. Birimin sorumlusu sizseniz “Birimin sorumlusuyum” ile başvurun.');
+    $ld = strlen((string)preg_replace('/\D/', '', $lphone));
+    if ($lphone !== '' && ($ld < 10 || $ld > 13)) fail('Sorumlunun telefon numarası geçersiz.');
+    if (!b('kvkk')) fail('Aydınlatma metnini onaylayın.');
+    if (nm_dir_find($email)) fail('Bu e-posta zaten bir birimde kayıtlı.', 409);
+    if ($hid && ($d = ap_dup($hid, $unit)) && $d['status'] === 'active') fail('Bu hastanede "' . $d['name'] . '" birimi portalı zaten kullanıyor. Aynı birimse sorumlunuzdan davet isteyin.', 409);
+    if ($lmail !== '' && nm_dir_find($lmail)) $lmail = ''; // sorumlu başka birimde kayıtlı: e-posta gitmez, sistem yöneticisi arar
+    ap_hit('req:' . client_ip(), 10, 86400, 'Bu bağlantıdan bugün çok fazla istek gönderildi. Yarın tekrar deneyin.');
+    $r = ap_req_find($hid, $hname, $unit);
+    $new = !$r;
+    if ($new) {
+        [$rt, $rh, $re] = ap_new_token();
+        m_q('INSERT INTO ap_reqs (token_hash, token_enc, status, hospital_id, hospital_name, city, unit_name, lead_name, lead_email, lead_phone, created_at, updated_at) VALUES (?, ?, \'open\', ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [$rh, $re, $hid, $hname, $city, $unit, $lname, $lmail, $lphone, now(), now()]);
+        $r = m_one('SELECT * FROM ap_reqs WHERE id = ?', [(int)merkez()->lastInsertId()]);
+    } else {
+        // Sorumlu bilgisi eksikse yeni istekle tamamlanır (yazılmış e-posta değişmez; değiştirmek isteğin sayfasından)
+        m_q("UPDATE ap_reqs SET lead_name = CASE WHEN lead_name = '' THEN ? ELSE lead_name END, lead_email = CASE WHEN lead_email = '' THEN ? ELSE lead_email END,
+            lead_phone = CASE WHEN lead_phone = '' THEN ? ELSE lead_phone END, updated_at = ? WHERE id = ?", [$lname, $lmail, $lphone, now(), $r['id']]);
+        $r = m_one('SELECT * FROM ap_reqs WHERE id = ?', [$r['id']]);
+    }
+    $mine = m_one('SELECT * FROM ap_req_people WHERE req_id = ? AND email = ?', [$r['id'], $email]);
+    if ($mine) $tok = ap_token_of($mine);
+    else {
+        [$tok, $th, $te] = ap_new_token();
+        m_q('INSERT INTO ap_req_people (req_id, token_hash, token_enc, email, name, title, phone, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [$r['id'], $th, $te, $email, $name, $title, $phone, now()]);
+    }
+    unset($_SESSION['ap']);
+    $n = ap_req_n((int)$r['id']);
+    // Sorumluya: ilk istekte hemen; aynı birime yeni kişi katıldıysa en erken 3 gün sonra güncel sayıyla
+    $mailed = false;
+    if (!$mine && ($new || !$r['last_mail_at'] || strtotime((string)$r['last_mail_at']) < time() - 3 * 86400)) $mailed = ap_req_mail_lead($r);
+    ap_mail([['name' => $name, 'email' => $email]], 'Birim davet isteğiniz alındı', 'İsteğiniz alındı',
+        ['"' . $unit . '" (' . ap_req_hosp($r) . ') biriminin açılması için isteğiniz kaydedildi' . ($n > 1 ? '; ekibinizden toplam ' . $n . ' kişi bekliyor' : '') . '.',
+         'Sorumlunuz bağlantıdan başvurup birim açılınca birime üye olarak eklenirsiniz ve giriş bilgileriniz bu adrese gelir. Durumu ve sorumlunuza iletebileceğiniz bağlantıyı aşağıdaki sayfada bulursunuz.'],
+        'İsteğimi gör', ap_req_url($tok));
+    if ($new) ap_mail_sa('Yeni birim davet isteği', [ap_req_hosp($r) . ($hid ? '' : ' (yeni hastane, ' . $city . ')') . ' › ' . $unit, 'İsteyen: ' . $name . ' · ' . $title, 'Sorumlu: ' . $lname . ($lmail !== '' ? ' · ' . $lmail : '') . ($lphone !== '' ? ' · ' . $lphone : ''), 'Sistem yönetimi › Başvurular › Davet istekleri']);
+    out(['token' => $tok, 'share' => ap_invite_url(ap_token_of($r)), 'n' => $n, 'lead_mailed' => $mailed, 'joined' => !$new, 'status' => $r['status']]);
+}
+
+function a_apply_req_status(): void
+{
+    if (!ap_on()) fail('İstek bulunamadı.', 404);
+    [$p, $r] = ap_req_person(s('token', 64));
+    out(['req' => ap_req_public($r, $p)]);
+}
+
+/** Sorumluya yeniden hatırlat (istek başına haftada bir) */
+function a_apply_req_remind(): void
+{
+    if (!ap_on()) fail('İstek bulunamadı.', 404);
+    [$p, $r] = ap_req_person(s('token', 64));
+    if ($r['status'] !== 'open') fail('Sorumlunuz zaten başvurdu ya da istek sonuçlandı.', 409);
+    if ((string)$r['lead_email'] === '') fail('Sorumlunuzun e-postası yazılmamış. Önce e-postasını ekleyin ya da bağlantıyı ona kendiniz iletin.');
+    if (!ap_req_can_remind($r)) fail('Sorumlunuza son 7 gün içinde e-posta gitti. Bağlantıyı ona WhatsApp ya da mesajla da iletebilirsiniz.', 429);
+    if (!ap_req_mail_lead($r)) fail('E-posta şu an gönderilemedi. Bağlantıyı sorumlunuza kendiniz iletin.', 503);
+    m_q('UPDATE ap_req_people SET remind_at = ? WHERE id = ?', [now(), $p['id']]);
+    out(['req' => ap_req_public(m_one('SELECT * FROM ap_reqs WHERE id = ?', [$r['id']]), $p)]);
+}
+
+/** Sorumlunun bilgisini ekle / düzelt (yalnız sorumlu henüz başvurmadıysa) */
+function a_apply_req_lead(): void
+{
+    if (!ap_on()) fail('İstek bulunamadı.', 404);
+    [$p, $r] = ap_req_person(s('token', 64));
+    if ($r['status'] !== 'open') fail('Sorumlunuz zaten başvurdu ya da istek sonuçlandı.', 409);
+    ap_hit('rql:' . $r['id'], 3, 86400, 'Sorumlu bilgisi bugün çok fazla değiştirildi. Yarın tekrar deneyin.');
+    $lname = s('lead_name', 120);
+    $lmail = mb_strtolower(trim(s('lead_email', 190)));
+    $lphone = (string)preg_replace('/[^\d+]/', '', s('lead_phone', 30));
+    if (mb_strlen($lname) < 3) fail('Sorumlunun adını yazın.');
+    if ($lmail !== '' && !filter_var($lmail, FILTER_VALIDATE_EMAIL)) fail('E-posta adresi geçersiz.');
+    if ($lmail !== '' && $lmail === mb_strtolower((string)$p['email'])) fail('Sorumlunun e-postası sizinkiyle aynı olamaz.');
+    if ($lmail !== '' && nm_dir_find($lmail)) fail('Bu e-posta portalda başka bir birimde kayıtlı; sorumlunuz bununla başvuramaz. Başka bir e-postasını yazın.', 409);
+    $changed = $lmail !== '' && $lmail !== (string)$r['lead_email'];
+    m_q('UPDATE ap_reqs SET lead_name = ?, lead_email = ?, lead_phone = ?, updated_at = ?' . ($changed ? ', last_mail_at = NULL' : '') . ' WHERE id = ?', [$lname, $lmail, $lphone, now(), $r['id']]);
+    $mailed = $changed ? ap_req_mail_lead(m_one('SELECT * FROM ap_reqs WHERE id = ?', [$r['id']])) : false;
+    out(['mailed' => $mailed, 'req' => ap_req_public(m_one('SELECT * FROM ap_reqs WHERE id = ?', [$r['id']]), $p)]);
+}
+
+/** İsteyen vazgeçer: kendi kaydı silinir; kimse kalmadıysa istek de silinir */
+function a_apply_req_leave(): void
+{
+    if (!ap_on()) fail('İstek bulunamadı.', 404);
+    [$p, $r] = ap_req_person(s('token', 64));
+    if ($r['status'] === 'done') fail('Birim açıldı; artık birimin içindesiniz.', 409);
+    m_q('DELETE FROM ap_req_people WHERE id = ?', [$p['id']]);
+    if (!ap_req_n((int)$r['id']) && $r['status'] !== 'applied') m_q('DELETE FROM ap_reqs WHERE id = ?', [$r['id']]);
+    out();
+}
+
+/** Sorumluya giden bağlantı: başvuru formu için hazır bilgiler */
+function a_apply_invite(): void
+{
+    if (!ap_on()) fail('Davet bulunamadı.', 404);
+    $tok = s('token', 64);
+    if (!preg_match('/^[A-Za-z0-9_-]{20,64}$/', $tok)) fail('Davet bulunamadı.', 404);
+    ap_ensure();
+    $r = m_one('SELECT * FROM ap_reqs WHERE token_hash = ?', [hash('sha256', $tok)]) ?? fail('Davet bulunamadı ya da süresi doldu.', 404);
+    $h = $r['hospital_id'] ? m_one("SELECT id, name FROM hospitals WHERE id = ? AND status = 'active'", [(int)$r['hospital_id']]) : null;
+    out(['invite' => ['status' => $r['status'], 'unit' => $r['unit_name'], 'hospital_id' => $h ? (int)$h['id'] : null, 'hospital' => $h['name'] ?? (string)$r['hospital_name'],
+        'city' => $r['city'], 'lead_name' => $r['lead_name'], 'lead_email' => $r['lead_email'], 'n' => ap_req_n((int)$r['id']), 'names' => ap_req_names((int)$r['id'])]]);
+}
+
+/* Sistem yöneticisi: sorumlusu beklenen birimler */
+function a_sa_apply_reqs(): void
+{
+    need_sa();
+    ap_ensure();
+    $rows = m_all("SELECT * FROM ap_reqs WHERE status IN ('open', 'applied') ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, updated_at DESC LIMIT 200");
+    out(['items' => array_map(fn($r) => ['id' => (int)$r['id'], 'status' => $r['status'], 'status_txt' => AP_REQ_TXT[$r['status']] ?? $r['status'], 'unit' => $r['unit_name'],
+        'hospital' => ap_req_hosp($r), 'new_hospital' => !$r['hospital_id'], 'city' => $r['city'], 'lead_name' => $r['lead_name'], 'lead_email' => $r['lead_email'], 'lead_phone' => $r['lead_phone'],
+        'mails' => (int)$r['mails'], 'last_mail_at' => $r['last_mail_at'], 'created_at' => $r['created_at'], 'updated_at' => $r['updated_at'], 'share' => ap_invite_url(ap_token_of($r)),
+        'people' => array_map(fn($p) => ['name' => $p['name'], 'title' => $p['title'], 'email' => $p['email'], 'phone' => $p['phone'], 'at' => $p['created_at']],
+            m_all('SELECT * FROM ap_req_people WHERE req_id = ? ORDER BY id', [$r['id']]))], $rows)]);
+}
+function a_sa_apply_req(): void
+{
+    $sa = need_sa();
+    ap_ensure();
+    $r = m_one('SELECT * FROM ap_reqs WHERE id = ?', [(int)i('id')]) ?? fail('İstek bulunamadı.', 404);
+    $act = s('act', 10);
+    $mailed = false;
+    switch ($act) {
+        case 'lead':
+            if ($r['status'] !== 'open') fail('Sorumlu zaten başvurdu.', 409);
+            $lmail = mb_strtolower(trim(s('lead_email', 190)));
+            if ($lmail !== '' && !filter_var($lmail, FILTER_VALIDATE_EMAIL)) fail('E-posta adresi geçersiz.');
+            m_q('UPDATE ap_reqs SET lead_name = ?, lead_email = ?, lead_phone = ?, last_mail_at = NULL, updated_at = ? WHERE id = ?',
+                [s('lead_name', 120) ?: (string)$r['lead_name'], $lmail, (string)preg_replace('/[^\d+]/', '', s('lead_phone', 30)), now(), $r['id']]);
+            $mailed = $lmail !== '' && ap_req_mail_lead(m_one('SELECT * FROM ap_reqs WHERE id = ?', [$r['id']]));
+            break;
+        case 'remind':
+            if ($r['status'] !== 'open') fail('Sorumlu zaten başvurdu.', 409);
+            if ((string)$r['lead_email'] === '') fail('Sorumlunun e-postası yok. Önce ekleyin.');
+            $mailed = ap_req_mail_lead($r);
+            break;
+        case 'close':
+            m_q("UPDATE ap_reqs SET status = 'closed', updated_at = ? WHERE id = ?", [now(), $r['id']]);
+            if (s('msg', 1000) !== '') ap_req_mail_people($r, 'Birim davet isteğiniz kapatıldı', 'İsteğiniz kapatıldı', ['"' . $r['unit_name'] . '" için davet isteğiniz sistem yöneticisi tarafından kapatıldı.', s('msg', 1000)]);
+            break;
+        case 'delete':
+            m_q('DELETE FROM ap_req_people WHERE req_id = ?', [$r['id']]);
+            m_q('DELETE FROM ap_reqs WHERE id = ?', [$r['id']]);
+            break;
+        default:
+            fail('Bu işlem yapılamadı. Sayfayı yenileyip tekrar deneyin.');
+    }
+    sa_audit($sa, 'apply.req.' . $act, (string)$r['unit_name'], ap_req_hosp($r));
+    out(['mailed' => $mailed]);
+}
+
 /** Bekleyen başvuru sayısı (sistem paneli sekme rozeti) */
 function ap_sa_count(): int
 {
@@ -709,9 +1045,17 @@ return [
     'apply.status' => 'a_apply_status',
     'apply.reply' => 'a_apply_reply',
     'apply.withdraw' => 'a_apply_withdraw',
+    'apply.req' => 'a_apply_req',
+    'apply.req.status' => 'a_apply_req_status',
+    'apply.req.remind' => 'a_apply_req_remind',
+    'apply.req.lead' => 'a_apply_req_lead',
+    'apply.req.leave' => 'a_apply_req_leave',
+    'apply.invite' => 'a_apply_invite',
     'peer.apply.vote' => 'a_apply_peer_vote',
     'sa.apply.list' => 'a_sa_apply_list',
     'sa.apply.cfg' => 'a_sa_apply_cfg',
     'sa.apply.approve' => 'a_sa_apply_approve',
     'sa.apply.decide' => 'a_sa_apply_decide',
+    'sa.apply.reqs' => 'a_sa_apply_reqs',
+    'sa.apply.req' => 'a_sa_apply_req',
 ];

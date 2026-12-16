@@ -526,8 +526,8 @@ Yeni bir birimin sorumlusu portala kendisi başvurur; **hiçbir birim sistem yö
 3. Doğrulama kodları ve sonuç e-postaları, e-posta ayarı yapılmış bir birimin (Ayarlar › E-posta) ayarıyla gider. Hangi birimin kullanılacağını Başvurular › Ayarlar'dan seçebilirsiniz. Hiçbir birimde e-posta ayarı yoksa kod gönderilemez ve başvurular "e-posta doğrulanmadı" işaretiyle gelir. O durumda başvuranı telefonla doğrulayın.
 
 ### Sorumlu ne yapar (başvuru adımları)
-1. **E-posta:** Kullandığı e-postayı yazar ve gelen 6 haneli kodu girer. Kod 10 dakika geçerlidir ve 5 hatalı denemede kilitlenir. Bu e-posta biriminin yönetici hesabı olur. Formda kurum e-postası istenmez; başvuran kurum e-postası kullandıysa inceleme ekranında güven işareti olarak görünür.
-2. **Hastane:** Hastanesini arayıp seçer ve o hastanede portalı kullanan birimleri görür. Birimi zaten varsa yeni başvuru yerine o birimin yöneticisinden davet ister. Hastanesi listede yoksa "Hastanem listede yok" deyip hastanenin adını ve ilini yazar.
+1. **E-posta:** Kullandığı e-postayı yazar ve gelen 6 haneli kodu girer. Kod 10 dakika geçerlidir ve 5 hatalı denemede kilitlenir. Bu e-posta birimdeki sorumlu (yayıncı) hesabı olur. Formda kurum e-postası istenmez; başvuran kurum e-postası kullandıysa inceleme ekranında güven işareti olarak görünür.
+2. **Hastane:** Hastanesini arayıp seçer ve o hastanede portalı kullanan birimleri görür. Birimi zaten varsa yeni başvuru yerine o birimin sorumlusundan davet ister. Hastanesi listede yoksa "Hastanem listede yok" deyip hastanenin adını ve ilini yazar.
 3. **Birim ve kendisi:** Birim adı, yaklaşık kişi sayısı, ad soyad, unvan, birimdeki görevi ve cep telefonu.
 4. **Belge (isteğe bağlı ya da zorunlu):** Görevlendirme yazısı ya da kurum kimlik kartı (PDF, JPG ya da PNG, en fazla 3 MB). Fotoğraf telefonda küçültülür.
 5. **Onaylar ve gönderim:** Beyan ve aydınlatma metni onaylanır, başvuru gönderilir. Sorumluya bir **takip bağlantısı** e-postayla gelir. Bu bağlantıdan durumu görür, istenen bilgiyi ya da belgeyi gönderir ya da başvurusunu geri çekip siler.
@@ -551,7 +551,7 @@ Yeni bir birimin sorumlusu portala kendisi başvurur; **hiçbir birim sistem yö
 ### Sistem yöneticisi işlemleri (Başvurular sekmesi)
 - **Onayla ve birimi aç:**
   - Hastane seçilir; yeni hastane gerekiyorsa açılır. Birim adı düzeltilebilir.
-  - Birim açılır ve başvuran o birimin yöneticisi olur. Geçici şifre e-postayla gider (e-posta yoksa size bir kez gösterilir). İlk girişte kendi şifresini belirler.
+  - Birim açılır ve başvuran o birimin **sorumlusu (yayıncı)** olur; birim yöneticisi kendiliğinden atanmaz, gerekirse Birimler › **Yönetici ekle** ile siz atarsınız. Geçici şifre e-postayla gider (e-posta yoksa size bir kez gösterilir). İlk girişte kendi şifresini belirler. Birimi davet eden çalışanlar varsa onlar da üye olarak eklenir (bkz. §138).
   - Abonelikte "yeni birimlere otomatik deneme" açıksa deneme kendiliğinden başlar.
 - **Bilgi iste:** Mesajınız başvurana e-postayla gider. Başvuran takip bağlantısından yanıt ve belge gönderir, başvuru yeniden "incelemede" olur. 60 gün yanıt gelmezse başvuru kapanır.
 - **Reddet:** Gerekçe başvurana e-postayla gider ve durum sayfasında görünür.
@@ -1963,3 +1963,24 @@ Sitenin görünümü yenilendi; açık ve koyu temada aynı düzen:
 - Giriş, kayıt ve şifre ekranlarında logonun altındaki kurum adı, marka adıyla aynıysa ("dupcii") gösterilmez; birimin kendine özel adı varsa görünmeye devam eder.
 - Giriş ekranının sol panelindeki tanıtım metni güncel özelliklere göre yenilendi: otomatik ve adil nöbet çizelgesi (resmî tatiller dahil), kurallı nöbet değişimi ve eksik personel çağrısı, ekip mesajlaşması ve klinik araçlar, birim verilerinin ayrı tutulması.
 - Birim açma başvurusunda kurum e-postası (saglik.gov.tr) önerisi kaldırıldı; başvuran sık kullandığı e-postayı yazar. Kurum e-postasıyla gelen başvurular inceleme ekranında yine güven işareti alır.
+
+## 138. Birim başvurusunda sorumlu ve davet isteği (5.9.16)
+
+**Başvuran artık birim yöneticisi olmaz.** Onaylanan başvuruda başvuran birimin **sorumlusu (yayıncı)** olarak açılır: duyuru yayımlar, nöbet çizelgesini hazırlar, değişimleri onaylar. Birim yöneticisini her zaman sistem yöneticisi atar (Sistem yönetimi › Birimler › **Yönetici ekle**). Yöneticisi olmayan birimde sistem yöneticisi zaten yönetici yetkisine sahiptir; birime girerek kişi ekleyebilir.
+
+**Sorumlu değilim, birimimi davet edeyim.** Giriş ekranındaki "Biriminiz portalda yok mu?" kutusunda yeni bir satır var: "Sorumlu değil misiniz? **Biriminizi davet edin**". Başvuru ekranı da önce rol sorar: **Birimin sorumlusuyum** ya da **Birimde çalışıyorum**.
+
+Çalışan ne yapar:
+1. E-postasını kodla doğrular.
+2. Hastanesini seçer (ya da yeni hastane yazar), birim adını, sorumlusunun adını ve isterse e-postasını ve telefonunu, kendi adını ve unvanını yazar.
+3. Sorumlunun e-postası yazıldıysa ona hemen "Ekibiniz biriminizi dupcii'de açmak istiyor" e-postası gider. İçindeki bağlantı başvuru formunu hazır doldurur (hastane, birim, sorumlunun adı ve e-postası). Çalışana da aynı bağlantı verilir; **WhatsApp ile gönder** düğmesiyle sorumlusuna iletebilir.
+4. Çalışana bir takip bağlantısı gelir. Bu sayfada kaç kişinin beklediğini görür, sorumluya **haftada bir hatırlatma** gönderir, sorumlunun bilgisini düzeltir ya da isteğinden vazgeçer.
+
+Kurallar:
+- Aynı hastane ve birim için ikinci kişi istek gönderirse yeni kayıt açılmaz, mevcut isteğe eklenir ("2 kişi bekliyor"). Sorumluya giden e-posta güncel sayıyı söyler (yeni kişi geldiğinde en erken 3 günde bir).
+- Sorumluya isteyenlerin adı kısaltılarak gider (ör. "Selin K."); e-postaları ve telefonları gösterilmez.
+- Portalı zaten kullanan birim için istek alınmaz; çalışan o birimin sorumlusundan davet ister.
+- Sorumlu bağlantıyla ya da kendi başına aynı birim için başvurursa başvuru isteğe bağlanır ve isteyenlere "Sorumlunuz başvurdu" e-postası gider. Başvuru reddedilir, silinir ya da geri çekilirse istek yeniden "Sorumlu bekleniyor" olur.
+- Başvuru onaylanınca isteyenler birime **üye** olarak eklenir ve giriş bilgileri e-postayla gider (e-posta ayarı yoksa onay penceresinde geçici şifreleri bir kez görünür).
+- Sistem yönetimi › Başvurular › **Davet istekleri** sekmesinde bekleyen istekler, isteyenlerin iletişim bilgileri ve sorumlu bilgisi görünür. Buradan sorumlunun e-postasını ekleyebilir (davet hemen gider), hatırlatma gönderebilir, isteği kapatabilir ya da silebilirsiniz.
+- Saklama: 180 gün içinde sorumlusu başvurmayan istekler, sonuçlanan ya da kapatılan istekler ise 30 gün sonra kişi bilgileriyle birlikte silinir.

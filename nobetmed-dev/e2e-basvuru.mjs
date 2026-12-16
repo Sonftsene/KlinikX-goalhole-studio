@@ -1,4 +1,5 @@
-// Birim açma başvurusu ve doğrulama (4.16) — uçtan uca.
+// Birim açma başvurusu ve doğrulama (4.16) — uçtan uca. 5.9.16: başvuran sorumlu (yayıncı) olur, birim yöneticisi atanmaz;
+// sorumlu olmayan çalışanın davet isteği (sorumluya hazır bağlantı, +1, birim açılınca üye).
 import { fileURLToPath } from 'node:url'; // Windows'ta da doğru yol (pathname /D:/… verir)
 // e2e-tenant.mjs ve e2e-hastane.mjs SONRASI aynı sitede çalışır (sistem yöneticisi, ana birim ve Dahiliye birimi orada açılır).
 // Ana birime sahte SMTP sunucusu (fake-smtp.py) bağlanır; doğrulama kodları ve bildirim e-postaları oradan okunur. Sonunda ayarlar geri alınır.
@@ -93,9 +94,10 @@ const MAIL_KEYS = ['mail_on', 'mail_from', 'mail_from_name', 'mail_host', 'mail_
 const def = JSON.parse(php(`$t = nm_tenant_default(); nm_tenant_use($t); $o = ['tk' => $t['tkey'], 'unit' => $t['name'], 'hid' => (int)$t['hospital_id'], 'hosp' => m_val('SELECT name FROM hospitals WHERE id = ?', [$t['hospital_id']]), 'mail' => []]; foreach (${JSON.stringify(MAIL_KEYS).replace(/"/g, "'")} as $k) $o['mail'][$k] = setting($k); echo json_encode($o);`));
 const setMail = (kv) => php(`nm_tenant_use(nm_tenant_default()); foreach (json_decode(base64_decode('${Buffer.from(JSON.stringify(kv)).toString('base64')}'), true) as $k => $v) set_setting($k, (string)$v);`);
 
+let r0;
 try {
   // ---- 0) Temiz başlangıç: başvuru kayıtları, ana birime sahte SMTP ----
-  php(`$r = include '${path.join(SITE, 'inc/mod_basvuru.php')}'; ap_ensure(); foreach (['ap_apps', 'ap_votes', 'ap_peer_sent', 'ap_hits', 'ap_blocks'] as $t) m_q("DELETE FROM $t"); ap_cfg_put(['on' => '0', 'doc' => 'optional', 'peer' => '1', 'mail_tkey' => '', 'notice' => '', 'domains' => "saglik.gov.tr\\ngov.tr\\nedu.tr"]); foreach (glob(ap_dir() . '/*.bin') as $f) unlink($f);`);
+  php(`$r = include '${path.join(SITE, 'inc/mod_basvuru.php')}'; ap_ensure(); foreach (['ap_apps', 'ap_votes', 'ap_peer_sent', 'ap_hits', 'ap_blocks', 'ap_reqs', 'ap_req_people'] as $t) m_q("DELETE FROM $t"); ap_cfg_put(['on' => '0', 'doc' => 'optional', 'peer' => '1', 'mail_tkey' => '', 'notice' => '', 'domains' => "saglik.gov.tr\\ngov.tr\\nedu.tr"]); foreach (glob(ap_dir() . '/*.bin') as $f) unlink($f);`);
   setMail({ mail_on: '1', mail_from: 'bildirim@ornek.com', mail_from_name: 'dupcii', mail_host: '127.0.0.1', mail_port: String(port), mail_secure: 'none', mail_user: 'bildirim@ornek.com', mail_pass: 'SmtpSifre1' });
   const sa = JSON.parse(php(`$u = m_one('SELECT id, email, totp_secret FROM superadmins WHERE totp_on = 1'); $u['last'] = (int)m_setting('totp_last_' . $u['id'], '0'); echo json_encode($u);`));
   const SA = await ctx('sistem');
@@ -120,14 +122,69 @@ try {
   if (!L.cfg.mail_src) fail('e-posta gönderen birim bulunamadı');
   step('sistem yöneticisi başvuruları açtı; e-postalar ana birimin e-posta ayarıyla gidiyor: ' + L.cfg.mail_src);
 
-  // ---- 3) Başvuran (telefon): e-posta kodu → bilgiler → belge → gönder ----
+  // ---- 3a) Sorumlu olmayan hemşire: "Birimimi davet et" ----
+  const EM1 = 'deniz.ornek@saglik.gov.tr';
+  const NH = await fresh('hemsire', true);
+  await NH.p.locator('.ap-cta [data-act=ap-open-req]').click();
+  await NH.p.locator('[data-form=ap-email]').waitFor();
+  if (!/Birimimi davet et/.test(await NH.p.textContent('.auth-box'))) fail('davet isteği ekranı açılmadı');
+  const NE1 = 'selin.kaya@ornek.com';
+  await NH.p.fill('[data-form=ap-email] [name=email]', NE1);
+  await NH.p.click('[data-form=ap-email] button[type=submit]');
+  await NH.p.locator('[data-form=ap-code]').waitFor();
+  const nCode = ((await waitMail(NE1, /Doğrulama kodu/)).subject.match(/(\d{6})/) || [])[1];
+  await NH.p.fill('[data-form=ap-code] [name=code]', nCode);
+  await NH.p.click('[data-form=ap-code] button[type=submit]');
+  await NH.p.locator('[data-form=rq-submit]').waitFor();
+  await NH.p.fill('#apHq', def.hosp.slice(0, 5));
+  await NH.p.locator(`[data-act=ap-hpick][data-id="${def.hid}"]`).click();
+  await NH.p.fill('#apForm [name=unit_name]', 'Kardiyoloji');
+  await NH.p.fill('#apForm [name=lead_name]', 'Deniz Örnek');
+  await NH.p.fill('#apForm [name=lead_email]', NE1);
+  await NH.p.fill('#apForm [name=name]', 'Selin Kaya');
+  await NH.p.fill('#apForm [name=title]', 'Hemşire');
+  await NH.p.check('#apForm [name=kvkk]');
+  await NH.p.click('#apForm button[type=submit]');
+  await NH.p.getByText('sizinkiyle aynı olamaz').first().waitFor();
+  await NH.p.fill('#apForm [name=lead_email]', EM1);
+  await NH.p.screenshot({ path: path.join(OUT, 'rq-form.png'), fullPage: true });
+  await NH.p.click('#apForm button[type=submit]');
+  await NH.p.getByText('İsteğiniz alındı').first().waitFor();
+  const share = await NH.p.inputValue('.auth-box input[readonly]');
+  if (!/#\/basvuru\/davet\/[A-Za-z0-9_-]{20,}/.test(share)) fail('sorumluya iletilecek bağlantı yok: ' + share);
+  if (!(await NH.p.locator('a[href^="https://wa.me/?text="]').count())) fail('WhatsApp ile gönder düğmesi yok');
+  await NH.p.screenshot({ path: path.join(OUT, 'rq-done.png'), fullPage: true });
+  const leadMail = await waitMail(EM1, /açmak istiyor/);
+  if (!leadMail.text.includes('Selin K.') || /selin\.kaya/.test(leadMail.text)) fail('sorumluya giden e-postada ad kısaltılmadı ya da e-posta göründü');
+  const invTok = (leadMail.text.match(/#\/basvuru\/davet\/([A-Za-z0-9_-]+)/) || [])[1];
+  if (!invTok || !share.endsWith(invTok)) fail('sorumlu e-postasındaki bağlantı ile paylaşılan bağlantı farklı');
+  const nTok = ((await waitMail(NE1, /davet isteğiniz alındı/i)).text.match(/#\/basvuru\/istek\/([A-Za-z0-9_-]+)/) || [])[1];
+  if (!nTok) fail('isteyene takip bağlantısı gitmedi');
+  await waitMail(sa.email, /davet isteği/i);
+  // İkinci hemşire aynı birim (farklı yazım): yeni kayıt açılmaz, +1
+  const N2 = await fresh('hemsire2');
+  const NE2 = 'mert.kaya@ornek.com';
+  await apiCall(N2.p, 'apply.code', { email: NE2 });
+  await apiCall(N2.p, 'apply.verify', { code: ((await waitMail(NE2, /Doğrulama kodu/)).subject.match(/(\d{6})/) || [])[1] });
+  if (!/^409/.test(await apiErr(N2.p, 'apply.req', { hospital_id: def.hid, unit_name: def.unit, lead_name: 'Biri', name: 'Mert Kaya', title: 'Hemşire', kvkk: true }))) fail('portalı kullanan birim için davet isteği alındı');
+  r0 = await apiCall(N2.p, 'apply.req', { hospital_id: def.hid, unit_name: 'Kardiyoloji Servisi', lead_name: 'Deniz Örnek', name: 'Mert Kaya', title: 'Hemşire', phone: '05003334455', kvkk: true });
+  if (!r0.joined || r0.n !== 2 || r0.lead_mailed) fail('aynı birim için ikinci istek +1 olmadı: ' + JSON.stringify(r0));
+  await NH.p.goto(BASE + '#/basvuru/istek/' + nTok); await NH.p.reload();
+  await NH.p.getByText('2 kişi bekliyor').first().waitFor();
+  if (!(await NH.p.locator('[data-act=rq-remind][disabled]').count())) fail('hatırlatma düğmesi haftada bir sınırına uymuyor');
+  if (!/^429/.test(await apiErr(NH.p, 'apply.req.remind', { token: nTok }))) fail('7 gün dolmadan hatırlatma gitti');
+  await NH.p.screenshot({ path: path.join(OUT, 'rq-status.png'), fullPage: true });
+  step('davet isteği: hemşire (telefon) birimini ve sorumlusunu yazdı (kendi e-postası sorumlu olamaz); sorumluya kısaltılmış adla hazır başvuru bağlantısı, isteyene takip bağlantısı, sistem yöneticisine haber; aynı birim için ikinci istek +1 (2 kişi), portalı kullanan birime istek yok, hatırlatma haftada bir');
+
+  // ---- 3) Sorumlu (telefon) davet bağlantısıyla: e-posta kodu → bilgiler (hazır) → belge → gönder ----
   const P = await fresh('basvuran', true);
-  await P.p.locator('.ap-cta [data-act=ap-open]').click();
+  await P.p.goto(BASE + '#/basvuru/davet/' + invTok); await P.p.reload();
   await P.p.locator('[data-form=ap-email]').waitFor();
+  if (!/Ekibiniz sizi bekliyor/.test(await P.p.textContent('.auth-box'))) fail('davet bağlantısında ekip bilgisi yok');
+  if ((await P.p.inputValue('[data-form=ap-email] [name=email]')) !== EM1) fail('sorumlunun e-postası hazır gelmedi');
   if (!/1-2 iş günü/.test(await P.p.textContent('.auth-box'))) fail('formda sistem yöneticisinin notu yok');
   if (!/^409/.test(await apiErr(P.p, 'apply.code', { email: 'ayse@test.com' }))) fail('kayıtlı e-postayla başvuru başladı');
   if (!/^401/.test(await apiErr(P.p, 'apply.submit', { name: 'Kimse Yok', unit_name: 'X' }))) fail('e-posta doğrulanmadan başvuru gönderildi');
-  const EM1 = 'deniz.ornek@saglik.gov.tr';
   await P.p.fill('[data-form=ap-email] [name=email]', EM1);
   await P.p.click('[data-form=ap-email] button[type=submit]');
   await P.p.locator('[data-form=ap-code]').waitFor();
@@ -141,6 +198,7 @@ try {
   await P.p.fill('[data-form=ap-code] [name=code]', code);
   await P.p.click('[data-form=ap-code] button[type=submit]');
   await P.p.locator('#apForm').waitFor();
+  if ((await P.p.inputValue('#apForm [name=unit_name]')) !== 'Kardiyoloji' || (await P.p.inputValue('#apForm [name=name]')) !== 'Deniz Örnek') fail('davetteki birim ve ad forma hazır gelmedi');
   await P.p.fill('#apHq', def.hosp.slice(0, 5));
   await P.p.locator(`[data-act=ap-hpick][data-id="${def.hid}"]`).click();
   await P.p.locator('#apUnits .mk-box').waitFor();
@@ -166,6 +224,8 @@ try {
   const got = await waitMail(EM1, /başvurunuz alındı/i);
   if (!got.text.includes('#/basvuru/' + tok1)) fail('başvurana takip bağlantısı gitmedi');
   await waitMail(sa.email, /Yeni birim başvurusu/);
+  await waitMail(NE1, /Sorumlunuz birim için başvurdu/);
+  await waitMail(NE2, /Sorumlunuz birim için başvurdu/);
   const bins = fs.readdirSync(path.join(SITE, 'data/merkez/basvuru')).filter((f) => f.endsWith('.bin'));
   if (bins.length !== 1) fail('belge kaydedilmedi');
   else if (fs.readFileSync(path.join(SITE, 'data/merkez/basvuru', bins[0])).subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) fail('belge şifrelenmeden saklandı');
@@ -192,6 +252,8 @@ try {
   if (r.dup !== def.unit) fail('aynı hastanede aynı adlı birim için uyarı verilmedi: ' + JSON.stringify(r));
   r = await apiCall(Q.p, 'apply.submit', { declare: true, kvkk: true, title: 'Hemşire', duty: 'Birimde görevliyim (yönetici değilim)', phone: '05001112244', hospital_id: def.hid, unit_name: def.unit + ' Servisi', name: 'Bir Kişi', dup_ok: true });
   const tok2 = r.token;
+  let rq1 = await apiCall(NH.p, 'apply.req.status', { token: nTok });
+  if (rq1.req.status !== 'applied') fail('sorumlu başvurunca istek “başvurdu” olmadı: ' + rq1.req.status);
   if (!tok2) fail('kopya uyarısından sonra başvuru gönderilemedi');
   const B = await fresh('bot');
   r = await apiCall(B.p, 'apply.code', { email: 'bot@ornek.com', website: 'http://spam' });
@@ -241,7 +303,7 @@ try {
   if (!/^401/.test(await apiErr(A.p, 'sa.apply.list'))) fail('birim yöneticisi başvuru listesini açabildi');
   await SA.p.goto(BASE); await SA.p.waitForFunction(() => typeof S !== 'undefined' && S.sa);
   await SA.p.waitForFunction(() => document.querySelector('#sysApN') && document.querySelector('#sysApN').textContent === '2');
-  await SA.p.locator('[data-act=sys-tab][data-t=basvuru]').click();
+  await SA.p.locator('.sys-tabs [data-act=sys-tab][data-t=basvuru]').click();
   await SA.p.locator('.ap-card').first().waitFor();
   await SA.p.screenshot({ path: path.join(OUT, 'ap-sa.png'), fullPage: true });
   step('sistem yöneticisi: işaretler (doğrulanmış kurumsal e-posta + hastaneden teyit + belge = güçlü; kişisel e-posta + kopya birim + “tanımıyorum” = dikkat), belge yalnız ona açılıyor, sekmede bekleyen sayısı');
@@ -271,14 +333,18 @@ try {
   if (!/^409/.test(await apiErr(Q.p, 'apply.withdraw', { token: tok2 }))) fail('reddedilen başvuru geri çekilebildi');
   step('ret: gerekçe başvurana e-postayla ve durum sayfasında');
 
-  // ---- 9) Onay → hastane içinde yeni birim + başvuran yönetici ----
-  await SA.p.locator('[data-act=sys-tab][data-t=basvuru]').click();
+  // ---- 9) Onay → hastane içinde yeni birim + başvuran sorumlu (yayıncı) + davet edenler üye; birim yöneticisi yok ----
+  await SA.p.locator('.sys-tabs [data-act=sys-tab][data-t=basvuru]').click();
   await SA.p.locator(`[data-act=aps-ok][data-id="${id1}"]`).click();
   await SA.p.locator('#apOkF').waitFor();
   if ((await SA.p.inputValue('#apOkF [name=hospital_id]')) !== String(def.hid)) fail('onay penceresinde hastane seçili gelmedi');
+  if (!/Davet eden 2 kişi/.test(await SA.p.textContent('.modal'))) fail('onay penceresinde davet eden ekip yazmıyor');
   await SA.p.fill('#apOkF [name=msg]', 'Hoş geldiniz.');
   await SA.p.click('.modal button[form=apOkF]');
   await SA.p.getByText('Birim açıldı').first().waitFor();
+  if (!/Üye olarak eklenen ekip \(2\)/.test(await SA.p.textContent('.modal'))) fail('onay sonucunda eklenen ekip listelenmedi');
+  await SA.p.screenshot({ path: path.join(OUT, 'ap-onay-sa.png') });
+  await SA.p.locator('.modal [data-close]').last().click();
   const cred = await waitMail(EM1, /hesabınız oluşturuldu/i);
   const pw = (cred.text.match(/Geçici şifre: (\S+)/) || [])[1];
   if (!pw) fail('giriş bilgileri e-postası gelmedi');
@@ -288,24 +354,56 @@ try {
   const K = await ctx('kardiyoloji', true);
   await login(K.p, EM1, pw);
   const me = await K.p.evaluate(() => [S.me.role, S.me.must_change, S.settings.org_name]);
-  if (me[0] !== 'admin' || !me[1]) fail('başvuran birim yöneticisi olarak açılmadı: ' + me);
+  if (me[0] !== 'editor' || !me[1]) fail('başvuran sorumlu (yayıncı) olarak açılmadı: ' + me);
+  const roles = JSON.parse(php(`$t = nm_tenant_by_key('${nt.tkey}'); nm_tenant_use($t); echo json_encode(array_column(all('SELECT email, role FROM users ORDER BY id'), 'role', 'email'));`));
+  if (Object.values(roles).includes('admin')) fail('yeni birimde kendiliğinden birim yöneticisi oluştu: ' + JSON.stringify(roles));
+  if (roles[NE1] !== 'member' || roles[NE2] !== 'member') fail('davet edenler üye olarak eklenmedi: ' + JSON.stringify(roles));
+  const pw2 = ((await waitMail(NE2, /hesabınız oluşturuldu/i)).text.match(/Geçici şifre: (\S+)/) || [])[1];
+  await waitMail(NE1, /hesabınız oluşturuldu/i);
+  const M2 = await ctx('uye');
+  await login(M2.p, NE2, pw2);
+  if ((await M2.p.evaluate(() => S.me.role)) !== 'member') fail('davet eden üye olarak giremedi');
+  rq1 = await apiCall(NH.p, 'apply.req.status', { token: nTok });
+  if (rq1.req.status !== 'done' || !rq1.req.link) fail('istek sayfasında birim açıldı görünmüyor');
   await openStatus(P.p, tok1);
   await P.p.getByText('Onaylandı').first().waitFor();
   if (!(await P.p.locator('a.btn.primary[href*="?b="]').count())) fail('durum sayfasında birime giriş bağlantısı yok');
   if (!/Hoş geldiniz/.test(await P.p.textContent('.auth-box'))) fail('onay notu durum sayfasında yok');
   if (!/^409/.test(await apiErr(SA.p, 'sa.apply.approve', { id: id1 }))) fail('aynı başvuru iki kez onaylandı');
   await P.p.screenshot({ path: path.join(OUT, 'ap-onay.png'), fullPage: true });
-  step('onay: aynı hastanede “Kardiyoloji” birimi açıldı, başvuran birim yöneticisi (geçici şifre e-postayla, ilk girişte değişir); belge silindi; durum sayfasında giriş bağlantısı');
+  step('onay: aynı hastanede “Kardiyoloji” birimi açıldı, başvuran sorumlu / yayıncı (geçici şifre e-postayla, ilk girişte değişir), birim yöneticisi atanmadı; davet eden 2 hemşire üye olarak eklendi ve girebiliyor; belge silindi; durum sayfalarında giriş bağlantısı');
 
   // ---- 10) Yeni hastane, geri çekme, geçersiz + engel ----
+  const N3 = await fresh('hemsire3');
+  await apiCall(N3.p, 'apply.code', { email: 'ece.acil@ornek.com' });
+  await apiCall(N3.p, 'apply.verify', { code: ((await waitMail('ece.acil@ornek.com', /Doğrulama kodu/)).subject.match(/(\d{6})/) || [])[1] });
+  const r3q = await apiCall(N3.p, 'apply.req', { hospital_id: 0, hospital_name: 'Örnek Şehir Hastanesi', city: 'Ankara', unit_name: 'Acil Servis', lead_name: 'Ali Yeni', name: 'Ece Acil', title: 'Hemşire', kvkk: true });
+  if (r3q.lead_mailed) fail('e-postası olmayan sorumluya e-posta gitti');
   const R3 = await fresh('yeni');
   r = await applyApi(R3.p, 'ali.yeni@ornek.edu.tr', { hospital_id: 0, hospital_name: 'Örnek Şehir Hastanesi', city: 'Ankara', unit_name: 'Acil Servis', name: 'Ali Yeni' });
   if (!r.token) fail('yeni hastane için başvuru gönderilemedi');
+  if ((await apiCall(N3.p, 'apply.req.status', { token: r3q.token })).req.status !== 'applied') fail('bağlantısız başvuru aynı birimdeki isteğe bağlanmadı');
   await openStatus(R3.p, r.token);
   await R3.p.locator('[data-act=ap-withdraw]').click();
   await R3.p.click('.modal [data-ok]');
   await R3.p.getByText('Başvurunuz silindi').first().waitFor();
   if (+php(`$r = include '${path.join(SITE, 'inc/mod_basvuru.php')}'; echo m_val("SELECT COUNT(*) FROM ap_apps WHERE email = 'ali.yeni@ornek.edu.tr'");`) !== 0) fail('geri çekilen başvuru silinmedi');
+  if ((await apiCall(N3.p, 'apply.req.status', { token: r3q.token })).req.status !== 'open') fail('sorumlu başvurusunu geri çekince istek yeniden açılmadı');
+  // Sistem yöneticisi: Davet istekleri sekmesi, sorumluya e-posta ekleme
+  await SA.p.locator('[data-act=aps-f][data-f=reqs]').click();
+  await SA.p.getByText('Acil Servis').first().waitFor();
+  await SA.p.screenshot({ path: path.join(OUT, 'rq-sa.png'), fullPage: true });
+  const RL = await apiCall(SA.p, 'sa.apply.reqs');
+  const rr = RL.items.find((x) => x.unit === 'Acil Servis');
+  if (!rr || rr.people.length !== 1 || rr.people[0].email !== 'ece.acil@ornek.com') fail('sistem yöneticisi davet isteğini göremedi');
+  if (RL.items.some((x) => x.unit === 'Kardiyoloji')) fail('sonuçlanan istek hâlâ bekleyenlerde');
+  const o = await apiCall(SA.p, 'sa.apply.req', { id: rr.id, act: 'lead', lead_name: 'Ali Yeni', lead_email: 'ali.sorumlu@ornek.edu.tr' });
+  if (!o.mailed) fail('sistem yöneticisi sorumlu e-postası ekleyince davet gitmedi');
+  await waitMail('ali.sorumlu@ornek.edu.tr', /açmak istiyor/);
+  await apiCall(SA.p, 'sa.apply.req', { id: rr.id, act: 'close', msg: 'Hastane teyit edilemedi.' });
+  await waitMail('ece.acil@ornek.com', /isteğiniz kapatıldı/i);
+  if ((await apiCall(N3.p, 'apply.req.status', { token: r3q.token })).req.status !== 'closed') fail('kapatılan istek kapanmadı');
+  step('davet isteği: sorumlu bağlantısız başvursa da aynı birimdeki isteğe bağlandı, başvurusunu geri çekince istek yeniden “sorumlu bekleniyor” oldu; sistem yöneticisi Davet istekleri sekmesinde gördü, sorumlu e-postası ekleyince davet gitti, kapatınca isteyene haber gitti');
   const S4 = await fresh('sahte');
   r = await applyApi(S4.p, 'sahte@ornek.com', { hospital_id: 0, hospital_name: 'Olmayan Hastane Adı', city: 'Yok', unit_name: 'Deneme', name: 'Sahte Kişi' });
   L = await apiCall(SA.p, 'sa.apply.list', { filter: 'open' });
@@ -318,11 +416,13 @@ try {
   // ---- 11) Saklama süresi: 90 günü geçen ret kaydı silinir ----
   php(`$r = include '${path.join(SITE, 'inc/mod_basvuru.php')}'; m_q("UPDATE ap_apps SET decided_at = '2000-01-01 00:00:00' WHERE status IN ('rejected', 'spam')"); ap_gc(true);`);
   if (+php(`$r = include '${path.join(SITE, 'inc/mod_basvuru.php')}'; echo m_val("SELECT COUNT(*) FROM ap_apps WHERE status IN ('rejected', 'spam')");`) !== 0) fail('eski ret kayıtları silinmedi');
+  php(`$r = include '${path.join(SITE, 'inc/mod_basvuru.php')}'; m_q("UPDATE ap_reqs SET updated_at = '2000-01-01 00:00:00'"); ap_gc(true);`);
+  if (+php(`$r = include '${path.join(SITE, 'inc/mod_basvuru.php')}'; echo m_val('SELECT COUNT(*) FROM ap_reqs') + m_val('SELECT COUNT(*) FROM ap_req_people');`) !== 0) fail('eski davet istekleri silinmedi');
   L = await apiCall(SA.p, 'sa.apply.list', { filter: 'all' });
   if (L.items.length !== 1 || L.items[0].status !== 'approved') fail('saklama sonrası liste hatalı');
   const aud = await apiCall(SA.p, 'sa.audit');
   if (!aud.items.some((x) => x.action === 'apply.approve')) fail('onay sistem günlüğüne yazılmadı');
-  step('saklama: 90 günü geçen ret / geçersiz kayıtlar silindi; onay sistem günlüğünde');
+  step('saklama: 90 günü geçen ret / geçersiz kayıtlar ve süresi dolan davet istekleri silindi; onay sistem günlüğünde');
 } catch (e) {
   fail('beklenmeyen hata: ' + (e.stack || e.message));
 } finally {

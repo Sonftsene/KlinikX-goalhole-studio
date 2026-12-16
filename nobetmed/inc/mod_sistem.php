@@ -311,8 +311,9 @@ function a_sa_tenant_admin(): void
  * Birime yönetici hesabı açar (birim yöneticisi ekleme ve onaylanan birim başvurusu ortak yolu).
  * Bu istekte veritabanı henüz açılmamış olmalı: yalnız hedef birimin veritabanı açılır.
  */
-function sa_make_admin(array $sa, array $t, string $name, string $email, string $copyMail, bool $sendEmail): array
+function sa_make_admin(array $sa, array $t, string $name, string $email, string $copyMail, bool $sendEmail, string $role = 'admin'): array
 {
+    $role = in_array($role, ['admin', 'editor'], true) ? $role : 'admin';
     $mailCfg = [];
     if ($copyMail !== '' && ($src = nm_tenant_by_key($copyMail)) && ($p = nm_tenant_peek($src))) {
         try { foreach ($p->query("SELECT k, v FROM settings WHERE k LIKE 'mail\\_%' ESCAPE '\\'")->fetchAll() as $r) $mailCfg[$r['k']] = (string)$r['v']; } catch (Throwable $e) { $mailCfg = []; }
@@ -322,7 +323,8 @@ function sa_make_admin(array $sa, array $t, string $name, string $email, string 
     $pw = random_token(9);
     $titleId = val('SELECT id FROM titles ORDER BY sort, id LIMIT 1');
     q('INSERT INTO users (name, email, password_hash, title_id, role, status, created_at, must_change) VALUES (?, ?, ?, ?, ?, ?, ?, 1)',
-        [$name, $email, password_hash($pw, PASSWORD_DEFAULT), $titleId ?: null, 'admin', 'active', now()]);
+        [$name, $email, password_hash($pw, PASSWORD_DEFAULT), $titleId ?: null, $role, 'active', now()]);
+    if (function_exists('default_notify_mode')) q('UPDATE users SET notify_mode = ? WHERE id = ?', [default_notify_mode(), insert_id()]);
     nm_dir_put($email);
     if ((string)setting('org_name', '') === '' || setting('org_name', 'Klinik Portalı') === 'Klinik Portalı') {
         $h = m_one('SELECT name FROM hospitals WHERE id = ?', [(int)$t['hospital_id']]);
@@ -330,8 +332,8 @@ function sa_make_admin(array $sa, array $t, string $name, string $email, string 
     }
     foreach ($mailCfg as $k => $v) set_setting($k, $v);
     if (m_setting('site_url') !== '') set_setting('site_url', m_setting('site_url'));
-    audit(['id' => null, 'name' => 'Sistem yöneticisi'], 'user.create', $name, 'Birim yöneticisi (sistem yönetiminden)');
-    sa_audit($sa, 'tenant.admin', $t['name'], $email);
+    audit(['id' => null, 'name' => 'Sistem yöneticisi'], 'user.create', $name, $role === 'admin' ? 'Birim yöneticisi (sistem yönetiminden)' : 'Sorumlu / yayıncı (birim başvurusundan)');
+    sa_audit($sa, $role === 'admin' ? 'tenant.admin' : 'tenant.lead', $t['name'], $email);
     $mailed = 0;
     if ($sendEmail && function_exists('send_credentials')) $mailed = send_credentials(['name' => $name, 'email' => $email], $pw, true);
     return ['password' => $pw, 'mailed' => $mailed, 'link' => sa_tenant_out(m_one('SELECT t.*, h.name AS hospital_name, h.status AS hospital_status FROM tenants t JOIN hospitals h ON h.id = t.hospital_id WHERE t.id = ?', [(int)$t['id']]))['link']];
