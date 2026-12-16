@@ -1984,3 +1984,12 @@ Kurallar:
 - Başvuru onaylanınca isteyenler birime **üye** olarak eklenir ve giriş bilgileri e-postayla gider (e-posta ayarı yoksa onay penceresinde geçici şifreleri bir kez görünür).
 - Sistem yönetimi › Başvurular › **Davet istekleri** sekmesinde bekleyen istekler, isteyenlerin iletişim bilgileri ve sorumlu bilgisi görünür. Buradan sorumlunun e-postasını ekleyebilir (davet hemen gider), hatırlatma gönderebilir, isteği kapatabilir ya da silebilirsiniz.
 - Saklama: 180 gün içinde sorumlusu başvurmayan istekler, sonuçlanan ya da kapatılan istekler ise 30 gün sonra kişi bilgileriyle birlikte silinir.
+
+## 139. Sorumlu ekibini davet eder ve üyelik onaylar (5.9.17)
+
+Birimin sorumlusu (yayıncı) artık birim yöneticisi beklemeden ekibini kurabilir. Ana sayfasında **Ekibiniz** kartı çıkar:
+- **Kişiye davet:** Ad, unvan ve isteğe bağlı e-posta yazılır. Kişiye özel bağlantı oluşur (60 gün geçerli, bir kez kullanılır); e-posta yazıldıysa davet e-postayla da gider, bağlantı WhatsApp'tan da gönderilebilir.
+- **QR ile kayıt** ve **Listeden davet et:** Yöneticinin Kullanıcılar sayfasındaki aynı araçlar.
+- **Üyelik başvuruları:** Bekleyen kayıtlar kartta listelenir; **Onayla** deyince kişiye "Üyeliğiniz onaylandı" e-postası gider, **Reddet** deyince bekleyen kayıt silinir (kişi isterse yeniden kayıt olur). Yeni başvuru sorumluya da bildirilir.
+
+Sınırlar: sorumlu yalnız **üye** ekler. Kullanıcılar sayfasına giremez, kimseye yetki ya da rol veremez, var olan hesapları düzenleyemez veya silemez; bunlar birim yöneticisinindir. Birim yöneticisini sistem yöneticisi atar.

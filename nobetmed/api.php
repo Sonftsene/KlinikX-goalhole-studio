@@ -245,6 +245,8 @@ $routes = [
     'invites.candidates' => 'a_invites_candidates',
     'invites.personal' => 'a_invites_personal',
     'invites.revoke' => 'a_invites_revoke',
+    'staff.pending' => 'a_staff_pending',
+    'staff.decide' => 'a_staff_decide',
     'invite.get' => 'a_invite_get',
     'attachments.text' => 'a_attachments_text',
     'passkey.reg.begin' => 'a_passkey_reg_begin',
@@ -583,6 +585,7 @@ function counts_for(array $me): array
         'saved' => (int)val('SELECT COUNT(*) FROM saves WHERE user_id = ?', [$me['id']]),
         'pending_posts' => is_post_manager($me) ? (int)val("SELECT COUNT(*) FROM posts WHERE status = 'pending'") : 0,
         'pending_users' => is_admin($me) ? (int)val("SELECT COUNT(*) FROM users WHERE status = 'pending'") + (function_exists('tm_incoming_count') ? tm_incoming_count() : 0) : 0,
+        'staff_pending' => ($me['role'] ?? '') === 'editor' && function_exists('staff_pending_count') ? staff_pending_count($me) : 0,
         'notif_unread' => (int)val('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND read_at IS NULL', [$me['id']]),
     ];
 }

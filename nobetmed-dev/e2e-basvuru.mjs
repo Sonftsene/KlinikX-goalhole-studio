@@ -373,6 +373,35 @@ try {
   await P.p.screenshot({ path: path.join(OUT, 'ap-onay.png'), fullPage: true });
   step('onay: aynı hastanede “Kardiyoloji” birimi açıldı, başvuran sorumlu / yayıncı (geçici şifre e-postayla, ilk girişte değişir), birim yöneticisi atanmadı; davet eden 2 hemşire üye olarak eklendi ve girebiliyor; belge silindi; durum sayfalarında giriş bağlantısı');
 
+  // ---- 9b) Sorumlu (yayıncı) ekibini davet eder, üyelik başvurusunu onaylar / reddeder; yetki veremez (5.9.17) ----
+  await apiCall(K.p, 'me.password', { password: 'SorumluSifre77' });
+  await apiCall(M2.p, 'me.password', { password: 'UyeSifre7788' });
+  const gi = await apiCall(K.p, 'invites.general', { days: 30 });
+  if (!gi.invite || !/\?davet=/.test(gi.invite.url) || gi.invite.role !== 'member') fail('sorumlu QR davet oluşturamadı');
+  const pi = await apiCall(K.p, 'invites.personal', { people: [{ name: 'Can Davetli', email: 'can.davetli@ornek.com' }] });
+  if (pi.items.length !== 1 || pi.items[0].role !== 'member') fail('sorumlu kişiye davet oluşturamadı');
+  const addPending = (n, e) => +php(`$t = nm_tenant_by_key('${nt.tkey}'); nm_tenant_use($t); q("INSERT INTO users (name, email, password_hash, role, status, created_at) VALUES (?, ?, ?, 'member', 'pending', ?)", ['${n}', '${e}', password_hash('Bekle1234', PASSWORD_DEFAULT), now()]); nm_dir_put('${e}'); echo insert_id();`);
+  const pOk = addPending('Ece Bekler', 'ece.bekler@ornek.com');
+  const pNo = addPending('Okan Red', 'okan.red@ornek.com');
+  await K.p.reload(); await K.p.waitForFunction(() => typeof S !== 'undefined' && S.me && S.counts);
+  if ((await K.p.evaluate(() => S.counts.staff_pending)) !== 2) fail('sorumluda bekleyen üyelik sayısı yok');
+  await K.p.locator('[data-card=team-lead] [data-act=tm-ok]').first().waitFor();
+  await K.p.locator('[data-card=team-lead]').scrollIntoViewIfNeeded();
+  await K.p.screenshot({ path: path.join(OUT, 'tm-card.png') });
+  await K.p.locator(`[data-act=tm-ok][data-id="${pOk}"]`).click();
+  await K.p.getByText('Üyelik onaylandı').first().waitFor();
+  await K.p.locator(`[data-act=tm-no][data-id="${pNo}"]`).click();
+  await K.p.click('.modal [data-ok]');
+  await K.p.getByText('Başvuru reddedildi').first().waitFor();
+  const st = JSON.parse(php(`$t = nm_tenant_by_key('${nt.tkey}'); nm_tenant_use($t); echo json_encode([val('SELECT status FROM users WHERE id = ?', [${pOk}]), val('SELECT COUNT(*) FROM users WHERE id = ?', [${pNo}]), (bool)nm_dir_find('okan.red@ornek.com')]);`));
+  if (st[0] !== 'active' || +st[1] !== 0 || st[2]) fail('onay / ret uygulanmadı: ' + JSON.stringify(st));
+  await waitMail('ece.bekler@ornek.com', /Üyeliğiniz onaylandı/);
+  if (!/^403/.test(await apiErr(K.p, 'admin.users'))) fail('sorumlu kullanıcı yönetimine erişti');
+  if (!/^403/.test(await apiErr(K.p, 'admin.user.save', { name: 'Yeni Yonetici', email: 'yy@ornek.com', role: 'admin', status: 'active' }))) fail('sorumlu yönetici hesabı açabildi');
+  if (!/^403/.test(await apiErr(M2.p, 'invites.general', { days: 30 }))) fail('üye davet oluşturabildi');
+  if (!/^403/.test(await apiErr(M2.p, 'staff.pending'))) fail('üye bekleyen başvuruları görebildi');
+  step('sorumlu (yayıncı): QR ve kişiye davet oluşturdu (yalnız üye), ana sayfadaki “Ekibiniz” kartında bekleyen 2 başvurudan birini onayladı (kişiye e-posta), birini reddetti (hesap silindi); kullanıcı yönetimi ve yönetici açma yine kapalı; üye davet edemiyor');
+
   // ---- 10) Yeni hastane, geri çekme, geçersiz + engel ----
   const N3 = await fresh('hemsire3');
   await apiCall(N3.p, 'apply.code', { email: 'ece.acil@ornek.com' });

@@ -419,6 +419,10 @@ function notify_pending_user(array $u): int
     $admins = active_users_sql("AND role = 'admin'");
     $subject = 'Yeni üyelik başvurusu: ' . $u['name'];
     $lines = [$u['name'] . ' (' . $u['email'] . ') portala katılmak için başvurdu.'];
+    // Sorumlular (yayıncı) da üye onaylar (5.9.17): ana sayfadaki "Ekibiniz" kartına yönlendirilir
+    $leads = active_users_sql("AND role = 'editor'");
+    if ($leads) notify_users($leads, 'pending_user', $subject, $u['email'], '#/', ['subject' => $subject, 'heading' => 'Yeni üyelik başvurusu',
+        'lines' => array_merge($lines, ['Ana sayfadaki “Ekibiniz” kartından onaylayabilir ya da reddedebilirsiniz.']), 'button' => 'Başvuruyu incele']);
     // Yöneticisi olmayan birim (5.9.3): başvuru sistem yöneticisine e-postayla bildirilir; Sistem yönetimi › Birime gir › Kullanıcılar
     if (!$admins && function_exists('nm_sa_mail_rows') && ($sa = nm_sa_mail_rows())) {
         $org = (string)setting('org_name', '');

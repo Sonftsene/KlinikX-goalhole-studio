@@ -1353,6 +1353,50 @@ function showInviteLinks(m, list, mailed) {
   });
 }
 
+/* Sorumlu (yayıncı): ekibini davet eder, üyelik başvurularını onaylar (5.9.17). Yönetici bunları Kullanıcılar sayfasında yapar. */
+NM_EXT.audit['user.reject'] = 'Üyelik başvurusunu reddetti';
+NM_EXT.homeCards.push({
+  id: 'team-lead', title: 'Ekibiniz', icon: 'users', order: 3, place: 'top',
+  visible: () => !!S.me && S.me.role === 'editor' && !window.NM_DEMO_API,
+  render: (el) => teamCard(el),
+});
+async function teamCard(el) {
+  let L = [];
+  if ((S.counts.staff_pending || 0) > 0) { try { L = (await api('staff.pending')).items; } catch (e) { L = []; } }
+  setHTML(el, html`<div class="card"><div class="card-head"><div><h3>${icon('users', 'sm')} Ekibiniz</h3>
+      <div class="tiny faint">Birimin sorumlusu olarak ekibinizi davet edebilir ve üyelik başvurularını onaylayabilirsiniz. Davetle gelenler üye olur; yetki ve rol değişikliğini birim yöneticisi yapar.</div></div></div>
+    ${L.length ? html`<div class="list">${L.map((u) => html`<div class="list-row ap-peer"><div class="grow" style="min-width:0"><div class="lr-t">${u.name}${u.title ? html` <span class="faint">· ${u.title}</span>` : ''}</div>
+        <div class="lr-s ellipsis">${u.email} · ${fmtRel(u.created_at)} katılmak istedi</div></div>
+      <div class="row" style="gap:6px"><button class="btn sm primary" data-act="tm-ok" data-id="${u.id}">${icon('check', 'sm')}<span>Onayla</span></button>
+        <button class="btn sm" data-act="tm-no" data-id="${u.id}" data-n="${u.name}">Reddet</button></div></div>`)}</div>` : ''}
+    <div class="card-pad row wrap" style="gap:8px"><button class="btn" data-act="tm-inv">${icon('send', 'sm')}Kişiye davet</button>
+      <button class="btn" data-act="inv-qr">${icon('qr', 'sm')}QR ile kayıt</button>
+      <button class="btn" data-act="inv-roster">${icon('table', 'sm')}Listeden davet et</button></div></div>`);
+}
+function teamRedraw() { const el = document.querySelector('[data-card="team-lead"]'); if (el) teamCard(el); }
+ACT['tm-ok'] = (el) => busy(el, async () => {
+  try { const r = await api('staff.decide', { id: +el.dataset.id, act: 'approve' }); S.counts.staff_pending = r.pending; toast('Üyelik onaylandı'); teamRedraw(); } catch (e) { toast(e.message, 'err'); }
+});
+ACT['tm-no'] = async (el) => {
+  if (!(await confirmDialog({ title: 'Başvuru reddedilsin mi?', text: `${el.dataset.n} adlı kişinin üyelik başvurusu silinir. Kişi isterse yeniden kayıt olabilir.`, ok: 'Reddet', danger: true }))) return;
+  try { const r = await api('staff.decide', { id: +el.dataset.id, act: 'reject' }); S.counts.staff_pending = r.pending; toast('Başvuru reddedildi'); teamRedraw(); } catch (e) { toast(e.message, 'err'); }
+};
+ACT['tm-inv'] = () => {
+  const m = openModal({ title: 'Kişiye davet', size: 'narrow', body: html`<form class="stack" id="tmInvF">
+      <p class="small muted">Kişiye özel bağlantı oluşur (60 gün geçerli, bir kez kullanılır). E-posta yazarsanız davet e-postayla da gider. Davetle gelen kişi onay beklemeden üye olur.</p>
+      <div class="field"><label>Ad soyad</label><input class="input" name="name" required minlength="3" maxlength="120"></div>
+      <div class="grid2"><div class="field"><label>Unvan</label><select class="select" name="title_id">${options(S.titles || [], null, '—')}</select></div>
+        <div class="field"><label>E-posta <span class="faint">(isteğe bağlı)</span></label><input class="input" type="email" name="email" maxlength="190"></div></div>
+      <div class="form-error hidden" data-err></div></form>`,
+    foot: html`<button class="btn" data-act="close-modal">Vazgeç</button><button class="btn primary" form="tmInvF" type="submit">${icon('send', 'sm')}Davet oluştur</button>` });
+  const f = m.el.querySelector('#tmInvF');
+  f.addEventListener('submit', (ev) => { ev.preventDefault(); submitForm(f, async (d) => {
+    const r = await api('invites.personal', { people: [{ name: d.name, email: d.email, title_id: +d.title_id || null, unit_id: (S.units && S.units.length === 1) ? S.units[0].id : null }] });
+    if (!r.items.length) throw new Error('Davet oluşturulamadı: bu e-posta birimde zaten kayıtlı olabilir.');
+    showInviteLinks(m, r.items, r.mailed);
+  }); });
+};
+
 /* Davet bağlantısıyla gelen kişi: kayıt formu */
 async function renderInvite(token) {
   setHTML(APP(), authLayout(html`<div style="display:grid;place-items:center;padding:40px"><div class="spinner"></div></div>`));

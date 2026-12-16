@@ -433,13 +433,13 @@ function invite_out(array $r): array
 
 function a_invites_list(): void
 {
-    need_admin();
+    need_staff();
     out(['items' => array_map('invite_out', all('SELECT * FROM invites WHERE revoked = 0 AND (expires IS NULL OR expires > ?) ORDER BY id DESC LIMIT 300', [now()]))]);
 }
 
 function a_invites_general(): void
 {
-    $me = need_admin();
+    $me = need_staff();
     $unit = i('unit_id');
     if ($unit !== null && !valid_id('units', $unit)) $unit = null;
     $days = max(1, min(365, (int)(i('days') ?? 30)));
@@ -458,7 +458,7 @@ function unit_name_of(?int $id): string
 /** Nöbet listelerindeki adlardan, henüz hesabı olmayanlar */
 function a_invites_candidates(): void
 {
-    need_admin();
+    need_staff();
     // Liste geçmiş ayları da tutar: yalnızca geçen aydan bu yana listede olanlar (ayrılan kişiye davet önerilmesin)
     $names = all('SELECT s.name, MAX(s.title) AS title FROM roster_shifts s JOIN rosters r ON r.id = s.roster_id AND r.parsed_file_id = s.file_id WHERE s.date >= ? GROUP BY s.name ORDER BY s.name', [date('Y-m-01', strtotime('first day of last month'))]);
     $users = all('SELECT name FROM users');
@@ -479,7 +479,7 @@ function a_invites_candidates(): void
 
 function a_invites_personal(): void
 {
-    $me = need_admin();
+    $me = need_staff();
     $created = [];
     $mailed = 0;
     foreach (array_slice(arr('people'), 0, 200) as $p) {
@@ -508,10 +508,57 @@ function a_invites_personal(): void
 
 function a_invites_revoke(): void
 {
-    $me = need_admin();
+    $me = need_staff();
     q('UPDATE invites SET revoked = 1 WHERE id = ?', [(int)i('id')]);
     audit($me, 'invite.revoke', 'Davet #' . (int)i('id'));
     out();
+}
+
+/**
+ * Ekip yönetimi (5.9.17): birim yöneticisi ve sorumlu (yayıncı) kişi davet eder ve bekleyen üyelik başvurularını
+ * onaylar / reddeder. Yayıncı yalnız ÜYE ekler: rol veremez, var olan hesapları düzenleyemez. Birim yöneticisini
+ * sistem yöneticisi atar.
+ */
+function is_staff_mgr(?array $u): bool
+{
+    return $u && ($u['role'] === 'admin' || ($u['role'] === 'editor' && empty($u['sa_virtual'])));
+}
+function need_staff(): array
+{
+    $u = need_user();
+    if (!is_staff_mgr($u)) fail('Bu işlem yalnız birim yöneticisi ve sorumlu içindir.', 403);
+    return $u;
+}
+function staff_pending_count(array $me): int
+{
+    return is_staff_mgr($me) ? (int)val("SELECT COUNT(*) FROM users WHERE status = 'pending' AND role = 'member'") : 0;
+}
+function a_staff_pending(): void
+{
+    need_staff();
+    $rows = all("SELECT u.id, u.name, u.email, u.created_at, t.name AS title FROM users u LEFT JOIN titles t ON t.id = u.title_id WHERE u.status = 'pending' AND u.role = 'member' ORDER BY u.id");
+    out(['items' => array_map(fn($r) => ['id' => (int)$r['id'], 'name' => $r['name'], 'email' => $r['email'], 'title' => $r['title'], 'created_at' => $r['created_at']], $rows)]);
+}
+function a_staff_decide(): void
+{
+    $me = need_staff();
+    $u = one("SELECT * FROM users WHERE id = ? AND status = 'pending' AND role = 'member'", [(int)i('id')]) ?? fail('Başvuru bulunamadı ya da az önce sonuçlandı.', 404);
+    $act = s('act', 10);
+    if ($act === 'approve') {
+        if (function_exists('bl_user_room') && ($e = bl_user_room())) fail($e, 402);
+        if (q("UPDATE users SET status = 'active' WHERE id = ? AND status = 'pending'", [$u['id']])->rowCount() !== 1) fail('Bu başvuru az önce sonuçlandı.', 409);
+        if (function_exists('bl_acct_mark')) bl_acct_mark((int)$u['id'], '');
+        audit($me, 'user.approve', (string)$u['name'], 'Üye (ekip onayı)');
+        notify_user_approved(['name' => $u['name'], 'email' => $u['email'], 'password_hash' => $u['password_hash'] ?? null, 'google_sub' => $u['google_sub'] ?? null]);
+    } elseif ($act === 'reject') {
+        // Bekleyen kaydın verisi yoktur: hesap ve dizin kaydı silinir, kişi isterse yeniden kayıt olur
+        foreach (['passkeys', 'push_subscriptions', 'notifications'] as $t) q("DELETE FROM $t WHERE user_id = ?", [$u['id']]);
+        q("DELETE FROM users WHERE id = ? AND status = 'pending'", [$u['id']]);
+        nm_dir_del((string)$u['email']);
+        if (function_exists('bl_acct_mark')) bl_acct_mark((int)$u['id'], 'deleted');
+        audit($me, 'user.reject', (string)$u['name'], (string)$u['email']);
+    } else fail('Bu işlem yapılamadı. Sayfayı yenileyip tekrar deneyin.');
+    out(['pending' => staff_pending_count($me)]);
 }
 
 /** Herkese açık: davet bilgisini göster (kayıt formu için) */
