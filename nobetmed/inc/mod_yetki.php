@@ -61,7 +61,7 @@ function nm_mods_for(array $t): array
 
 /** Eylem → modül (önek eşleşmesi; en uzun önek kazanır) */
 const NM_ACTION_MODULE = [
-    'rosters.' => 'nobet', 'shifts.' => 'nobet', 'gsync.' => 'nobet', 'shiftcodes.' => 'nobet', 'rules.' => 'nobet', 'holidays.' => 'nobet',
+    'rosters.' => 'nobet', 'shifts.' => 'nobet', 'gsync.' => 'nobet', 'shiftcodes.' => 'nobet', 'rules.' => 'nobet', 'holidays.' => 'nobet', 'canli.' => 'nobet',
     'side.' => 'taraf', 'placement.' => 'taraf',
     'req.' => 'istekler',
     'listing.' => 'ilan', 'swap.' => 'ilan',

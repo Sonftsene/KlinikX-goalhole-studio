@@ -174,7 +174,7 @@ function a_rosters_shifts_save(): void
 }
 
 /** Okunmuş nöbetleri listenin o ayına yazar (tarayıcıdan ya da sunucuda okunmuş — NöbetMatik gönderimi, 4.66.9). Dönen: kayıt sayısı */
-function roster_shifts_apply(int $rid, int $fid, string $period, array $entries, bool $prim, array $me): int
+function roster_shifts_apply(int $rid, int $fid, string $period, array $entries, bool $prim, array $me, bool $quiet = false): int
 {
     $entries = array_slice($entries, 0, 6000);
     // Yalnızca yeni listenin kapsadığı günler değişir: aynı listeye gelecek ayı yüklemek bu ayın kalan nöbetlerini silmez
@@ -237,7 +237,7 @@ function roster_shifts_apply(int $rid, int $fid, string $period, array $entries,
     db()->commit();
     if (function_exists('swap_check_applied')) swap_check_applied($rid);
     if (function_exists('nl_autobind')) { try { nl_autobind(); } catch (Throwable $e) { error_log('[dupcii] ad bağı: ' . $e->getMessage()); } }
-    audit($me, 'roster.parse', 'Liste #' . $rid, "$n nöbet kaydı, dönem $period");
+    if (!$quiet) audit($me, 'roster.parse', 'Liste #' . $rid, "$n nöbet kaydı, dönem $period"); // canlı tablo her eşitlemede günlüğe yazmaz
     return $n;
 }
 

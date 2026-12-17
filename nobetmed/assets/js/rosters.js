@@ -139,6 +139,7 @@ function drawRosterInfo() {
       <div class="rs-progress hidden" id="rsProgress"><div class="progress"><span style="width:0%"></span></div><span class="tiny muted">Yükleniyor…</span></div>
     </div>
     <div class="row wrap rs-actions">
+      ${!r.linked && r.kind !== 'tablo' && ((f && /\.xls[xm]$/i.test(f.name || '')) || (isPublisher() && ms.length)) ? html`<a class="btn sm ${isPublisher() ? 'lv-cta' : ''}" href="#/canli/${r.id}/${mo ? mo.ym : ''}" title="${isPublisher() ? 'Nöbetleri portalda düzenleyin; ekip anında görür' : 'Liste değiştikçe anında güncellenen görünüm'}">${icon('table', 'sm')}<span>${isPublisher() ? 'Canlı düzenle' : 'Canlı tablo'}</span></a>` : ''}
       ${f ? html`<button class="btn sm" data-act="rs-full" title="Tam ekran">${icon('expand', 'sm')}<span class="desk-only">Tam ekran</span></button>
         <button class="btn sm icon" data-act="fv-dl" data-url="${f.url}" data-name="${f.name}" title="İndir" aria-label="İndir">${icon('download', 'sm')}</button>` : ''}
       ${isPublisher() ? html`
