@@ -297,6 +297,7 @@ ACT['rs-menu'] = (el) => {
     { id: 'v', icon: 'history', label: `Önceki sürümler (${rmView(r) ? rmView(r).versions : r.versions})`, run: () => rosterVersions(r) },
     ...(rmView(r) && !r.linked ? [{ id: 'mx', icon: 'trash', label: `${periodLabel(rmView(r).ym)} ayını listeden kaldır`, danger: true, run: () => rmDeleteMonth(r, rmView(r).ym) }] : []),
     ...(!r.linked && r.kind !== 'tablo' ? [{ id: 'nmx', icon: 'link', label: 'NöbetMatik bağlantısı', run: () => nmxOpen(r) }] : []),
+    ...(S.nmg && r.kind !== 'tablo' ? [{ id: 'nmg', icon: 'link', label: 'NöbetMatik’e geç', run: () => nmgGo('liste') }] : []),
     '-',
     { id: 'd', icon: 'trash', label: 'Listeyi sil', danger: true, run: () => deleteRoster(r) },
   ]);

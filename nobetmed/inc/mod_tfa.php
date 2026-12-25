@@ -74,7 +74,7 @@ function a_auth_totp(): void
     $how = (string)($p['how'] ?? 'şifre');
     unset($_SESSION['tfa_pending']);
     login_user($u);
-    audit($u, 'login', ($how === 'google' ? 'Google' : 'Şifre') . ' + iki adımlı kod ile giriş');
+    audit($u, 'login', ($how === 'google' ? 'Google' : ($how === 'NöbetMatik' ? 'NöbetMatik' : 'Şifre')) . ' + iki adımlı kod ile giriş');
     out(['must_change' => (int)($u['must_change'] ?? 0) === 1]);
 }
 

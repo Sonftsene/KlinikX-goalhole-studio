@@ -926,6 +926,7 @@ function profileTabHtml(tab) {
       <div><button class="btn primary" type="submit">Şifreyi kaydet</button></div>
     </form>
     ${typeof tfaSecHtml === 'function' ? tfaSecHtml() : ''}
+    ${typeof nmgSecHtml === 'function' ? nmgSecHtml() : ''}
     <div class="card card-pad stack" id="pkBox"><h3 class="ph">Parmak izi / Face ID ile giriş</h3><div class="tiny faint">Yükleniyor…</div></div>
     ${typeof qrSecHtml === 'function' ? qrSecHtml() : ''}
     <div class="card card-pad"><button class="btn danger" data-act="logout">${icon('logout', 'sm')}Çıkış yap</button></div>`;

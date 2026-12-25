@@ -403,6 +403,10 @@ function nm_route_tenant(string $action): void
             try { $r = m_one("SELECT tkey FROM qr_logins WHERE token_hash = ? AND status = 'ok'", [hash('sha256', (string)$q['t'])]); } catch (Throwable $e) { $r = null; }
             if ($r && $r['tkey'] && ($t = nm_tenant_by_key((string)$r['tkey']))) nm_tenant_use($t);
         }
+    } elseif (($action === 'nmg.in' || $action === 'nmg.join') && function_exists('nmg_route')) {
+        // NöbetMatik hesabıyla gelen kişinin bağlı hesabının (ya da eşlenen servisin) birimi (5.11.0)
+        if (session_status() !== PHP_SESSION_ACTIVE) nm_session();
+        if ($t = nmg_route($action)) nm_tenant_use($t);
     } elseif ($action === 'auth.totp') {
         // Şifre doğrulandı, kod bekleniyor: şifrenin doğrulandığı birim
         if (session_status() !== PHP_SESSION_ACTIVE) nm_session();

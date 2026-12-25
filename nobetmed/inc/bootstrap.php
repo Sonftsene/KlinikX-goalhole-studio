@@ -12,7 +12,7 @@ foreach (['DB_DRIVER' => 'sqlite', 'DB_HOST' => 'localhost', 'DB_NAME' => '', 'D
 date_default_timezone_set(APP_TIMEZONE);
 mb_internal_encoding('UTF-8');
 
-const NM_VERSION = '5.10.1';
+const NM_VERSION = '5.11.0';
 // Veritabanı şema sürümü: tabloya/sütuna her eklemede ARTIRIN (yoksa güncellenen sitelerde nm_migrate çalışmaz)
 const NM_SCHEMA = 28;
 const NM_ROOT = __DIR__ . '/..';
@@ -618,7 +618,7 @@ function nm_read_action(string $action): bool
     static $writes = ['chat.members', 'notif.policy.save', 'notif.remind', 'notif.retract', 'update.check', 'sa.update.check', 'update.part', 'sa.update.part'];
     if (in_array($action, $writes, true)) return false;
     if (in_array($action, $reads, true)) return true;
-    if (preg_match('/^(boot|live|counts|auth\.|me\.|billing\.|push\.|notif\.|qr\.|sa\.|passkey\.login|person\.card$|meal\.get$|shifts\.|people\.)/', $action)) return true;
+    if (preg_match('/^(boot|live|counts|auth\.|me\.|billing\.|push\.|notif\.|qr\.|sa\.|passkey\.login|nmg\.(in|me|go|izin)$|person\.card$|meal\.get$|shifts\.|people\.)/', $action)) return true;
     return (bool)preg_match('/\.(list|get|my|mine|day|days|search|board|check|options|info|older|history|report|stats|view|read|calendar|month|profile|contacts|state|members|prefs\.get|cfg\.get)$/', $action);
 }
 /** Sitenin adresi güvenilir bir kaynaktan biliniyor mu (APP_URL ya da yöneticinin kaydettiği adres)? */

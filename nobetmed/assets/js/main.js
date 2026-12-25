@@ -44,6 +44,8 @@ async function start() {
   applyBrand();
   if (r.sa && !r.sa.in && typeof renderSistem === 'function') return renderSistem();
   if (r.setup_needed) return renderSetup();
+  // NöbetMatik hesabıyla geçiş (5.11.0)
+  if (typeof nmgBoot === 'function' && nmgIsRoute() && await nmgBoot()) return;
   if (BOOT.reset && !start.resetShown) {
     start.resetShown = true;
     history.replaceState(null, '', location.pathname);

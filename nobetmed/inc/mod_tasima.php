@@ -516,6 +516,7 @@ function tm_execute(array $req, array $srcT, array $dstT, PDO $src, PDO $dst, ar
         error_log('[dupcii] birim değiştirme (eski birim): ' . $e->getMessage());
         throw new TmError('Kişinin eski birimine şu an yazılamadı. Biraz sonra tekrar deneyin.');
     }
+    if (function_exists('nmg_on_move')) nmg_on_move((string)$srcT['tkey'], $suid, (string)$dstT['tkey'], $newId, (string)$row['created_at']);
     // E-posta dizini artık yeni birimi gösterir (girişler oraya gider)
     nm_dir_put($email, (string)$dstT['tkey']);
     if ($av !== '') { $sd = nm_upload_dir($srcT) . '/avatars'; @unlink($sd . '/' . $av); @unlink($sd . '/' . pathinfo($av, PATHINFO_FILENAME) . '-o.jpg'); }

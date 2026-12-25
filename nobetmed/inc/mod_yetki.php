@@ -26,6 +26,7 @@ const NM_MODULES = [
     'yemek' => ['Yemek listesi', 'Hastane yemek menüsü: aylık listeyi PDF / Excel’den yükleme, gün gün menü, saate göre sıradaki öğün, nöbetteki öğünler', null],
     // Temel özellik (modül olarak kapatılmaz): yalnız rol yetkisi — Yönetir: yayımlar · Kullanır: öneri gönderir (onaya düşer) · Kapalı: ekleyemez (4.62.0)
     'icerik' => ['İçerik ekleme', 'Duyuru ve içerik ekleme. Yönetir: doğrudan yayımlar · Kullanır: öneri gönderir, onaya düşer · Kapalı: ekleyemez. Üyelerde başlangıçta kapalı.', null],
+    'nmgecis' => ['NöbetMatik geçişi', 'NöbetMatik PRO ile dupcii arasında şifre girmeden hesapla geçiş. Site ve yedek sayfasında açılmadıysa görünmez.', null],
     'ucret' => ['Fazla mesai ücreti', 'Kişinin kendi ücretini girip tahmini tutarı görmesi (yalnız kendisi görür)', 'nobet'],
     // Klinik Araçlar (5.0): başlangıçta kapalı; sistem yöneticisi genel / hastane / birim düzeyinde açar
     'doz' => ['Doz Hesaplama', 'Klinik Araçlar: ilaç hazırlama, seyreltme, infüzyon ve pompa hızı hesabı; genel / hastane / birim ilaç listesi', null],
@@ -38,7 +39,7 @@ const NM_MODULES = [
 /** Yerleşik olarak kapalı başlayan modüller (çok birimli kurulumda sistem yöneticisi açar) */
 const NM_MODULES_OFF = ['doz', 'hesap', 'karar', 'akademi', 'kangazi'];
 /** Abonelik paketinden bağımsız modüller: ücretli üyelik kararı verilene kadar Klinik Araçlar pakete bağlı değil */
-const NM_MODULES_FREE = ['doz', 'hesap', 'karar', 'akademi', 'kangazi', 'sorun'];
+const NM_MODULES_FREE = ['doz', 'hesap', 'karar', 'akademi', 'kangazi', 'sorun', 'nmgecis'];
 
 /** Modülün yerleşik durumu (hiç ayar yokken) */
 function nm_mod_builtin(string $m): bool

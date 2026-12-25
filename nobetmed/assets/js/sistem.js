@@ -147,6 +147,7 @@ async function sysLoad() {
     : html`<div class="card empty"><h3>Henüz hastane yok</h3></div>`);
 }
 const SYS_ACT = {
+  'nmg.cfg': 'NöbetMatik geçişi',
   login: 'Giriş', logout: 'Çıkış', 'move.run': 'Kişiyi başka birime taşıdı', password: 'Şifre değişti', 'sa.created': 'Hesap etkinleşti', 'hospital.create': 'Hastane eklendi', 'hospital.rename': 'Hastane adı değişti',
   'hospital.freeze': 'Hastane donduruldu', 'hospital.unfreeze': 'Hastane açıldı', 'tenant.create': 'Birim eklendi', 'tenant.rename': 'Birim düzenlendi',
   'tenant.enter': 'Birime girdi', 'tenant.exit': 'Birimden çıktı', 'tenant.freeze': 'Birim donduruldu', 'tenant.unfreeze': 'Birim açıldı', 'tenant.admin': 'Birim yöneticisi açıldı', modules: 'Modüller değişti', perms: 'Varsayılan yetkiler değişti', 'perms.person': 'Kişiye özel yetki', 'pro.badge': 'PRO rozeti', 'site.url': 'Sitenin adresi',

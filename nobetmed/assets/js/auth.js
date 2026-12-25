@@ -137,6 +137,7 @@ function renderAuth(mode = 'login') {
       ${S.moved_to ? html`<div class="mk-box info" data-moved>${icon('building', 'sm')}<span>Hesabınız <b>${S.moved_to}</b> birimine taşındı. Aynı e-posta ve şifreyle giriş yapın.</span></div>` : ''}
       ${passkeyLoginButton()}
       ${window.NM_DEMO_API ? '' : html`<button class="btn block qr-login-btn" type="button" data-act="qr-login" style="height:44px">${icon('qr')}Telefonla QR kod okutarak giriş</button>`}
+      ${S.nmg_login ? html`<a class="btn block" href="api.php?action=gecis&op=basla" style="height:44px;margin-top:8px" data-nmg-login>${icon('link')}NöbetMatik hesabıyla giriş</a>` : ''}
       ${googleBlock()}
       <form class="stack" data-form="login">
         <div class="field"><label>E-posta</label><input class="input" type="email" name="email" autocomplete="username" required></div>

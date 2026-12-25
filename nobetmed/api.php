@@ -296,7 +296,7 @@ jobs_after_response();
 // Hız: yalnız okuyan istekte oturum dosyasının kilidi hemen bırakılır. PHP oturum kilidi yüzünden aynı kişinin
 // paralel istekleri (ana sayfa ~10 istek, sohbet açılışı 3 istek) sunucuda tek tek sırayla bekliyordu.
 // Oturuma yazan uçlar (giriş, QR, parmak izi, canlı yoklama, hesap) kilidi tutmaya devam eder.
-if (nm_read_action($action) && $action !== 'live' && !preg_match('/^(auth\.|me\.|qr\.|passkey\.|push\.|billing\.|sa\.)/', $action)) {
+if (nm_read_action($action) && $action !== 'live' && !preg_match('/^(auth\.|me\.|qr\.|passkey\.|push\.|billing\.|sa\.|nmg\.)/', $action)) {
     current_user(); // oturum düzeltmeleri (geçersiz hesap, birim) kilit bırakılmadan yazılsın
     if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
 }
@@ -654,6 +654,7 @@ function a_boot(): void
         ],
         'tenant' => nm_boot_tenant($me),
         'apply' => !$me && function_exists('ap_open') && ap_open(),
+        'nmg_login' => !$me && function_exists('nmg_on') && nmg_on(),
         'legal' => !$me && function_exists('lg_on') && lg_on() ? ['on' => true] : null,
         'mods' => function_exists('nm_mods') ? nm_mods() : null,
         'perm' => $me && function_exists('user_perms') ? user_perms($me) : null,
@@ -2020,6 +2021,7 @@ function a_admin_user_delete(): void
     nm_dir_del((string)$u['email']);
     if (function_exists('bl_acct_mark')) bl_acct_mark($id, 'deleted');
     if (function_exists('tm_on_delete')) tm_on_delete($id);
+    if (function_exists('nmg_on_delete')) nmg_on_delete($id); // NöbetMatik hesap bağı (5.11.0)
     audit($me, 'user.delete', $u['name'], $u['status'] === 'left' ? 'Ayrılan kişinin arşiv kaydı' : $u['email']);
     out();
 }
