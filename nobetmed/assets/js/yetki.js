@@ -173,12 +173,12 @@ async function spPeople(box, tid) {
   let r;
   try { r = await api('sa.perms.people', { id: tid }); } catch (e) { setHTML(box, html`<div class="card card-pad small">${e.message}</div>`); return; }
   SYS.pp = r;
-  const ROLE = { admin: 'Birim yöneticisi', editor: 'Yayıncı', member: 'Üye' };
+  const ROLE = { admin: 'Birim yöneticisi', editor: 'Sorumlu', member: 'Üye' };
   const diff = (p) => Object.entries(p.eff).filter(([k, x]) => x.src === 'kisi' || (x.v !== 'manage' && x.src !== 'modul' && (p.role !== 'member' || x.v === 'off'))).map(([k, x]) => {
     const md = r.modules.find((z) => z.key === k) || r.caps.find((z) => z.key === k);
     return `${md ? md.name : k}: ${(SP_LVL[x.v] && !r.caps.find((z) => z.key === k)) ? SP_LVL[x.v] : SP_CAP[x.v]}${x.src === 'kisi' ? ' (kişiye özel)' : x.src === 'tavan' ? ' (tavan)' : ''}`;
   });
-  setHTML(box, html`<div class="card"><div class="card-head"><div><h3>${icon('users', 'sm')} Sorumlular ve yetkileri</h3><div class="tiny faint">Birim yöneticileri, yayıncılar ve birim rolü verilmiş kişiler. Kişiye özel ayar her şeyin üstündedir.</div></div></div>
+  setHTML(box, html`<div class="card"><div class="card-head"><div><h3>${icon('users', 'sm')} Sorumlular ve yetkileri</h3><div class="tiny faint">Birim yöneticileri, sorumlular ve birim rolü verilmiş kişiler. Kişiye özel ayar her şeyin üstündedir.</div></div></div>
     <div class="list">${r.people.length ? r.people.map((p) => { const d = diff(p); return html`<div class="list-row" data-sp-p="${p.id}"><div class="grow" style="min-width:0">
       <div class="lr-t">${p.name} <span class="badge">${ROLE[p.role] || p.role}</span>${p.role_name ? html` <span class="badge info">${p.role_name}</span>` : ''}${p.status !== 'active' ? html` <span class="badge warn">${p.status === 'pending' ? 'onay bekliyor' : 'kapalı'}</span>` : ''}</div>
       <div class="lr-s">${p.email}</div><div class="tiny faint">${d.length ? d.join(' · ') : 'Tüm bölümlerde tam yetkili'}</div></div>
@@ -191,7 +191,7 @@ ACT['sp-person'] = (el) => {
   if (!p) return;
   const own = p.own || {};
   const lv = Object.entries(SP_LVL); const cv = Object.entries(SP_CAP);
-  const inh = (k, map) => own[k] ? 'Varsayılana dön' : `Varsayılan: ${map[p.eff[k].v] || p.eff[k].v}${p.eff[k].src === 'rol' ? ' (birim rolü)' : p.eff[k].src === 'tavan' ? ' (yayıncı tavanı)' : ''}`;
+  const inh = (k, map) => own[k] ? 'Varsayılana dön' : `Varsayılan: ${map[p.eff[k].v] || p.eff[k].v}${p.eff[k].src === 'rol' ? ' (birim rolü)' : p.eff[k].src === 'tavan' ? ' (sorumlu tavanı)' : ''}`;
   const m = openModal({ title: `${p.name} · yetkiler`, size: 'wide', body: html`<div class="stack">
       <p class="small muted">Yalnız bu kişi için. “Varsayılan” birim / hastane / genel ayarı ve kişinin birim rolünü izler.</p>
       <div class="list">${r.modules.map((md) => html`<div class="list-row" style="flex-wrap:wrap;gap:8px"><div class="grow" style="min-width:160px"><div class="small"><b>${md.name}</b></div>${p.eff[md.key].src === 'modul' ? html`<div class="tiny faint">Modül bu birimde kapalı</div>` : ''}</div>

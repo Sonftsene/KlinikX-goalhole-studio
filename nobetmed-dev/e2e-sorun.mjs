@@ -197,6 +197,9 @@ try {
   // 4) Yayıncı duyuru bandı
   if (await apiErr(M.p, 'banner.save', { banner_on: true, banner_text: 'Üye duyurusu' }) === 'kabul') fail('üye duyuru bandını değiştirdi');
   await apiCall(A.p, 'admin.user.save', { id: elif.id, name: elif.name, email: elif.email, role: 'editor', status: 'active' });
+  // 5.12.2: “İçerik ekleme: Kullanır” rolü duran sorumlu bandı yayımlayamaz; rol kalkınca yayımlar
+  if (elif.role_id && await apiErr(M.p, 'banner.save', { banner_on: true, banner_text: 'Öneri rolü' }) === 'kabul') fail('içeriği onaya düşen sorumlu bandı değiştirdi');
+  await apiCall(A.p, 'roles.assign', { user_id: elif.id, role_id: null });
   await M.p.reload(); await loggedIn(M.p);
   await M.p.goto(BASE + '#/yonetim/duyuru');
   await M.p.locator('[data-form=banner-save] [name=banner_text]').waitFor({ timeout: 10000 });

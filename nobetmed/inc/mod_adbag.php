@@ -209,7 +209,9 @@ function a_names_rename(): void
     $nu = $map[nl_key($new)] ?? null;
     if ($nu !== null && $nu !== $uid) fail('Bu ad listede başka bir kişinin hesabına bağlı.', 409);
     if ($uid === null) out(['uid' => null]);
-    nl_link($uid, $new, 'rename', true, (int)$me['id']);
+    // Liste adı her hâlde düzelir; birim yöneticisinin hesap adını yalnız yönetici değiştirir (5.12.2)
+    $sync = is_admin($me) || (string)val('SELECT role FROM users WHERE id = ?', [$uid]) !== 'admin';
+    nl_link($uid, $new, 'rename', $sync, (int)$me['id']);
     audit($me, 'user.edit', $new, 'Liste adı düzeltildi: ' . $old . ' → ' . $new);
     out(['uid' => $uid, 'name' => (string)val('SELECT name FROM users WHERE id = ?', [$uid])]);
 }

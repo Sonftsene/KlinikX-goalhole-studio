@@ -521,12 +521,15 @@ function a_invites_revoke(): void
  */
 function is_staff_mgr(?array $u): bool
 {
-    return $u && ($u['role'] === 'admin' || ($u['role'] === 'editor' && empty($u['sa_virtual'])));
+    if (!$u) return false;
+    if ($u['role'] === 'admin') return true;
+    // Sistem yöneticisi birimde “Kişi yönetimi”ni kapattıysa sorumlu da davet edemez, onaylayamaz (5.12.2)
+    return $u['role'] === 'editor' && (!function_exists('nm_perm_default') || nm_perm_default('admin', 'y_kisi') !== 'off');
 }
 function need_staff(): array
 {
     $u = need_user();
-    if (!is_staff_mgr($u)) fail('Bu işlem yalnız birim yöneticisi ve sorumlu içindir.', 403);
+    if (!is_staff_mgr($u)) fail($u['role'] === 'editor' ? 'Kişi yönetimi bu birimde sistem yöneticisince kapatıldı.' : 'Bu işlem yalnız birim yöneticisi ve sorumlu içindir.', 403);
     return $u;
 }
 function staff_pending_count(array $me): int

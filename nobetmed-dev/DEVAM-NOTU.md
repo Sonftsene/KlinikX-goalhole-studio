@@ -24,6 +24,7 @@ Bu dosya, önceki geliştirme sohbetinin özetidir. Yeni oturumda önce bunu, so
 
 ## Durum
 
+- **5.12.2 (2026-12-25): yetki denetimi.** Sorumlu, çizelgede liste adı düzeltirken birim yöneticisinin hesap adını değiştiremez (`names.rename`); “Kişi yönetimi” kapatılan birimde sorumlu davet edemez, yönetici de `staff.decide` ile onaylayamaz; duyuru bandı “İçerik ekleme: Yönetir” yetkisine bağlı. Yetki ekranlarında “Yayıncı” yerine “Sorumlu”. Test: `e2e-rol.mjs` (üç rolle yönetici uçları).
 - **5.12.1 (2026-12-25):** Ortak ayarlar › Güvenlik'te takılı kalan “İki adımlı doğrulama” kartı kaldırıldı (tüm birimlerin ayarı Sistem › Site ve yedek'te).
 - **5.12.0 (2026-12-25): yeni yönetim düzeni — her şey merkezden, birime girmeden.**
   - Sistem yöneticisi menüsü 8 başlık: Genel bakış, Hastaneler ve birimler, Kişiler, Ortak ayarlar, Talepler, Klinik içerik, Abonelik, Sistem. Adresler `#/sistem/…` (`birim/<id>/<ozet|kisiler|yetki|ayarlar|gunluk>`, `ortak/<bölüm>`, `site`, `saglik`, `kullanim`, `gunluk`). Panel birimi arka planda bağlar: `sa.enter {key, panel:true}` + `sysUse()`; “Birime gir” ayrıca durur.

@@ -141,15 +141,15 @@ function role_perms(?int $roleId): ?array
  * Birim yöneticisinin tanımladığı roller, sistem yöneticisinin yayıncılara izin verdiği düzeyi aşamaz (tavan).
  * Yönetim yetkileri (yalnız birim yöneticisi): kişi yönetimi, yetki / rol verme, birim ayarları — açık | kapalı.
  */
-const NM_PERM_CLASSES = ['admin' => 'Birim yöneticisi', 'editor' => 'Yayıncı (sorumlu)', 'member' => 'Üye'];
+const NM_PERM_CLASSES = ['admin' => 'Birim yöneticisi', 'editor' => 'Sorumlu', 'member' => 'Üye'];
 const NM_ADMIN_CAPS = [
     'y_kisi' => ['Kişi yönetimi', 'Kişi ekleme, düzenleme, onaylama, şifre sıfırlama, silme; davet bağlantıları; birimden çıkarma / geri alma'],
-    'y_rol' => ['Yetki ve rol verme', 'Kişiyi yönetici / yayıncı yapma, birim rolleri tanımlama ve atama'],
+    'y_rol' => ['Yetki ve rol verme', 'Kişiyi yönetici / sorumlu yapma, birim rolleri tanımlama ve atama'],
     'y_ayar' => ['Birim ayarları', 'Ayarlar sayfasındaki birim ayarları, marka, vardiya kodları, kategoriler'],
 ];
 /** Eylem → yönetim yetkisi (tam ad ya da "." ile biten önek) */
 const NM_ADMIN_CAP_ACTIONS = [
-    'admin.user.' => 'y_kisi', 'invites.general' => 'y_kisi', 'invites.personal' => 'y_kisi', 'invites.revoke' => 'y_kisi',
+    'admin.user.' => 'y_kisi', 'invites.general' => 'y_kisi', 'invites.personal' => 'y_kisi', 'invites.revoke' => 'y_kisi', 'staff.decide' => 'y_kisi',
     'move.release' => 'y_kisi', 'move.restore' => 'y_kisi', 'move.decide' => 'y_kisi',
     'roles.save' => 'y_rol', 'roles.delete' => 'y_rol', 'roles.assign' => 'y_rol',
     'settings.save' => 'y_ayar', 'brand.save' => 'y_ayar', 'shiftcodes.save' => 'y_ayar', 'tax.save' => 'y_ayar', 'tax.delete' => 'y_ayar',
@@ -568,6 +568,7 @@ $GLOBALS['NM_BOOT'][] = function (array $me): array {
     return ['mods_why' => (object)$o];
 };
 $GLOBALS['NM_BOOT'][] = function (array $me): array {
+    if (($me['role'] ?? '') === 'editor') return ['acaps' => ['y_kisi' => is_staff_mgr($me)]]; // “Ekibiniz” kartı
     if (($me['role'] ?? '') !== 'admin') return [];
     $o = [];
     foreach (array_keys(NM_ADMIN_CAPS) as $c) $o[$c] = nm_admin_cap($me, $c);

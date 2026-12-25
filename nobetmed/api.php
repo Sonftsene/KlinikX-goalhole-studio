@@ -2181,7 +2181,7 @@ function admin_settings(): array
 function banner_can(?array $u): bool
 {
     if (!$u) return false;
-    return in_array($u['role'] ?? '', ['admin', 'editor'], true) || !empty($u['sa_virtual']) || is_post_manager($u);
+    return is_admin($u) || !empty($u['sa_virtual']) || is_post_manager($u); // sorumlu: “İçerik ekleme” yetkisi Yönetir ise (5.12.2)
 }
 
 /** Duyuru bandı alanları (Ayarlar ve Yönetim › Duyuru bandı ortak) */
@@ -2212,7 +2212,7 @@ function banner_save_input(): void
 function a_banner_save(): void
 {
     $me = need_user();
-    if (!banner_can($me)) fail('Duyuru bandını yalnız yönetici ve yayıncılar düzenler.', 403);
+    if (!banner_can($me)) fail('Duyuru bandını birim yöneticisi ve içerik yayımlama yetkisi olan sorumlular düzenler.', 403);
     banner_save_input();
     audit($me, 'settings.save', 'Duyuru bandı', setting('banner_on') === '1' ? mb_substr((string)setting('banner_text'), 0, 120) : 'Kapalı');
     out(['banner' => banner_out($me), 'banner_cfg' => banner_cfg()]);

@@ -1358,7 +1358,7 @@ function showInviteLinks(m, list, mailed) {
 NM_EXT.audit['user.reject'] = 'Üyelik başvurusunu reddetti';
 NM_EXT.homeCards.push({
   id: 'team-lead', title: 'Ekibiniz', icon: 'users', order: 3, place: 'top',
-  visible: () => !!S.me && S.me.role === 'editor' && !window.NM_DEMO_API,
+  visible: () => !!S.me && S.me.role === 'editor' && !(S.acaps && S.acaps.y_kisi === false) && !window.NM_DEMO_API,
   render: (el) => teamCard(el),
 });
 async function teamCard(el) {

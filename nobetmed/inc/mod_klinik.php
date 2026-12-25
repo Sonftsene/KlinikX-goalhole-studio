@@ -29,7 +29,7 @@ const KX_RB_SECTIONS = ['when' => 'Ne zaman', 'avoid' => 'Kaçının / kontrendi
 const KX_RB_TYPES = ['ilac' => 'İlaç', 'akis' => 'Akış', 'konu' => 'Konu'];
 const KX_SCOPES = ['g' => 'Genel', 'h' => 'Hastane', 't' => 'Birim'];
 const KX_RANK = ['g' => 0, 'h' => 1, 't' => 2];
-const KX_AUTHORS = ['sa' => 'Yalnız sistem yöneticisi', 'admin' => 'Birim yöneticisi', 'editor' => 'Birim yöneticisi ve yayıncı'];
+const KX_AUTHORS = ['sa' => 'Yalnız sistem yöneticisi', 'admin' => 'Birim yöneticisi', 'editor' => 'Birim yöneticisi ve sorumlu'];
 const KX_EVENTS = ['open', 'calc'];
 const KX_UNITS = ['mg', 'mcg', 'g', 'unit', 'meq', 'ml'];
 /** Tek doz önerilerinde uygulama yolları (istemcideki KX_ROUTES ile aynı) */

@@ -6,14 +6,14 @@ const AD = { tab: 'onaylar', users: null, userFilter: 'all', userQ: '' };
 function renderAdmin(view, tab) {
   if (tab === 'nobet' && isAdmin()) { location.replace('#/yonetim/ayarlar/nobet'); return; }
   if (tab === 'ayarlar' && !isAdmin() && canRosterAdmin()) { location.replace('#/yonetim/nobet'); return; } // eski bağlantılar
-  if (!isAdmin() && tab !== 'onaylar' && tab !== 'raporlar' && !(tab === 'nobet' && canRosterAdmin()) && !(tab === 'duyuru' && (isPublisherBase() || canPublishPost()))) { location.hash = '#/yonetim/onaylar'; return; }
+  if (!isAdmin() && tab !== 'onaylar' && tab !== 'raporlar' && !(tab === 'nobet' && canRosterAdmin()) && !(tab === 'duyuru' && (isAdmin() || canPublishPost()))) { location.hash = '#/yonetim/onaylar'; return; }
   AD.tab = tab;
   if (tab === 'kullanicilar') AD.users = null;
   if (isAdmin() && tab !== 'onaylar') return renderAdm(view);
   const c = S.counts;
   const tabs = [['onaylar', 'Onay bekleyenler', c.pending_posts]];
   if (!isAdmin()) {
-  if (isPublisherBase() || canPublishPost()) tabs.push(['duyuru', 'Duyuru bandı', 0]);
+  if (isAdmin() || canPublishPost()) tabs.push(['duyuru', 'Duyuru bandı', 0]);
   if (!isAdmin() && canRosterAdmin()) tabs.push(['nobet', 'Nöbet ayarları', 0]);
   tabs.push(['raporlar', 'Okuma raporu', 0]);
   }
