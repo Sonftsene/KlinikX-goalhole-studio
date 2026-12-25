@@ -117,7 +117,7 @@ try {
   // ---- 4) Arayüz ----
   if (MULTI) {
     await P.p.goto(BASE); await P.p.waitForFunction(() => typeof S !== 'undefined' && S.sa);
-    await P.p.locator('[data-act=sys-tab][data-t=saglik]').click();
+    await P.p.evaluate(() => { location.hash = '#/sistem/saglik'; });
     await P.p.locator('.sh-sum').waitFor({ timeout: 30000 });
     await P.p.locator('.sh-log summary').click();
     await P.p.screenshot({ path: path.join(OUT, 'hl-panel.png'), fullPage: true });
@@ -129,7 +129,7 @@ try {
     const mob = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, storageState: await P.c.storageState() });
     const mp = await mob.newPage();
     await mp.goto(BASE); await mp.waitForFunction(() => typeof S !== 'undefined' && S.sa);
-    await mp.locator('[data-act=sys-tab][data-t=saglik]').click();
+    await mp.evaluate(() => { location.hash = '#/sistem/saglik'; });
     await mp.locator('.sh-sum').waitFor({ timeout: 30000 });
     const ow = await mp.evaluate(() => document.documentElement.scrollWidth);
     if (ow > 392) fail('sağlık paneli telefonda taşıyor: ' + ow);

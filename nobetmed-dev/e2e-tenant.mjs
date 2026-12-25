@@ -102,6 +102,7 @@ if ((await apiErr(SA.p, 'admin.users')) === 'kabul' || (await apiErr(SA.p, 'rost
 step(`sistem girişi: yanlış şifre ve tekrar kullanılan kod reddedildi; panel açıldı; ilk birim (${ov0.hospitals[0].tenants[0].active_users} etkin kişi) görünüyor, kişi bilgisi yok, birim içeriğine erişemiyor`);
 
 // ---- 3) Yeni hastane + birim + birim yöneticisi (arayüzden) ----
+await SA.p.evaluate(() => { location.hash = '#/sistem/birimler'; });
 await SA.p.click('[data-act=sys-h-new]');
 await SA.p.fill('#sysNameF [name=name]', 'Deneme Devlet Hastanesi');
 await SA.p.click('.modal button[form=sysNameF]');
@@ -110,7 +111,8 @@ await SA.p.locator('.sys-h', { hasText: 'Deneme Devlet Hastanesi' }).locator('[d
 await SA.p.fill('#sysNameF [name=name]', 'Acil Servis');
 await SA.p.click('.modal button[form=sysNameF]');
 await expectText(SA.p, 'Birim eklendi');
-await SA.p.locator('.sys-t', { hasText: 'Acil Servis' }).locator('[data-act=sys-t-admin]').click();
+await SA.p.locator('.sys-t', { hasText: 'Acil Servis' }).locator('[data-act=sys-t-menu]').click();
+await SA.p.locator('.modal [data-i]', { hasText: 'Yönetici ekle' }).click();
 await SA.p.fill('#sysAdmF [name=name]', 'Kerem Acar');
 await SA.p.fill('#sysAdmF [name=email]', 'ayse@test.com');
 await SA.p.click('.modal button[form=sysAdmF]');
@@ -187,7 +189,7 @@ await login(K2.p, 'kerem@test.com', 'KeremSifre123');
 step('dondurma: B dondurulunca açık oturum ve yeni giriş durdu, A çalışmaya devam etti; açılınca giriş yapıldı');
 
 // ---- 6b) Sistem yöneticisi birime girer (her şeyi yönetir, kayıt altında) ----
-await SA.p.reload();
+await SA.p.goto(BASE + '#/sistem/birimler'); await SA.p.reload();
 await SA.p.locator('.sys-t', { hasText: 'Acil Servis' }).locator('[data-act=sys-enter]').click();
 await SA.p.locator('.modal [data-ok]').last().click();
 await SA.p.locator('.banner.sys-in').waitFor();
@@ -229,11 +231,14 @@ await SAm.p.locator('[data-form=sys-totp]').waitFor();
 await new Promise((r) => setTimeout(r, Math.max(0, 30000 - (Date.now() % 30000)) + 1500)); // yeni zaman adımı
 await SAm.p.fill('[data-form=sys-totp] [name=code]', totp(secret, 1));
 await SAm.p.click('[data-form=sys-totp] button[type=submit]');
-await SAm.p.locator('.sys-t').first().waitFor();
+await SAm.p.locator('.sys-main').waitFor(); await SAm.p.evaluate(() => { location.hash = '#/sistem/birimler'; }); await SAm.p.locator('.sys-t').first().waitFor();
 await SAm.p.screenshot({ path: path.join(OUT, 't-sistem-mobile.png'), fullPage: true });
 await noOverflow(SAm.p, 'sistem paneli');
-await SAm.p.click('[data-act=sys-tab][data-t=gunluk]');
+await SAm.p.evaluate(() => { location.hash = '#/sistem/gunluk'; });
 await expectText(SAm.p, 'Birim yöneticisi açıldı');
+await SAm.p.click('[data-act=sys-nav]');
+await SAm.p.waitForTimeout(350);
+await SAm.p.screenshot({ path: path.join(OUT, 't-sistem-menu.png') });
 await SAm.p.click('[data-act=sys-out]');
 await SAm.p.locator('[data-form=login]').waitFor();
 step('telefonda sistem paneli (taşma yok), işlem günlüğü, çıkış');

@@ -121,7 +121,7 @@ function hl_checks(): array
     [$from, $mp, $srcName] = hl_mail_ctx();
     if ($from === '') {
         $M[] = hl_item('E-posta ayarı', 'err', 'Hiçbir yerde e-posta ayarı yok: doğrulama kodları, şifre sıfırlama, giriş bilgileri ve yedek gönderilemez',
-            $multi ? 'Bir birime girip Ayarlar › E-posta bölümünü doldurun (Hostinger e-posta hesabının SMTP bilgileriyle).' : 'Ayarlar › E-posta bölümünü doldurun (Hostinger e-posta hesabının SMTP bilgileriyle).');
+            $multi ? 'Ortak ayarlar › Bildirim ve arama’dan e-posta sunucusunu girin (Hostinger e-posta hesabının SMTP bilgileriyle).' : 'Birim ayarları › Bildirim ve arama’da e-posta bölümünü doldurun (Hostinger e-posta hesabının SMTP bilgileriyle).');
     } else {
         $M[] = hl_item('E-posta ayarı', 'ok', 'Gönderen: ' . $from . ($srcName !== '' ? ' (' . $srcName . ' biriminin ayarı)' : ''));
         if ($mp) {
@@ -185,7 +185,7 @@ function hl_checks(): array
     $Y = [];
     if (function_exists('lg_on')) {
         $miss = lg_missing();
-        $Y[] = !lg_on() ? hl_item('Tanıtım ve yasal sayfalar', 'warn', 'Yayında değil', ($multi ? 'Site ve yedek' : 'Ayarlar › Tanıtım ve yasal metinler') . ' bölümünde künyeyi doldurup yayımlayın (PayTR / iyzico başvurusu için gerekli).')
+        $Y[] = !lg_on() ? hl_item('Tanıtım ve yasal sayfalar', 'warn', 'Yayında değil', ($multi ? 'Site ve yedek' : 'Birim bilgileri › Tanıtım ve yasal metinler') . ' bölümünde künyeyi doldurup yayımlayın (PayTR / iyzico başvurusu için gerekli).')
             : ($miss ? hl_item('Tanıtım ve yasal sayfalar', 'warn', 'Yayında; eksik künye: ' . implode(', ', $miss), 'Künye bilgilerini tamamlayın.') : hl_item('Tanıtım ve yasal sayfalar', 'ok', 'Yayında, künye tam'));
         $Y[] = lg_get('notice') === '1' ? hl_item('Aydınlatma metni bildirimi', 'ok', 'Kullanıcılardan okumaları isteniyor') : hl_item('Aydınlatma metni bildirimi', 'info', 'Kapalı', 'Metin yayımlandıktan sonra “Kullanıcılardan aydınlatma metnini okumalarını iste”yi açın.');
     }
@@ -222,7 +222,7 @@ function hl_checks(): array
             elseif (!$seen || strtotime((string)$seen) < time() - 30 * 86400) $idle[] = $t['name'];
         }
         $U[] = hl_item('Birim sayısı', 'info', $n . ' birim' . ($frozen ? ' (' . $frozen . ' dondurulmuş)' : ''));
-        $U[] = $noAdm ? hl_item('Yöneticisi olmayan birim', 'warn', implode(', ', array_slice($noAdm, 0, 8)) . (count($noAdm) > 8 ? ' …' : ''), 'Birimler sekmesinde “Yönetici ekle” ile yönetici açın.') : hl_item('Yöneticisi olmayan birim', 'ok', 'Yok');
+        $U[] = $noAdm ? hl_item('Yöneticisi olmayan birim', 'warn', implode(', ', array_slice($noAdm, 0, 8)) . (count($noAdm) > 8 ? ' …' : ''), 'Hastaneler ve birimler’de “Yönetici ekle” ile yönetici açın.') : hl_item('Yöneticisi olmayan birim', 'ok', 'Yok');
         if ($idle) $U[] = hl_item('30 gündür girilmeyen birim', 'info', implode(', ', array_slice($idle, 0, 8)) . (count($idle) > 8 ? ' …' : ''), 'Birim kullanılmıyorsa sorumlusuyla görüşün ya da dondurun.');
         $G[] = ['k' => 'birimler', 't' => 'Birimler', 'items' => $U];
     }
@@ -252,7 +252,7 @@ function hl_errors(): array
         $ts = preg_match('/^\[([^\]]+)\]/', $l, $m) ? (int)strtotime($m[1]) : 0;
         if ($ts && $ts < $week) continue;
         if (preg_match('/Fatal|Parse|Uncaught/', $l)) $fatal++; else $warn++;
-        $recent[] = mb_substr(str_replace([$root, NM_ROOT], '…', $l), 0, 400);
+        $recent[] = mb_substr(str_replace([$root, strtr($root, '\\', '/'), NM_ROOT], '…', $l), 0, 400);
     }
     $recent = array_slice($recent, -15);
     $o = $fatal ? hl_item('Hata günlüğü', 'err', 'Son 7 günde ' . $fatal . ' ciddi hata, ' . $warn . ' uyarı', 'Aşağıdaki satırları geliştiriciye iletin.')

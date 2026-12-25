@@ -88,7 +88,7 @@ try {
     pre = 'sa.legal';
     if (!/^401/.test(await apiErr(A.p, 'legal.save', { on: true }))) fail('çok birimlide birim yöneticisi yasal metinleri değiştirebildi');
     await ED.p.goto(BASE); await ED.p.waitForFunction(() => typeof S !== 'undefined' && S.sa);
-    await ED.p.locator('[data-act=sys-tab][data-t=site]').click();
+    await ED.p.evaluate(() => { location.hash = '#/sistem/site'; });
     await ED.p.locator('.lg-ed').waitFor();
   } else {
     ED = A; pre = 'legal';
@@ -219,7 +219,7 @@ try {
     if (!/şifre/i.test(await apiErr(ED.p, 'sa.obk.save', { on: true, email: 'yedek@ornek.com' }))) fail('şifresiz yedek açılabildi');
     if (!/10 karakter/.test(await apiErr(ED.p, 'sa.obk.save', { pass: 'kisa' }))) fail('kısa yedek şifresi kabul edildi');
     await ED.p.goto(BASE); await ED.p.waitForFunction(() => typeof S !== 'undefined' && S.sa);
-    await ED.p.locator('[data-act=sys-tab][data-t=site]').click();
+    await ED.p.evaluate(() => { location.hash = '#/sistem/site'; });
     await ED.p.locator('#obkEmail').waitFor();
     await ED.p.locator('label.switch:has(#obkOn) .track').click();
     await ED.p.fill('#obkEmail', 'yedek@ornek.com');

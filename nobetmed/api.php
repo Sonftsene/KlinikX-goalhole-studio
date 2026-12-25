@@ -273,7 +273,7 @@ if (strncmp($action, 'help.', 5) === 0) { $GLOBALS['NM_RUN'] = true; $routes[$ac
 // Giriş: e-postanın / parmak izinin birimi bulunur ve bu istek yalnız o birimin veritabanını açar
 nm_route_tenant($action);
 // Birimdeki sistem yöneticisi kişi değildir: kişisel hesap işlemleri ve birim adına mesaj kapalı
-if (!empty($_SESSION['sa_in']) && preg_match('/^(me\.|passkey\.|push\.(subscribe|unsubscribe)|chat\.|call\.)/', $action) && ($vu = current_user()) && !empty($vu['sa_virtual'])) fail('Sistem yöneticisi bu işlemi birimde yapamaz (birimin bir kişisi değildir).', 403);
+if (!empty($_SESSION['sa_in']) && preg_match('/^(me\.|passkey\.|push\.(subscribe|unsubscribe)|chat\.|call\.(?!cfg$))/', $action) && ($vu = current_user()) && !empty($vu['sa_virtual'])) fail('Sistem yöneticisi bu işlemi birimde yapamaz (birimin bir kişisi değildir).', 403);
 if (nm_multi() && nm_tenant_frozen() && !nm_sa_in() && !in_array($action, ['boot', 'auth.logout'], true)) fail('Bu birim geçici olarak kullanıma kapatıldı. Yöneticinizle görüşün.', 423);
 // Geçici şifreyle giren kişi şifresini değiştirene kadar yalnız şifre değiştirebilir (istemciye güvenilmez)
 if (!in_array($action, ['boot', 'me.password', 'auth.logout', 'live'], true) && strncmp($action, 'push.', 5) !== 0 && strncmp($action, 'sa.', 3) !== 0
@@ -287,7 +287,7 @@ if (function_exists('vw_gate')) vw_gate($action);
 // Modül kapalıysa / kişinin bu modülde yetkisi yoksa dur; is_publisher() bu modülün yetkisine göre karar verir
 if (function_exists('nm_perm_gate')) nm_perm_gate($action);
 // Şablon birim (Tüm birimler / hastane ayarları): yalnız ayarlar değişir; kişi, belge, liste vb. yazılamaz (4.62.0)
-if (nm_multi() && !empty(nm_tenant()['tpl']) && !nm_read_action($action) && !preg_match('/^(settings\.|sa\.|ui\.|home\.default|shiftcodes|rules\.|swap\.rules|plan\.rules|mail\.test|mail\.design\.|notif\.policy\.|plan\.tpl\.save|plan\.rqopts|brand\.save|call\.cfg|presence\.cfg|auth\.logout)/', $action))
+if (nm_multi() && !empty(nm_tenant()['tpl']) && !nm_read_action($action) && !preg_match('/^(settings\.|sa\.|tax\.|roles\.(save|delete)|holidays\.save|banner\.save|ui\.|home\.default|shiftcodes|rules\.|swap\.rules|plan\.rules|mail\.test|mail\.design\.|notif\.policy\.|plan\.tpl\.save|plan\.rqopts|brand\.save|call\.cfg|presence\.cfg|auth\.logout)/', $action))
     fail('Bu bir ayar şablonu: burada yalnız ayarlar değiştirilir. Kişi, liste ya da içerik için bir birime geçin.', 403);
 // İçerik (duyuru) işlemlerinde yayıncılık rolün “İçerik ekleme” yetkisine göre: Yönetir = onaylar, düzenler, yayımlar (4.62.0)
 if (strncmp($action, 'posts.', 6) === 0 && !isset($GLOBALS['NM_MOD']) && function_exists('user_perm')) $GLOBALS['NM_MOD'] = 'icerik';
@@ -301,6 +301,7 @@ if (nm_read_action($action) && $action !== 'live' && !preg_match('/^(auth\.|me\.
     if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
 }
 $GLOBALS['NM_RUN'] = true;
+if (function_exists('nm_cfg_watch')) nm_cfg_watch($action); // ortak ayar değişikliği birimlere işlenir (5.12.0)
 $routes[$action]();
 
 /* ------------------------------------------------------------------ */
@@ -309,6 +310,7 @@ $routes[$action]();
 
 function out(array $data = [], int $code = 200): void
 {
+    if (!empty($GLOBALS['NM_CFG_WATCH'])) $data += nm_cfg_flush();
     http_response_code($code);
     echo json_encode(['ok' => true] + $data + ['csrf' => $_SESSION['csrf'] ?? '', 'v' => NM_VERSION], JSON_UNESCAPED_UNICODE);
     exit;
@@ -316,6 +318,7 @@ function out(array $data = [], int $code = 200): void
 
 function fail(string $msg, int $code = 400): void
 {
+    if (!empty($GLOBALS['NM_CFG_WATCH'])) nm_cfg_abort();
     http_response_code($code);
     echo json_encode(['ok' => false, 'error' => $msg], JSON_UNESCAPED_UNICODE);
     exit;
@@ -476,6 +479,7 @@ function user_out(array $u): array
         'ephemeral' => !empty($_SESSION['eph']), // tarayıcı kapanınca biten oturum: çevrimdışı önbellek bu cihazda kalıcı tutulmaz
         'role_id' => isset($u['role_id']) && $u['role_id'] !== null ? (int)$u['role_id'] : null,
         'view_as' => !empty($u['view_as']),
+        'sa_virtual' => !empty($u['sa_virtual']), // birimdeki sistem yöneticisi: kişi değildir (sohbet, bildirim, birim değiştirme gösterilmez)
         'left_at' => $u['left_at'] ?? null,
         'left_to' => $u['left_to'] ?? null,
     ];
@@ -484,7 +488,7 @@ function user_out(array $u): array
 function login_user(array $u, array $opt = []): void
 {
     session_regenerate_id(true);
-    unset($_SESSION['sa'], $_SESSION['sa_ok'], $_SESSION['sa_in'], $_SESSION['sa_enter_log'], $_SESSION['tb'], $_SESSION['sk']);
+    unset($_SESSION['sa'], $_SESSION['sa_ok'], $_SESSION['sa_in'], $_SESSION['sa_panel'], $_SESSION['sa_enter_log'], $_SESSION['tb'], $_SESSION['sk']);
     $_SESSION['uid'] = (int)$u['id'];
     $_SESSION['t'] = (string)nm_tenant()['tkey'];
     $_SESSION['csrf'] = bin2hex(random_bytes(24));
@@ -2095,7 +2099,11 @@ function a_settings_save(): void
     $me = need_admin();
     $has = fn($k) => array_key_exists($k, $IN);
     $org = s('org_name', 120);
-    if ($org !== '') set_setting('org_name', $org);
+    if ($org !== '' && $org !== setting('org_name')) {
+        set_setting('org_name', $org);
+        // Sistem panelindeki ad da aynı kalsın (5.12.0)
+        if (nm_multi() && (int)nm_tenant()['id'] > 0) m_q('UPDATE tenants SET name = ? WHERE id = ?', [$org, (int)nm_tenant()['id']]);
+    }
     $reg = s('registration', 10);
     if (in_array($reg, ['open', 'approval', 'closed'], true)) set_setting('registration', $reg);
     banner_save_input();

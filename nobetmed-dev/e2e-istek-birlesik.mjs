@@ -75,6 +75,7 @@ try {
   await E.p.waitForTimeout(300);
   await E.p.goto(BASE + '#/istekler');
   await E.p.locator('#rqCal .rq-how').waitFor({ timeout: 10000 });
+  await E.p.waitForFunction(() => { const x = document.querySelector('#rqRost'); return !x || x.classList.contains('hidden') || !x.innerText.trim(); }, null, { timeout: 8000 }).catch(() => {});
   const rostTxt = await E.p.locator('#rqRost').innerText().catch(() => '');
   if (rostTxt.trim() || await E.p.locator('#rqRost:not(.hidden)').count()) fail('tek havuzda liste kartı görünmemeliydi: ' + rostTxt);
   const how = await E.p.locator('#rqCal .rq-how').innerText();

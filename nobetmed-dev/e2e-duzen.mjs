@@ -35,7 +35,7 @@ try {
   const M = await ctx('elif', true); await login(M.p, 'elif@test.com', 'YeniSifre99');
 
   // 1) Yönetici: Ayarlar › Genel › Herkes için ana ekran → Sade → Herkese uygula (kişilerin düzenini de sıfırla)
-  await A.p.goto(BASE + '#/yonetim/ayarlar/genel');
+  await A.p.goto(BASE + '#/yonetim/ayarlar/gorunum');
   await A.p.locator('#ulCard .ul-presets').waitFor({ timeout: 10000 });
   await A.p.click('#ulCard [data-act=ul-preset][data-k=sade]');
   await A.p.locator('#ulCard .ul-pre.on', { hasText: 'Sade' }).waitFor();
@@ -84,7 +84,7 @@ try {
   step(`menü araması: “izin” → ${shown.join(', ')}; olmayan sözcükte “Menüde bulunamadı”`);
 
   // 4) Sorumlulara ayrı düzen (Standart): yönetici kendi ekranında standart kısayolları görür, üye Sade’de kalır
-  await A.p.goto(BASE + '#/yonetim/ayarlar/genel');
+  await A.p.goto(BASE + '#/yonetim/ayarlar/gorunum');
   await A.p.locator('#ulCard .ul-presets').waitFor({ timeout: 10000 });
   await A.p.click('#ulCard [data-act=ul-scope][data-s=publisher]');
   await A.p.locator('#ulCard [data-change=ul-pub]').check({ force: true });
@@ -101,7 +101,7 @@ try {
   step('sorumlulara ayrı düzen (Standart): yönetici standart ekranı görüyor, üye Sade’de kalıyor');
 
   // 5) Sayfa ve menü adları: yönetici değiştirir, herkeste (menü, alt menü, nöbet sekmesi, sayfa başlığı) görünür
-  await A.p.goto(BASE + '#/yonetim/ayarlar/genel');
+  await A.p.goto(BASE + '#/yonetim/ayarlar/gorunum');
   await A.p.locator('#lbCard [data-lb="#/nobetim"]').waitFor({ timeout: 10000 });
   await A.p.fill('#lbCard [data-lb="#/nobetim"]', 'Nöbetlerim');
   await A.p.fill('#lbCard [data-lb="#/telefon"]', 'Dahili numaralar');

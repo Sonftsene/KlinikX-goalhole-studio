@@ -490,3 +490,4 @@ function nm_sa_mail_rows(): array
 }
 
 require_once __DIR__ . '/katman.php';
+require_once __DIR__ . '/katman_canli.php';

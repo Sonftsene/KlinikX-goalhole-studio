@@ -9,20 +9,73 @@ function renderAdmin(view, tab) {
   if (!isAdmin() && tab !== 'onaylar' && tab !== 'raporlar' && !(tab === 'nobet' && canRosterAdmin()) && !(tab === 'duyuru' && (isPublisherBase() || canPublishPost()))) { location.hash = '#/yonetim/onaylar'; return; }
   AD.tab = tab;
   if (tab === 'kullanicilar') AD.users = null;
+  if (isAdmin() && tab !== 'onaylar') return renderAdm(view);
   const c = S.counts;
   const tabs = [['onaylar', 'Onay bekleyenler', c.pending_posts]];
-  if (isAdmin()) tabs.push(['kullanicilar', 'Kullanıcılar', c.pending_users], ['yapi', 'Bölüm ve birimler', 0]);
+  if (!isAdmin()) {
   if (isPublisherBase() || canPublishPost()) tabs.push(['duyuru', 'Duyuru bandı', 0]);
   if (!isAdmin() && canRosterAdmin()) tabs.push(['nobet', 'Nöbet ayarları', 0]);
   tabs.push(['raporlar', 'Okuma raporu', 0]);
-  if (isAdmin()) tabs.push(['gunluk', 'İşlem günlüğü', 0], ['ayarlar', 'Ayarlar', 0]);
+  }
   setHTML(view, html`
-    <div class="page-head"><div><h1>Yönetim</h1><p>${isAdmin() ? 'İçerik onayları, kullanıcılar ve portal ayarları' : 'Ekibinizin gönderdiği içerikleri onaylayın'}</p></div></div>
-    <div class="tabs">${tabs.map(([k, l, n]) => html`<button class="${tab === k ? 'on' : ''}" data-act="go" data-href="#/yonetim/${k}">${l}${n ? html`<span class="count warn">${n}</span>` : ''}</button>`)}</div>
+    <div class="page-head"><div><h1>${isAdmin() ? 'Onay bekleyenler' : 'Yönetim'}</h1><p>Ekibinizin gönderdiği içerikleri onaylayın</p></div></div>
+    <div class="tabs">${tabs.length < 2 ? '' : tabs.map(([k, l, n]) => html`<button class="${tab === k ? 'on' : ''}" data-act="go" data-href="#/yonetim/${k}">${l}${n ? html`<span class="count warn">${n}</span>` : ''}</button>`)}</div>
     ${adminCapNote(tab)}
     <div id="adminBody"></div>`);
   drawAdminTab();
 }
+/* Birim yöneticisinin menüsü (5.12.0): 8 başlık; her ayar tek yerde. Ayar bölümleri tek formdur (set-sec ile değişir). */
+const ADM_MENU = [
+  ['genel', 'building', 'Birim bilgileri', 'Birimin adı, bölümler, servisler ve unvanlar.', [['ayarlar', 'Bilgiler'], ['yapi', 'Bölüm, servis, unvan']]],
+  ['kullanicilar', 'users', 'Kişiler ve roller', 'Üyelik onayı, kişi ekleme, yetkiler.', [['kullanicilar', 'Kişiler'], ['roller', 'Roller']]],
+  ['gorunum', 'sun', 'Görünüm', 'Logo, ana sayfa düzeni, menü adları.'],
+  ['nobet', 'calendar', 'Nöbet', 'Vardiya kodları, kurallar, nöbetçi sayıları, tatiller.'],
+  ['bildirim', 'bell', 'Bildirim ve arama', 'E-posta, telefon bildirimi, hatırlatma, sesli arama.'],
+  ['guvenlik', 'lock', 'Güvenlik ve yedek', 'Üye kaydı, misafir bağlantısı, iki adımlı doğrulama, yedek.'],
+  ['duyuru', 'megaphone', 'Duyuru bandı', 'Sayfanın üstünde herkese görünen kısa duyuru.'],
+  ['raporlar', 'chart', 'Raporlar ve günlük', 'Kim neyi okudu, kim ne yaptı.', [['raporlar', 'Okuma raporu'], ['gunluk', 'İşlem günlüğü']]],
+];
+const admKey = () => (AD.tab === 'ayarlar' ? settingsSecNow() : AD.tab === 'yapi' ? 'genel' : AD.tab === 'roller' ? 'kullanicilar' : AD.tab === 'gunluk' ? 'raporlar' : AD.tab);
+function renderAdm(view) {
+  setHTML(view, html`<div class="page-head" id="admHead"></div>
+    <div class="adm"><nav class="adm-side" aria-label="Yönetim menüsü">${ADM_MENU.map(([k, ic, l]) => (SET_SECS.some(([x]) => x === k)
+    ? html`<button type="button" data-act="set-sec" data-s="${k}">${icon(ic, 'sm')}<span>${l}</span></button>`
+    : html`<button type="button" data-act="go" data-href="#/yonetim/${k}" data-k="${k}">${icon(ic, 'sm')}<span>${l}</span>${k === 'kullanicilar' && S.counts.pending_users ? html`<span class="count warn">${S.counts.pending_users}</span>` : ''}</button>`))}</nav>
+      <div class="adm-main"><div id="admSub"></div>${adminCapNote(AD.tab)}<div id="adminBody"></div></div></div>`);
+  admHead();
+  drawAdminTab();
+}
+/** Başlık, seçili menü ve alt sekmeler (ayar bölümü değişince sayfa yeniden çizilmeden de çağrılır) */
+function admHead() {
+  const k = admKey(); const m = ADM_MENU.find((x) => x[0] === k); const h = $('#admHead'); if (!m || !h) return;
+  setHTML(h, html`<div><h1>${m[2]}</h1><p>${m[3]}</p></div>`);
+  $$('.adm-side > button').forEach((b) => { const on = (b.dataset.s || b.dataset.k) === k; b.classList.toggle('on', on); if (on) { b.setAttribute('aria-current', 'page'); b.parentNode.scrollLeft = b.offsetLeft - b.parentNode.offsetLeft - 40; } else b.removeAttribute('aria-current'); });
+  setHTML($('#admSub'), m[4] ? html`<div class="seg adm-sub" role="tablist">${m[4].map(([t, l]) => html`<button type="button" class="${AD.tab === t ? 'on' : ''}" data-act="go" data-href="#/yonetim/${t}${t === 'ayarlar' ? '/genel' : ''}">${l}</button>`)}</div>` : '');
+}
+/* ---- Tek kaydet çubuğu: yalnız değişen alanlar sayılır ve gönderilir ---- */
+const DIRTY_IDS = new Set(['swCont', 'swGap', 'swRest', 'swLw']);
+function dirtyEls(root) {
+  return !root ? [] : [...root.querySelectorAll('input, select, textarea')].filter((el) => {
+    if (['file', 'hidden', 'button', 'search'].includes(el.type) || el.matches('[data-nodirty], [form="sa-none"]')) return false;
+    if (!(el.name || DIRTY_IDS.has(el.id) || el.dataset.mod || el.dataset.cls)) return false;
+    if (el.closest('.card[id]:not(#bkCard), #lgAdmBox, #upBox')) return false; // kendi kaydı olan kartlar
+    if (el.type === 'checkbox' || el.type === 'radio') return el.checked !== el.defaultChecked;
+    if (el.tagName === 'SELECT') { const o = [...el.options]; const d = o.findIndex((x) => x.defaultSelected); return el.selectedIndex !== (d < 0 ? 0 : d); }
+    return el.value !== el.defaultValue;
+  });
+}
+function dirtyPaint(root) {
+  const bar = root && root.querySelector('.settings-save'); if (!bar) return;
+  const n = new Set(dirtyEls(root).map((el) => el.name || el.id || (el.dataset.cls || '') + ':' + (el.dataset.mod || el.dataset.m))).size + (CODES.dirty && root.querySelector('#codesBox') ? 1 : 0);
+  bar.classList.toggle('show', n > 0);
+  const t = bar.querySelector('[data-dirty-n]'); if (t) t.textContent = n ? `${n} değişiklik kaydedilmedi` : '';
+}
+function dirtyWatch(root) { ['input', 'change'].forEach((t) => root.addEventListener(t, () => dirtyPaint(root))); }
+/** Kaydedildi: yeniden çizilmeyi beklemeden çubuk kalkar (hemen başka sayfaya geçince uyarı çıkmasın) */
+function saveBarOff(root) { const b = root && root.querySelector('.settings-save'); if (b) b.classList.remove('show'); }
+const saveBarHtml = () => html`<div class="settings-save"><span class="grow small" data-dirty-n></span><button type="button" class="btn ghost" data-act="set-undo">Vazgeç</button><button class="btn primary" type="submit">Kaydet</button></div>`;
+ACT['set-undo'] = (el) => { const f = el.closest('form'); f.classList.add('undone'); el.closest('.settings-save').classList.remove('show'); CODES.dirty = false; const b = $('#adminBody'); if (f.dataset.form === 'banner-save') drawBannerTab(b); else if (f.dataset.form === 'roster-settings') drawRosterSettings(b); else drawSettings(b); };
+
 /** Sistem yöneticisinin kapattığı yönetim yetkileri (4.64.0): bu sekmede neyin yapılamayacağını baştan söyle */
 function adminCapNote(tab) {
   if (!S.me || S.me.role !== 'admin' || !S.acaps) return '';
@@ -47,6 +100,7 @@ function drawAdminTab() {
   }
   if (AD.tab === 'kullanicilar') return drawUsers(body);
   if (AD.tab === 'yapi') return drawStructure(body);
+  if (AD.tab === 'roller') { setHTML(body, rolesCardHtml()); return rolesLoad(); }
   if (AD.tab === 'duyuru') return drawBannerTab(body);
   if (AD.tab === 'ayarlar') return drawSettings(body);
   if (AD.tab === 'nobet') return drawRosterSettings(body);
@@ -87,11 +141,11 @@ async function drawUsers(body) {
         <button class="btn primary" data-act="u-new">${icon('plus', 'sm')}Kullanıcı ekle</button>
         <button class="btn" data-act="inv-roster" title="Nöbet listesinde adı geçip hesabı olmayanlara davet">${icon('table', 'sm')}Listeden davet et</button>
         <button class="btn" data-act="inv-qr" title="Servise asılacak QR kod">${icon('qr', 'sm')}QR ile kayıt</button>
-        ${modOn('mesaj') && S.hosp && isAdmin() ? html`<button class="btn" data-act="adc-all">${icon('chat', 'sm')}Tüm sohbetler</button>` : ''}
+        ${modOn('mesaj') && S.hosp && isAdmin() && !S.me.sa_virtual ? html`<button class="btn" data-act="adc-all">${icon('chat', 'sm')}Tüm sohbetler</button>` : ''}
       </div></div>
     </div>
     <div class="card"><div class="table-wrap"><table class="t users-t">
-      <thead><tr><th>Kişi</th><th>Unvan / Birim</th><th>Yetki</th><th>Durum</th><th>Çevrimiçi / son görülme</th><th></th></tr></thead>
+      <thead><tr><th>Kişi</th><th>Unvan / Servis</th><th>Yetki</th><th>Durum</th><th>Çevrimiçi / son görülme</th><th></th></tr></thead>
       <tbody>${list.length ? list.map((u) => html`<tr class="${u.status === 'disabled' || gone(u) ? 'dim' : ''}" data-uid="${u.id}">
         <td><div class="row"><span class="us-av">${avatar(u.name)}<i class="us-dot ${usState(u)}"></i></span><div><div><b>${u.name}</b>${u.id === S.me.id ? html` <span class="tiny faint">(siz)</span>` : ''}${u.no_duty ? html` <span class="badge" title="Blok yerleşimi, kura, eksik çağrısı ve değişimlere dahil edilmez">Nöbet hesabı dışı</span>` : ''}</div><div class="tiny faint">${u.status === 'left' ? '' : u.email}</div></div></div></td>
         <td><div class="small">${titleName(u.title_id) || html`<span class="faint">—</span>`}</div><div class="tiny faint">${unitName(u.unit_id)}</div></td>
@@ -174,7 +228,7 @@ function usPresPaint() {
 function usPresStart() {
   if (US.timer) return;
   US.timer = setInterval(async () => {
-    const onPage = $('#usLive') && currentRoute()[0] === 'yonetim' && currentRoute()[1] === 'kullanicilar';
+    const onPage = !!$('#usLive');
     if (!onPage) { clearInterval(US.timer); US.timer = 0; return; }
     if (document.visibilityState !== 'visible') return;
     await usPresLoad();
@@ -199,6 +253,8 @@ async function afterUserChange() {
   AD.users = null;
   await refreshPeople();
   await refreshCounts();
+  // Sistem paneli: açık kişi listesi tazelenir
+  if (sysPanel()) { if ($('#usLive')) drawUsers($('#adminBody')); else if (SYS.tab === 'kisiler') { SYS.ppl = null; sysLoad(); } return; }
   // Bu arada başka sayfaya geçildiyse o sayfanın üzerine Kullanıcılar çizilmesin
   if ($('#adminBody') && currentRoute()[0] === 'yonetim' && (currentRoute()[1] || 'onaylar') === 'kullanicilar') renderAdmin($('#view'), 'kullanicilar');
 }
@@ -222,7 +278,7 @@ ACT['u-menu'] = (el) => {
     if (!(await confirmDialog({ title: 'Fotoğraf kaldırılsın mı?', text: `${u.name} kullanıcısının profil fotoğrafı kaldırılacak.`, ok: 'Kaldır', danger: true }))) return;
     try { await api('me.avatar', { user_id: u.id, remove: true }); toast('Profil fotoğrafı kaldırıldı'); await refreshPeople(); afterUserChange(); } catch (e) { toast(e.message, 'err'); }
   } });
-  if (modOn('mesaj') && S.hosp && isAdmin()) items.push({ id: 'c', icon: 'chat', label: 'Sohbetleri', run: () => adChats(u) });
+  if (modOn('mesaj') && S.hosp && isAdmin() && !S.me.sa_virtual) items.push({ id: 'c', icon: 'chat', label: 'Sohbetleri', run: () => adChats(u) });
   if (u.id !== S.me.id) {
     items.push(u.status === 'disabled'
       ? { id: 's', icon: 'checkCircle', label: 'Etkinleştir', run: () => setStatus(u, 'active') }
@@ -275,7 +331,7 @@ function userModal(u) {
       <div class="field"><label>E-posta</label><input class="input" type="email" name="email" required value="${u ? u.email : ''}"></div>
       <div class="grid2">
         <div class="field"><label>Unvan</label><select class="select" name="title_id">${options(S.titles, u ? u.title_id : null, '—')}</select></div>
-        <div class="field"><label>Birim</label><select class="select" name="unit_id">${options(S.units, u ? u.unit_id : (S.units[0] || {}).id, '—')}</select></div>
+        <div class="field"><label>Servis</label><select class="select" name="unit_id">${options(S.units, u ? u.unit_id : (S.units[0] || {}).id, '—')}</select></div>
       </div>
       <div class="grid2">
         <div class="field"><label>Cep telefonu <span class="faint">(rehber)</span></label><input class="input" name="phone" type="tel" value="${u ? u.phone || '' : ''}" placeholder="05xx xxx xx xx"></div>
@@ -285,9 +341,9 @@ function userModal(u) {
         <div class="stack" style="gap:8px">${['member', 'editor', 'admin'].map((r) => html`<label class="pick" style="border:1px solid var(--border);border-radius:10px"><input type="radio" name="role" value="${r}" ${(u ? u.role : 'member') === r ? raw('checked') : ''}><div><div class="small"><b>${ROLE_LABEL[r]}</b></div><div class="tiny faint">${ROLE_HINT[r]}</div></div></label>`)}</div>
       </div>
       ${(S.roles || []).length ? html`<div class="field"><label>Birime özel rol <span class="faint">(isteğe bağlı)</span></label><select class="select" name="role_id"><option value="">Yok — yukarıdaki yetki geçerli</option>${S.roles.map((ro) => html`<option value="${ro.id}" ${u && u.role_id === ro.id ? raw('selected') : ''}>${ro.name}</option>`)}</select>
-        <p class="hint">Rol, modül modül neyi göreceğini / yöneteceğini belirler (Ayarlar › Güvenlik › Roller). Yönetici her zaman tam yetkilidir.</p></div>` : ''}
+        <p class="hint">Rol, modül modül neyi göreceğini / yöneteceğini belirler (Kişiler ve roller › Roller). Yönetici her zaman tam yetkilidir.</p></div>` : ''}
       ${u && (u.hidden || []).length ? html`<div class="mk-box warn">${icon('eyeOff', 'sm')}<div class="grow small"><b>Bu kişi şu bölümleri göremiyor:</b> ${u.hidden.map((h) => `${h.name} (${h.why})`).join(', ')}.
-        <div class="tiny">Görmesi için “Birime özel rol”ü “Yok” yapın ya da Ayarlar › Güvenlik › Roller’de bu rolde ilgili bölümü “Kullanır” yapın.</div></div></div>` : ''}
+        <div class="tiny">Görmesi için “Birime özel rol”ü “Yok” yapın ya da Kişiler ve roller › Roller’de bu rolde ilgili bölümü “Kullanır” yapın.</div></div></div>` : ''}
       ${u ? html`<div class="field"><label>Durum</label><select class="select" name="status">${[['active', 'Aktif'], ['pending', 'Onay bekliyor'], ['disabled', 'Pasif'], ...(u.status === 'waiting' ? [['waiting', 'Birim bekliyor']] : [])].map(([k, l]) => html`<option value="${k}" ${u.status === k ? raw('selected') : ''}>${l}</option>`)}</select></div>`
         : html`<div class="field"><label>Geçici şifre (isteğe bağlı)</label><input class="input" name="password" type="text" minlength="8" placeholder="Boş bırakırsanız otomatik oluşturulur" autocomplete="off"><p class="hint">Kişi ilk girişte kendi şifresini belirler.</p></div>
           ${S.settings.mail_ready ? html`<label class="switch"><input type="checkbox" name="send_email" checked><span class="track"></span><span class="s-text"><b>Giriş bilgilerini e-postayla gönder</b><span>E-posta adresi ve geçici şifre kişiye iletilir.</span></span></label>` : ''}`}
@@ -314,7 +370,7 @@ FORMS.user = (f) => submitForm(f, async (d) => {
 /* ---------------- Yapı: bölümler, birimler, ünvanlar, vardiyalar ---------------- */
 const TAX = {
   categories: { title: 'Bölümler', desc: 'Ana menüdeki içerik bölümleri', add: 'Bölüm ekle' },
-  units: { title: 'Birimler', desc: 'Servisler; içerikleri belirli bir birime hedeflemek için', add: 'Birim ekle' },
+  units: { title: 'Servisler', desc: 'Birimin içindeki servisler; içeriği tek servise hedeflemek için', add: 'Servis ekle' },
   titles: { title: 'Unvanlar', desc: 'Kayıt ve profillerde görünen unvanlar', add: 'Unvan ekle' },
 };
 const CAT_ICONS = ['megaphone', 'play', 'stethoscope', 'file', 'users', 'book', 'pill', 'shield', 'clipboard', 'heart', 'folder', 'bell'];
@@ -339,7 +395,7 @@ function drawStructure(body) {
 function applyLists(r) {
   ['categories', 'units', 'titles'].forEach((k) => { if (r[k]) S[k] = r[k]; });
   renderNav();
-  if ($('#adminBody') && AD.tab === 'yapi') drawStructure($('#adminBody'));
+  if ($('#adminBody') && AD.tab === 'yapi') drawStructure($('#cfgLists') || $('#adminBody'));
 }
 
 ACT['tax-edit'] = (el) => {
@@ -396,7 +452,6 @@ async function drawSettings(body) {
   const st = S.settings;
   const sec = settingsSecNow();
   setHTML(body, html`<form class="stack set-form" data-form="settings" style="gap:16px">
-    ${settingsTabsHtml(sec)}
     <div class="card card-pad stack" data-sec="genel">
       <h3 style="font-size:15px">Genel</h3>
       <div class="field"><label>Kurum / klinik adı</label><input class="input" name="org_name" value="${st.org_name}" required></div>
@@ -463,22 +518,17 @@ async function drawSettings(body) {
         <label class="pick" style="border:1px solid var(--border);border-radius:10px"><input type="radio" name="registration" value="${k}" ${st.registration === k ? raw('checked') : ''}><div><div class="small"><b>${l}</b></div><div class="tiny faint">${h}</div></div></label>`)}
     </div>
 
-    <div class="card card-pad stack" data-sec="genel">
-      <div><h3 style="font-size:15px">Duyuru bandı</h3><p class="small muted">Ekranın en üstünde görünen kısa uyarı. Metindeki bir kelimeye sayfa ya da web bağlantısı verebilirsiniz.</p></div>
-      ${bannerFieldsHtml(st.banner_cfg || {})}
-    </div>
     <div class="form-error hidden" data-err></div>
-    <div class="settings-save"><button class="btn primary" type="submit">Ayarları kaydet</button></div>
+    ${saveBarHtml()}
   </form>`);
   applySettingsSec(sec);
-  // Telefonda “Ayarları kaydet” çubuğu yalnız bir şey değişince görünür (ekranda yer kaplamasın — 4.56.0)
-  { const sf = $('.settings-save', body); const fm = sf && sf.closest('form'); if (fm) ['input', 'change'].forEach((t) => fm.addEventListener(t, (ev) => { if (!ev.target.closest('[data-nodirty]')) sf.classList.add('show'); })); }
-  bnPreview();
+  dirtyWatch($('form[data-form=settings]', body));
   mountBackupBox();
   mountCodesBox();
   if (typeof mountGsync === 'function') mountGsync();
   NM_EXT.settingsCards.forEach((c) => { if (c.mount && (!c.admin || isAdmin())) { try { c.mount(); } catch (e) { /* */ } } });
   if (typeof ktApplyLocks === 'function') setTimeout(() => ktApplyLocks(body), 400); // kartlar geç çizilir
+  if ($('#cfgLocks')) cfgState();
 }
 /* Sorumlunun nöbet ayarları (5.10.1): Ayarlar › Nöbet kartları, birim yöneticisinin diğer ayarları olmadan */
 async function drawRosterSettings(body) {
@@ -497,10 +547,11 @@ async function drawRosterSettings(body) {
       ${SW('month_split', A.month_split, 'Ay sınırında 24 saati gece yarısında böl', 'Açıkken 30 Kasım 08-08 nöbetinin 16 saati Kasım’a, 8 saati Aralık’a yazılır.')}
       ${modOn('taraf') ? SW('side_month_reset', A.side_month_reset, 'Taraf geçiş sayılarını her ayın 1’inde sıfırla', '') : ''}
       <div class="form-error hidden" data-err></div>
-      <div><button class="btn primary" type="submit">Kaydet</button></div>
     </div>
     ${gsyncCardHtml()}
+    ${saveBarHtml()}
   </form>`);
+  dirtyWatch($('form', body));
   mountCodesBox();
   mountGsync();
   // Her bölüm kapalı bir başlık: uzun sayfada kaydırmak yerine aranan bölüm açılır
@@ -516,22 +567,31 @@ async function drawRosterSettings(body) {
 }
 FORMS['roster-settings'] = (f) => submitForm(f, async (d) => {
   const r = await api('rosters.cfg.save', d);
-  if (typeof saveCodesIfDirty === 'function') await saveCodesIfDirty();
+  await saveCodesIfDirty(); await saveSwapRulesIfDirty();
   S.settings.month_split = !!r.admin.month_split;
+  saveBarOff(f);
   toast('Nöbet ayarları kaydedildi');
+  drawRosterSettings($('#adminBody'));
 });
-FORMS.settings = (f) => submitForm(f, async (d) => {
+FORMS.settings = (f) => submitForm(f, async (all) => {
+  // Yalnız değişen ayar gönderilir: dokunulmamış ayar “kaydedilmiş” sayılmaz (ortak ayarı izlemeye devam eder)
+  const d = {}; dirtyEls(f).forEach((el) => { if (el.name in all) d[el.name] = all[el.name]; });
+  if (d.apply_mode_all) d.default_notify_mode = all.default_notify_mode;
+  if (d.mail_on || d.mail_from) { d.mail_from = all.mail_from; d.mail_on = all.mail_on; }
   const r = await api('settings.save', d);
-  if (typeof saveCodesIfDirty === 'function') await saveCodesIfDirty();
+  await saveCodesIfDirty(); await saveSwapRulesIfDirty();
+  saveBarOff(f);
   const A = r.admin;
-  Object.assign(S.settings, { org_name: d.org_name, registration: d.registration, banner: r.banner, banner_cfg: r.banner_cfg, allow_guest: A.allow_guest, mail_ready: A.mail_ready, notify_post: A.mail_ready && A.events.some((e) => e.key === 'notify_post' && e.on) });
+  Object.assign(S.settings, { banner: r.banner, banner_cfg: r.banner_cfg, allow_guest: A.allow_guest, mail_ready: A.mail_ready, notify_post: A.mail_ready && A.events.some((e) => e.key === 'notify_post' && e.on) });
+  if (d.org_name) S.settings.org_name = d.org_name;
+  if (d.registration) S.settings.registration = d.registration;
   S.mail_ready = A.mail_ready;
   S.settings.month_split = !!A.month_split; // Takvimim / ücret özetleri hemen yeni kurala göre
   S.settings.push_ready = !!(A.push_enabled && A.push_ready);
   S.bannerHidden = false;
   renderBanner();
   renderNav();
-  toast('Ayarlar kaydedildi');
+  if (!sysPanel() || SYS.pscope[0] === 't') toast('Ayarlar kaydedildi');
   drawSettings($('#adminBody'));
 });
 ACT['mail-test'] = (el) => busy(el, async () => {
@@ -579,8 +639,10 @@ function drawBannerTab(body) {
     <div><h3 style="font-size:15px">${icon('megaphone', 'sm')} Duyuru bandı</h3><p class="small muted">Ekranın en üstünde görünen kısa uyarı. Metindeki bir kelimeye sayfa ya da web bağlantısı verebilirsiniz. Birim yöneticisi ve yayıncılar düzenler.</p></div>
     ${bannerFieldsHtml(S.settings.banner_cfg || {})}
     <div class="form-error hidden" data-err></div>
-    <div><button class="btn primary" type="submit">Duyuruyu kaydet</button></div></form>`);
+    ${saveBarHtml()}</form>`);
+  dirtyWatch($('form', body));
   bnPreview();
+  if (typeof ktApplyLocks === 'function') ktApplyLocks(body);
 }
 FORMS['banner-save'] = (f) => submitForm(f, async (d) => {
   const keep = {}; Object.keys(d).forEach((k) => { if (k.startsWith('banner_')) keep[k] = d[k]; });
@@ -588,7 +650,9 @@ FORMS['banner-save'] = (f) => submitForm(f, async (d) => {
   Object.assign(S.settings, { banner: r.banner, banner_cfg: r.banner_cfg });
   S.bannerHidden = false;
   renderBanner();
-  toast('Duyuru bandı kaydedildi');
+  saveBarOff(f);
+  if (!sysPanel() || SYS.pscope[0] === 't') toast('Duyuru bandı kaydedildi');
+  drawBannerTab($('#adminBody'));
 });
 
 /* Duyuru bandı önizlemesi */

@@ -293,7 +293,7 @@ await N.p.locator('#callOv').waitFor({ state: 'detached', timeout: 10000 });
 // Yönetici aramayı kapatabilir
 await apiCall(A.p, 'call.cfg', { calls_on: false });
 if (!/kapalı/.test(await apiErr(B.p, 'call.start', { id: dm }))) fail('arama kapalıyken başladı');
-await A.p.goto(BASE + '#/yonetim/ayarlar/genel');
+await A.p.goto(BASE + '#/yonetim/ayarlar/bildirim');
 await A.p.locator('#callCfg [data-cc=on]').waitFor({ state: 'attached' });
 await A.p.locator('#callCfg [data-cc=on]').locator('..').click();
 await A.p.click('[data-act=call-cfg-save]');

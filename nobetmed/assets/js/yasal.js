@@ -126,14 +126,13 @@ ACT['lg-save'] = (el) => busy(el, async () => {
 /* ---------------- Sistem yöneticisi: Site ve yedek ---------------- */
 async function lgSaRender(box) {
   box = box || $('#sysBody'); if (!box) return;
-  setHTML(box, html`<div class="stack"><div id="siteUrlBox"></div><div id="tfaSaBox"></div><div id="nmgSaBox"></div><div id="isSaBox"></div><div id="upBox"></div><div id="obkBox"><div class="card card-pad"><div class="skel" style="height:14px;width:40%"></div></div></div><div id="lgBox"></div></div>`);
+  setHTML(box, html`<div class="stack"><div id="siteUrlBox"></div><div id="tfaSaBox"></div><div id="nmgSaBox"></div><div id="upBox"></div><div id="obkBox"><div class="card card-pad"><div class="skel" style="height:14px;width:40%"></div></div></div><div id="lgBox"></div></div>`);
   if (typeof upDraw === 'function') { UPC.info = null; upDraw($('#upBox'), 'sa.update'); }
   obkDraw();
   lgEditor($('#lgBox'), 'sa.legal');
   siteUrlDraw();
   if (typeof tfaSaDraw === 'function') tfaSaDraw();
   if (typeof nmgSaDraw === 'function') nmgSaDraw();
-  if (typeof isSaDraw === 'function') isSaDraw();
 }
 /** Sitenin adresi (4.66.0): e-postadaki, QR koddaki ve davetlerdeki bağlantılar bu adresle başlar */
 async function siteUrlDraw() {
@@ -154,7 +153,7 @@ async function obkDraw(d) {
   setHTML(box, html`<div class="card card-pad stack"><h3 style="font-size:15px;margin:0">${icon('download', 'sm')} Sunucu dışı yedek</h3>
     <p class="small muted" style="margin:0">Merkez, tüm birimler ve hastane ortak veritabanlarının <b>şifreli</b> kopyası haftada bir yedek e-posta adresinize gelir. Sunucuya bir şey olsa da verileriniz sizde kalır. Dosya 7-Zip / WinRAR / Keka ile yedek şifresiyle açılır. Yüklenen belge ve fotoğraflar eklenmez (hosting yedeğinden alınır).</p>
     ${d.zip_ok ? '' : html`<div class="mk-box warn">${icon('alert', 'sm')}<span>Sunucudaki PHP şifreli ZIP desteklemiyor. Hosting desteğinden PHP “zip” eklentisinin güncellenmesini isteyin.</span></div>`}
-    ${d.mail_src ? '' : html`<div class="mk-box warn">${icon('alert', 'sm')}<span>Hiçbir birimde e-posta ayarı yok; yedek gönderilemez. Bir birime girip Ayarlar › E-posta bölümünü doldurun. “İndir” yine çalışır.</span></div>`}
+    ${d.mail_src ? '' : html`<div class="mk-box warn">${icon('alert', 'sm')}<span>Hiçbir birimde e-posta ayarı yok; yedek gönderilemez. Ortak ayarlar › Bildirim ve arama’dan e-posta sunucusunu girin. “İndir” yine çalışır.</span></div>`}
     <label class="switch"><input type="checkbox" id="obkOn" ${d.on ? raw('checked') : ''}><span class="track"></span><span class="s-text"><b>Haftalık yedek gönder</b><span>Seçilen gün gece 03:00'ten sonraki ilk görevde.</span></span></label>
     <div class="grid2"><div class="field"><label>Yedeklerin gideceği e-posta</label><input class="input" id="obkEmail" type="email" value="${d.email}" placeholder="Kurum dışı, sizin erişeceğiniz bir adres"></div>
       <div class="field"><label>Yedek şifresi ${d.pass_set ? html`<span class="faint">(kayıtlı)</span>` : ''}</label><input class="input" id="obkPass" type="password" autocomplete="new-password" placeholder="${d.pass_set ? '•••••••• değiştirmek için yazın' : 'En az 10 karakter'}"></div></div>

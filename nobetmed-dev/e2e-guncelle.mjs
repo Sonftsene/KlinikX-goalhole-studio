@@ -137,7 +137,7 @@ try {
     while (Math.floor(Date.now() / 30000) + 1 <= sa.last) await sleep(1000);
     await apiCall(UP.p, 'sa.totp', { code: totpAt(sa.totp_secret, Math.floor(Date.now() / 30000) + 1) });
     await UP.p.goto(BASE); await UP.p.reload();
-    await UP.p.locator('[data-act=sys-tab][data-t=site]').click();
+    await UP.p.evaluate(() => { location.hash = '#/sistem/site'; });
   } else {
     UP = A;
     await UP.p.goto(BASE + '#/yonetim/ayarlar/genel');
@@ -223,7 +223,7 @@ try {
   const mbar = await E.p.locator('#nmUpd').innerText().catch(() => '');
   if (!/bakım/i.test(mbar)) fail('bakım modunda şerit yok: ' + mbar);
   if (UP !== A) {
-    await UP.p.locator('[data-act=sys-tab][data-t=site]').click();
+    await UP.p.evaluate(() => { ACT['sys-tab']({ dataset: { t: 'site' } }); });
     await UP.p.locator('#upBox .mk-box.warn').waitFor();
     await UP.p.screenshot({ path: path.join(OUT, 'up-bakim.png') });
   }

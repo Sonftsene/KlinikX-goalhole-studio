@@ -72,8 +72,12 @@ try {
   await e.locator('.rs-fold > summary', { hasText: 'Nöbet kodları' }).click();
   check(await e.locator('#codesBox').isVisible(), 'bölüm tıklayınca açılıyor');
   await e.locator('.rs-fold > summary', { hasText: 'Diğer' }).click();
+  check(!(await e.locator('[data-form=roster-settings] button[type=submit]').isVisible()), 'değişiklik yokken kaydet çubuğu görünmüyor');
+  const ms = e.locator('[data-form=roster-settings] input[name=month_split]'); const ms0 = await ms.isChecked();
+  await ms.setChecked(!ms0, { force: true });
   await e.locator('[data-form=roster-settings] button[type=submit]').click();
   await e.waitForFunction(() => /Nöbet ayarları kaydedildi/.test(document.body.textContent));
+  await e.evaluate((v) => api('rosters.cfg.save', { month_split: v ? 1 : 0 }), ms0); // eski değer geri
   const t = await open(`editor${stamp}@ornek.com`, 'DenemeYeni34', true);
   await t.goto(BASE + '#/yonetim/nobet'); await t.waitForFunction(() => document.querySelector('#rulesCard') && !document.querySelector('.set-form .skel'), null, { timeout: 15000 });
   check(await t.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'telefonda taşma yok');

@@ -411,8 +411,8 @@ await last.locator('input[data-k=code]').fill('X9');
 await last.locator('input[data-k=label]').fill('Test vardiyası');
 await last.locator('input[data-k=start]').fill('09:00');
 await last.locator('input[data-k=end]').fill('17:00');
-await a.click('[data-act=code-save]');
-await expectText(a, 'Kodlar kaydedildi');
+await a.click('form[data-form=settings] .settings-save button[type=submit]');
+await expectText(a, 'Ayarlar kaydedildi');
 const codes = (await apiCall(a, 'boot')).settings.shift_codes || [];
 const x9 = codes.find((c) => c.code === 'X9');
 if (!x9 || x9.hours !== 8) fail('kod kaydedilmedi: ' + JSON.stringify(x9));
@@ -453,7 +453,7 @@ await expectText(a, 'Profil fotoğrafı kaldırıldı');
 step('profil fotoğrafı rehberde görünüyor; yönetici kaldırabiliyor');
 
 // 21) Logo ve favicon ayarı + boyut; telefonda üst çubukta logo
-await a.goto(BASE + '#/yonetim/ayarlar/genel');
+await a.goto(BASE + '#/yonetim/ayarlar/gorunum');
 await a.locator('#brandCard').waitFor();
 await a.setInputFiles('#brandCard input[data-change=brand-logo][data-k=logo]', path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixture.png'));
 await expectText(a, 'Açık mod logosu güncellendi');

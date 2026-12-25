@@ -1,11 +1,6 @@
-// Sistem yöneticisi: üç seviyeli birim ayarları ve birimler arası geçiş (4.62.0) — uydurma verilerle.
+// Sistem yöneticisi: ortak ayarlar (4.62.0 katmanları, 5.12.0’da kaydedince hemen uygulanır) — uydurma verilerle.
 // e2e.mjs, e2e-tenant.mjs, e2e-hastane.mjs SONRASI aynı sitede çalışır (Dahiliye birimi orada açılır):
 //   node e2e-sa-ayar.mjs http://localhost:8240/ <çıktı klasörü> <site klasörü>
-// 1) “Tüm birimler” şablonuna girilir; ayarlar birim yöneticisinin ekranıyla değiştirilir; Genel (kilitli) + Duyuru bandı uygulanır.
-// 2) Birimlerde değerler geldi; kilitli ayarı birim yöneticisi değiştiremez (ekranda “Sistem yöneticisi belirledi”), kilitsiz olanı değiştirir.
-// 3) Hastane şablonu tüm birimler ayarının üstüne yazar; başka hastanenin birimi etkilenmez.
-// 4) Yeni açılan birim katmanları kendiliğinden alır. 5) Birim düzeyinde sabitlenen ayar üstteki uygulamadan etkilenmez.
-// 6) Kaldırınca kilit kalkar. 7) Birimin içinden başka birime / şablona doğrudan geçiş.
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -58,7 +53,7 @@ try {
   while (Math.floor(Date.now() / 30000) + 1 <= sa.last) await new Promise((r) => setTimeout(r, 1000));
   await call(SA.p, 'sa.totp', { code: totpAt(sa.totp_secret, Math.floor(Date.now() / 30000) + 1) });
   await SA.p.reload();
-  await SA.p.locator('.sys-t').first().waitFor();
+  await SA.p.evaluate(() => { location.hash = '#/sistem/birimler'; }); await SA.p.locator('.sys-t').first().waitFor();
   const ov = await call(SA.p, 'sa.overview');
   const units = ov.hospitals.flatMap((h) => h.tenants.map((t) => ({ ...t, hid: h.id })));
   const dah = units.find((t) => t.name === 'Dahiliye');
@@ -70,95 +65,125 @@ try {
   await enter(SA.p, u2.key); // veritabanı açılsın (henüz katman yok)
   await call(SA.p, 'sa.exit');
 
-  // ---- 1) Tüm birimler şablonu: panelden gir, birim yöneticisinin ayar ekranı ----
-  await SA.p.goto(BASE);
-  await SA.p.locator('[data-act=sys-enter][data-k=zzsg]').click();
-  await SA.p.waitForFunction(() => S.me && S.sa && S.sa.in && S.sa_cfg && S.sa_cfg.scope === 'g', null, { timeout: 15000 });
-  await SA.p.locator('form[data-form=settings]').waitFor({ timeout: 15000 });
-  if (!(await SA.p.locator('.kt-bar', { hasText: 'Şablon' }).count())) fail('şablonda sistem yöneticisi şeridi yok');
-  await call(SA.p, 'settings.save', { review_warn_days: 21, registration: 'closed', banner_on: true, banner_text: 'Şablondan gelen duyuru bandı' });
-  await SA.p.click('[data-act=kt-apply]');
-  const md = SA.p.locator('.modal').last();
-  await md.locator('.kt-g[data-g=genel]').waitFor();
-  await md.locator('.kt-g[data-g=genel] .kt-lock').check();
-  await md.locator('.kt-g[data-g=bant] .kt-on').check();
-  await SA.p.screenshot({ path: path.join(OUT, 'sa-ayar-uygula.png') });
-  await md.locator('#ktGo').click();
-  await SA.p.getByText(/birime uygulandı/).first().waitFor({ timeout: 15000 });
-  for (const t of [sa.tk, dah.key, u2.key]) {
-    if (peek(t, 'review_warn_days') !== '21' || peek(t, 'registration') !== 'closed') fail(`${t}: Genel uygulanmadı (${peek(t, 'review_warn_days')}, ${peek(t, 'registration')})`);
-    if (peek(t, 'banner_text') !== 'Şablondan gelen duyuru bandı') fail(`${t}: duyuru bandı uygulanmadı`);
-  }
-  step('“Tüm birimler” şablonu: birim yöneticisinin ayar ekranında değiştirildi; Genel (kilitli) ve Duyuru bandı üç birime yazıldı (iki hastane)');
+  const T = [sa.tk, dah.key, u2.key];
+  const use = (key) => call(SA.p, 'sa.enter', { key, panel: true });
+  const g0 = await (async () => { await use('zzsg'); return (await call(SA.p, 'settings.get')).admin; })();
 
-  // ---- 2) Birim yöneticisi: kilitli değişmez, kilitsiz değişir; ekranda görünür ----
+  // ---- 1) Ekrandan: değiştir, tek Kaydet → üç birime hemen; “uygula” adımı yok ----
+  await SA.p.reload(); await SA.p.locator('.sys-main').waitFor(); await SA.p.evaluate(() => { location.hash = '#/sistem/ortak/guvenlik'; });
+  const f = SA.p.locator('form[data-form=settings]'); await f.waitFor({ timeout: 15000 });
+  if (await SA.p.locator('.settings-save.show').count()) fail('değişiklik yokken kaydet çubuğu görünüyor');
+  if (await SA.p.locator('[data-act=kt-apply]').count()) fail('eski “Ayarları uygula” düğmesi duruyor');
+  const reg0 = peek(sa.tk, 'registration') || 'approval';
+  const reg1 = reg0 === 'closed' ? 'approval' : 'closed';
+  await SA.p.evaluate((v) => { const e = document.querySelector('form[data-form=settings] [name=registration]' + (document.querySelector('select[name=registration]') ? '' : `[value="${v}"]`)); if (e.tagName === 'SELECT') e.value = v; else e.checked = true; e.dispatchEvent(new Event('change', { bubbles: true })); }, reg1);
+  await SA.p.locator('.settings-save.show', { hasText: '1 değişiklik' }).waitFor({ timeout: 5000 });
+  const sent = SA.p.waitForRequest((r) => /settings\.save/.test(r.url() + (r.postData() || '')));
+  await SA.p.click('.settings-save button[type=submit]');
+  const pd = (await sent).postData() || '';
+  if (/review_warn_days|banner_text|mail_host/.test(pd)) fail('dokunulmamış ayar da gönderildi: ' + pd.slice(0, 200));
+  await SA.p.locator('#cfgInfo .cfg-res').waitFor({ timeout: 15000 });
+  for (const t of T) if (peek(t, 'registration') !== reg1) fail(`${t}: kayıt ayarı uygulanmadı (${peek(t, 'registration')})`);
+  await SA.p.screenshot({ path: path.join(OUT, 'sa-ayar-uygula.png') });
+  step('ortak ayar: ekranda değiştirilip kaydedildi; yalnız değişen alan gitti; iki hastanenin üç birimine hemen yazıldı');
+
+  // ---- 2) Birimin kendi değeri korunur, adı söylenir; “onlara da uygula”; ortak ayara dön ----
   const A = await ctx('ayse');
   await login(A.p, 'ayse@test.com', 'Sifre1234');
-  const locks = await A.p.evaluate(() => S.cfg_locks || []);
-  if (!locks.some((g) => g.key === 'genel')) fail('birim yöneticisinde kilit bilgisi yok: ' + JSON.stringify(locks));
-  await call(A.p, 'settings.save', { review_warn_days: 5, registration: 'open', banner_text: 'Birimin kendi bandı' });
-  if (peek(sa.tk, 'review_warn_days') !== '21' || peek(sa.tk, 'registration') !== 'closed') fail('birim yöneticisi kilitli ayarı değiştirebildi');
-  if (peek(sa.tk, 'banner_text') !== 'Birimin kendi bandı') fail('kilitsiz ayar (duyuru bandı) birim yöneticisince değiştirilemedi');
-  await A.p.goto(BASE + '#/yonetim/ayarlar/genel');
-  await A.p.locator('.kt-locknote').waitFor({ timeout: 10000 });
-  const dis = await A.p.evaluate(() => { const e = document.querySelector('form[data-form=settings] [name=review_warn_days]'); return e ? e.disabled : null; });
-  if (dis === false) fail('kilitli alan birim yöneticisinde açık');
+  await call(A.p, 'settings.save', { review_warn_days: 5 });
+  await use('zzsg');
+  let r = await call(SA.p, 'settings.save', { review_warn_days: 21 });
+  if (!r.ortak || r.ortak.kept.length !== 1 || r.ortak.kept[0].key !== sa.tk || !r.ortak.kept[0].keys.includes('review_warn_days')) fail('korunan birim bildirilmedi: ' + JSON.stringify(r.ortak));
+  if (peek(sa.tk, 'review_warn_days') !== '5') fail('birimin özel ayarı ezildi');
+  if (peek(dah.key, 'review_warn_days') !== '21' || peek(u2.key, 'review_warn_days') !== '21') fail('ortak değer öbür birimlere yazılmadı');
+  const st = await call(SA.p, 'sa.cfg.state');
+  if (!st.diff.review_warn_days || st.diff.review_warn_days.length !== 1) fail('“birimde farklı” bilgisi yok: ' + JSON.stringify(st.diff.review_warn_days));
+  r = await call(SA.p, 'settings.save', { review_warn_days: 21 });
+  if (r.ortak) fail('değişmeyen kayıt yine birimlere yazdı');
+  await call(SA.p, 'sa.cfg.force', { keys: ['review_warn_days'] });
+  if (peek(sa.tk, 'review_warn_days') !== '21') fail('“onlara da uygula” çalışmadı');
+  await call(A.p, 'settings.save', { review_warn_days: 7 });
+  await use(sa.tk);
+  if (!(await call(SA.p, 'sa.cfg.state')).own.includes('review_warn_days')) fail('birimde “özel” bilgisi yok');
+  await call(SA.p, 'sa.cfg.reset', { keys: ['review_warn_days'] });
+  if (peek(sa.tk, 'review_warn_days') !== '21') fail('ortak ayara dönmedi');
+  step('birimin özel değeri korundu ve adıyla bildirildi; “onlara da uygula” yazdı; birimde “ortak ayara dön” çalıştı; aynı değeri kaydetmek hiçbir şeye dokunmadı');
+
+  // ---- 3) Kilit ----
+  await use('zzsg');
+  await call(SA.p, 'sa.cfg.lock', { grp: 'genel', on: true });
+  await call(A.p, 'settings.save', { review_warn_days: 3 });
+  if (peek(sa.tk, 'review_warn_days') !== '21') fail('kilitli ayarı birim yöneticisi değiştirebildi');
+  await A.p.goto(BASE + '#/yonetim/ayarlar/genel'); await A.p.reload();
+  await A.p.waitForFunction(() => S.me && S.cfg_locks && S.cfg_locks.some((g) => g.key === 'genel'));
+  await A.p.waitForFunction(() => { const e = document.querySelector('form[data-form=settings] [name=review_warn_days]'); return e && e.disabled; }, null, { timeout: 10000 }).catch(() => fail('kilitli alan birim yöneticisinde açık'));
   await A.p.screenshot({ path: path.join(OUT, 'sa-ayar-kilit.png') });
-  step('birim yöneticisi: kilitli Genel ayarı değişmedi (sunucu korudu), ekranda “Sistem yöneticisi belirledi” ve alanlar kapalı; kilitsiz duyuru bandını değiştirebildi');
+  await call(SA.p, 'sa.cfg.lock', { grp: 'genel', on: false });
+  await call(A.p, 'settings.save', { review_warn_days: 21 });
+  step('kilit: birim yöneticisi değiştiremedi (sunucu ve ekran); kaldırınca değiştirebildi');
 
-  // ---- 3) Hastane şablonu tüm birimler ayarını geçersiz kılar ----
-  await SA.p.click('[data-act=kt-switch]');
-  await SA.p.locator('.modal .kt-u[data-k="zzsh' + sa.hid + '"]').click();
-  await SA.p.waitForFunction(() => S.sa_cfg && S.sa_cfg.scope === 'h', null, { timeout: 15000 });
+  // ---- 4) Hastane kapsamı yalnız kendi birimlerine; sonraki genel değişiklik hastaneninkini ezmez ----
+  await use('zzsh' + sa.hid);
   await call(SA.p, 'settings.save', { review_warn_days: 30 });
-  await call(SA.p, 'sa.cfg.apply', { apply: ['genel'], lock: { genel: 0 } });
-  if (peek(sa.tk, 'review_warn_days') !== '30' || peek(dah.key, 'review_warn_days') !== '30') fail('hastane ayarı birimlere yazılmadı');
-  if (peek(u2.key, 'review_warn_days') !== '21') fail('başka hastanenin birimi hastane ayarından etkilendi: ' + peek(u2.key, 'review_warn_days'));
-  step('hastane şablonu (birim seçiciyle geçildi): Genel 30 gün iki birime yazıldı; başka hastanedeki birim 21’de kaldı');
+  if (peek(sa.tk, 'review_warn_days') !== '30' || peek(dah.key, 'review_warn_days') !== '30' || peek(u2.key, 'review_warn_days') !== '21') fail('hastane kapsamı yanlış birimlere yazdı');
+  await use('zzsg');
+  r = await call(SA.p, 'settings.save', { review_warn_days: 25 });
+  if (peek(sa.tk, 'review_warn_days') !== '30' || peek(u2.key, 'review_warn_days') !== '25') fail('genel değişiklik hastane ayarını ezdi');
+  step('hastane ayarı yalnız o hastanenin iki birimine gitti; sonraki genel değişiklik onu ezmedi, başka hastaneye uygulandı');
 
-  // ---- 4) Yeni birim katmanları kendiliğinden alır ----
+  // ---- 5) Listeler: servis, unvan, bölüm, rol, resmî tatil ----
+  const names = (k, t) => JSON.parse(php(`$t = nm_tenant_by_key('${k}'); $p = nm_tenant_peek($t); echo json_encode($p->query('SELECT name FROM ${t}')->fetchAll(PDO::FETCH_COLUMN), JSON_UNESCAPED_UNICODE);`));
+  const add = async (type, name, id) => call(SA.p, 'tax.save', id ? { kind: type, id, name } : { kind: type, name });
+  await add('units', 'Uyku Merkezi'); await add('titles', 'Odyolog'); await add('categories', 'Ortak Bölüm');
+  await call(SA.p, 'roles.save', { name: 'Ortak rol', perms: { ilan: 'off' } });
+  await call(SA.p, 'holidays.save', { date: '2028-05-05', name: 'Deneme tatili' });
+  for (const t of T) for (const [tb, n] of [['units', 'Uyku Merkezi'], ['titles', 'Odyolog'], ['categories', 'Ortak Bölüm'], ['roles', 'Ortak rol'], ['holidays', 'Deneme tatili']]) if (!names(t, tb).includes(n)) fail(`${t}: ${tb} listesine “${n}” gelmedi`);
+  const boot = await call(SA.p, 'boot');
+  const un = boot.units.find((x) => x.name === 'Uyku Merkezi'), ti = boot.titles.find((x) => x.name === 'Odyolog');
+  await add('units', 'Uyku Laboratuvarı', un.id);
+  if (T.some((t) => !names(t, 'units').includes('Uyku Laboratuvarı') || names(t, 'units').includes('Uyku Merkezi'))) fail('servis adı değişikliği birimlere gitmedi');
+  // Birimde kullanılan unvan silinmez
+  const ab = await call(A.p, 'boot'); const au = (await call(A.p, 'admin.users')).users.find((x) => x.role === 'member');
+  await call(A.p, 'admin.user.save', { ...au, title_id: ab.titles.find((x) => x.name === 'Odyolog').id });
+  r = await call(SA.p, 'tax.delete', { kind: 'titles', id: ti.id });
+  if (!names(sa.tk, 'titles').includes('Odyolog')) fail('birimde kullanılan unvan silindi');
+  if (names(dah.key, 'titles').includes('Odyolog')) fail('kullanılmayan unvan birimde kaldı');
+  if (!r.ortak || !/kullanılıyor/.test(JSON.stringify(r.ortak.kept))) fail('kullanılan unvan bildirilmedi: ' + JSON.stringify(r.ortak));
+  await call(A.p, 'admin.user.save', { ...au });
+  step('listeler: servis, unvan, bölüm, rol ve tatil üç birime eklendi; ad değişikliği gitti; birimde kullanılan unvan silinmedi ve bildirildi');
+
+  // ---- 6) Yeni birim ortak ayarlarla açılır ----
   const u3 = await call(SA.p, 'sa.tenant.save', { hospital_id: sa.hid, name: 'Yeni Servis' });
-  await call(SA.p, 'sa.enter', { key: u3.key });
-  await SA.p.goto(BASE + '#/'); await SA.p.reload(); await SA.p.waitForFunction(() => S.me && S.sa && S.sa.in);
+  await use(u3.key);
   const s3 = (await call(SA.p, 'settings.get')).admin;
-  if (s3.review_warn_days !== 30 || peek(u3.key, 'banner_text') !== 'Şablondan gelen duyuru bandı') fail('yeni birim katmanları almadı: ' + s3.review_warn_days);
-  step('yeni açılan birim: tüm birimler (duyuru bandı) ve hastane (Genel 30 gün) ayarlarını ilk açılışta aldı');
+  if (s3.review_warn_days !== 30 || peek(u3.key, 'registration') !== reg1) fail(`yeni birim ortak ayarları almadı: ${s3.review_warn_days} ${peek(u3.key, 'registration')}`);
+  const n3 = names(u3.key, 'units');
+  if (!n3.includes('Uyku Laboratuvarı') || !names(u3.key, 'roles').includes('Ortak rol') || !names(u3.key, 'holidays').includes('Deneme tatili')) fail('yeni birim ortak listeleri almadı: ' + n3);
+  step('yeni birim: hastane ve genel ayarlar ile ortak listeler hazır geldi');
 
-  // ---- 5) Birim düzeyinde sabitlenen ayar üstteki uygulamadan etkilenmez ----
-  await call(SA.p, 'settings.save', { review_warn_days: 9 });
-  await call(SA.p, 'sa.cfg.apply', { apply: ['genel'], lock: { genel: 0 } });
-  await call(SA.p, 'sa.enter', { key: 'zzsh' + sa.hid });
-  await call(SA.p, 'settings.save', { review_warn_days: 40 });
-  const r5 = await call(SA.p, 'sa.cfg.apply', { apply: ['genel'], lock: { genel: 0 } });
-  if (peek(u3.key, 'review_warn_days') !== '9') fail('birim düzeyinde sabitlenen ayar hastane uygulamasıyla değişti: ' + peek(u3.key, 'review_warn_days'));
-  if (peek(sa.tk, 'review_warn_days') !== '40') fail('hastane uygulaması diğer birime yazılmadı');
-  step(`birim düzeyinde sabitlenen ayar (9 gün) korundu; hastane uygulaması diğer ${r5.units} birime 40 gün yazdı`);
+  // ---- 7) Birim adı tek: panel ↔ birim ----
+  await call(SA.p, 'sa.tenant.save', { id: u3.id || (await call(SA.p, 'sa.overview')).hospitals.flatMap((h) => h.tenants).find((t) => t.key === u3.key).id, name: 'Yeni Ad Servisi' });
+  if (peek(u3.key, 'org_name') !== 'Yeni Ad Servisi') fail('panelde değişen ad birime gitmedi: ' + peek(u3.key, 'org_name'));
+  await use(u3.key);
+  await call(SA.p, 'settings.save', { org_name: 'İçeriden Servis' });
+  if (!(await call(SA.p, 'sa.overview')).hospitals.flatMap((h) => h.tenants).some((t) => t.name === 'İçeriden Servis')) fail('birimde değişen ad panele gitmedi');
+  step('birim adı panelde ve birimde aynı (iki yönde)');
 
-  // ---- 6) Kaldırınca kilit kalkar ----
-  await call(SA.p, 'sa.enter', { key: 'zzsg' });
-  await call(SA.p, 'sa.cfg.apply', { clear: ['genel'] });
-  await call(A.p, 'settings.save', { review_warn_days: 6 });
-  if (peek(sa.tk, 'review_warn_days') !== '6') fail('kilit kaldırıldıktan sonra birim yöneticisi değiştiremedi');
-  step('“Tüm birimler”den Genel kaldırıldı: kilit kalktı, birim yöneticisi yeniden değiştirebildi');
+  // ---- 8) Yetki ----
+  for (const [x, d] of [['sa.cfg.state', {}], ['sa.cfg.lock', { grp: 'genel', on: true }], ['sa.cfg.reset', { keys: ['registration'] }], ['sa.cfg.force', { keys: ['registration'] }], ['sa.people', {}], ['sa.enter', { key: 'zzsg', panel: true }]])
+    if ((await err(A.p, x, d)) === 'kabul') fail('birim yöneticisi ' + x + ' kullanabildi');
+  await use('zzsg');
+  for (const [x, d] of [['posts.save', { title: 'x', body: 'y' }], ['admin.user.save', { name: 'x', email: 'x@y.test' }]]) if ((await err(SA.p, x, d)) === 'kabul') fail('şablonda ' + x + ' çalıştı');
+  step('birim yöneticisi panel uçlarını kullanamıyor; şablonda kişi ve içerik açılamıyor');
 
-  // ---- 7) Yetki: birim yöneticisi katman uçlarını kullanamaz ----
-  if ((await err(A.p, 'sa.cfg.apply', { apply: ['genel'] })) === 'kabul') fail('birim yöneticisi katman uygulayabildi');
-  if ((await err(A.p, 'sa.enter', { key: 'zzsg' })) === 'kabul') fail('birim yöneticisi şablona girebildi');
-  step('birim yöneticisi sistem yöneticisi uçlarını kullanamıyor (şablona giremez, katman uygulayamaz)');
-  // Temizlik: sonraki testler için kayıt / band eski hâline, katmanlar kaldırılır
-  await call(SA.p, 'sa.enter', { key: 'zzsh' + sa.hid });
-  await call(SA.p, 'sa.cfg.apply', { clear: ['genel'] }).catch(() => {});
-  await call(SA.p, 'sa.enter', { key: u3.key });
-  await call(SA.p, 'sa.cfg.apply', { clear: ['genel'] }).catch(() => {});
-  await call(SA.p, 'sa.enter', { key: 'zzsg' });
-  await call(SA.p, 'settings.save', { registration: 'approval', review_warn_days: 14, banner_on: false, banner_text: '' });
-  await call(SA.p, 'sa.cfg.apply', { apply: ['genel', 'bant'], lock: {} });
-  await call(SA.p, 'sa.cfg.apply', { clear: ['genel', 'bant'] });
-  if (peek(sa.tk, 'registration') !== 'approval') fail('temizlik: kayıt ayarı geri alınamadı');
+  // Temizlik: sonraki testler için
+  await call(SA.p, 'settings.save', { registration: reg0, review_warn_days: g0.review_warn_days });
+  await call(SA.p, 'sa.cfg.force', { keys: ['registration', 'review_warn_days'] });
+  if (peek(sa.tk, 'registration') !== reg0) fail('temizlik: kayıt ayarı geri alınamadı');
   await call(SA.p, 'sa.exit');
 } catch (e) {
-  fail('beklenmeyen hata: ' + e.message);
+  fail('beklenmeyen hata: ' + e.message); for (const c of browser.contexts()) for (const q of c.pages()) await q.screenshot({ path: path.join(OUT, 'FAIL-ayar.png') }).catch(() => {});
 }
 await browser.close();
 if (errors.length) { console.log('\nHATALAR:\n' + errors.join('\n')); process.exit(1); }
-console.log('\nTAMAM: sistem yöneticisi ayar katmanları testleri geçti');
+console.log('\nTAMAM: ortak ayar testleri geçti');

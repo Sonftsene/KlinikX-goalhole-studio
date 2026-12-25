@@ -326,6 +326,7 @@ await a.locator('.hist-q').fill('deniz');
 await a.waitForFunction(() => !document.querySelector('.hist-item') || [...document.querySelectorAll('.hist-item')].every((x) => /Deniz/i.test(x.innerText)));
 await a.locator('.hist-q').fill('');
 await a.waitForFunction((n) => document.querySelectorAll('.hist-item').length === n, nAll);
+for (let k = 0; k < 5 && await a.locator('.nbc-x').count(); k++) { await a.locator('.nbc-x').first().click().catch(() => {}); await a.waitForTimeout(300); } // bildirim balonu düğmenin üstünde kalmasın
 const [csv] = await Promise.all([a.waitForEvent('download'), a.click('[data-act=hist-csv]')]);
 const csvTxt = fs.readFileSync(await csv.path(), 'utf8');
 if (!/^﻿Tür;Tarih/.test(csvTxt) || !/Burak/i.test(csvTxt)) fail('CSV: ' + csvTxt.slice(0, 200));

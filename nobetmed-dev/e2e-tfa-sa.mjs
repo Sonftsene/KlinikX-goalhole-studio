@@ -61,7 +61,7 @@ try {
   while (st30() + 1 <= last) await new Promise((r) => setTimeout(r, 1000));
   await apiCall(SA.p, 'sa.totp', { code: totpAt(sa.totp_secret, st30() + 1) });
   await SA.p.goto(BASE + '#/sistem'); await SA.p.reload();
-  await SA.p.click('[data-act=sys-tab][data-t=site]');
+  await SA.p.evaluate(() => { location.hash = '#/sistem/site'; });
   await SA.p.locator('#tfaSaBox [data-form=tfa-sa]').waitFor({ timeout: 10000 });
   if (!(await SA.p.locator('#tfaSaBox input[value=off]').isChecked())) fail('varsayılan “Kapalı” seçili değil');
   if ((await apiCall(SA.p, 'sa.tfa', { mode: 'unit' })).mode !== 'unit') fail('birime bırak kaydedilmedi');

@@ -146,6 +146,7 @@ async function apiCall0(action, data = {}) {
   // Çevrimdışı önbellek kişiye özeldir (boot hariç: çevrimdışı açılışta hangi hesabın açık olduğunu o söyler)
   const ck = OFFLINE_READ.has(action) ? 'nm-off:' + action + ':' + (action === 'boot' ? '' : (S.me ? S.me.id : 0) + ':') + JSON.stringify(data) : null;
   const t0 = Date.now();
+  const epoch = S.epoch || 0;
   for (let attempt = 0; ; attempt++) {
     try {
       res = await fetch('api.php?action=' + encodeURIComponent(action), {
@@ -172,6 +173,8 @@ async function apiCall0(action, data = {}) {
     break;
   }
   updatingNotice(false);
+  // Bu arada başka birime / panele geçildi: eski sayfanın yanıtı sessizce düşer (5.12.0)
+  if (epoch !== (S.epoch || 0) && !(json && json.ok)) throw new ApiError('', -1);
   if (!json) throw new ApiError('Bir sorun oluştu; işleminiz kaydedilmemiş olabilir. Sayfayı yenileyip tekrar deneyin. Sürerse Destek’e yazın. (' + res.status + ')', res.status);
   if (!json.ok) {
     if ((res.status === 401 || res.status === 419) && S.me && action !== 'auth.login') {
@@ -182,6 +185,7 @@ async function apiCall0(action, data = {}) {
     throw new ApiError(json.error || 'Bir sorun oluştu; işleminiz kaydedilmemiş olabilir. Sayfayı yenileyip tekrar deneyin. Sürerse Destek’e yazın.', res.status);
   }
   if (json.csrf) S.csrf = json.csrf;
+  if (json.ortak && typeof cfgSaved === 'function') cfgSaved(json.ortak);
   if (ck) offlinePut(ck, json, action);
   if (json.v && typeof BOOT !== 'undefined' && BOOT.v && json.v !== BOOT.v) newVersionNotice(json.v);
   return json;

@@ -1,19 +1,17 @@
 /**
  * Sistem yöneticisi: birimler arası geçiş ve birim ayarı katmanları (4.62.0). Sunucu: inc/mod_katman.php, inc/katman.php
- *  - Birimin / şablonun içindeyken üstte şerit: birim seçici, “Ayarları uygula”, sistem paneline dönüş.
- *  - Şablon (Tüm birimler / hastane): birim yöneticisinin ayar ekranının aynısı; “Ayarları uygula” ile seçilen gruplar
- *    o kapsamdaki birimlere yazılır, istenirse kilitlenir.
+ *  - Birimin içindeyken üstte şerit: birim seçici, birimin ayarları, sistem paneline dönüş.
+ *  - Ortak ayarlar (5.12.0): sistem panelinde birim yöneticisinin ayar ekranının aynısı. Kaydedilen her değişiklik
+ *    seçilen kapsamdaki birimlere hemen işlenir; birimin kendi özel ayarı korunur. Gruplar kilitlenebilir.
  *  - Birim yöneticisi: kilitli gruplar ayar ekranında “Sistem yöneticisi belirledi” olarak görünür, alanlar kapalıdır.
  */
 const KT = { units: null };
 
 function ktBarHtml() {
   const c = S.sa_cfg || {};
-  const where = c.tpl ? html`<b>Şablon · ${c.label}</b>` : html`<b>${S.settings.org_name}</b>${c.hospital ? html` <span class="faint">· ${c.hospital}</span>` : ''}`;
   return html`<div class="banner warn sys-in kt-bar">${icon('shield', 'sm')}
-    <span class="grow kt-where">Sistem yöneticisi · ${where}${c.tpl ? html`<span class="tiny kt-hint">Ayar ekranında yaptıklarınız “Ayarları uygula” ile ${c.scope === 'g' ? 'tüm birimlere' : 'bu hastanenin birimlerine'} yazılır.</span>` : ''}</span>
+    <span class="grow kt-where">Sistem yöneticisi · <b>${S.settings.org_name}</b>${c.hospital ? html` <span class="faint">· ${c.hospital}</span>` : ''}</span>
     <button class="btn sm" data-act="kt-switch">${icon('building', 'sm')}<span>Birim değiştir</span></button>
-    <button class="btn sm ${c.tpl ? 'primary' : ''}" data-act="kt-apply">${icon('layers', 'sm')}<span>Ayarları uygula</span></button>
     <button class="btn sm ghost" data-act="sys-exit">${icon('logout', 'sm')}<span>Sistem paneli</span></button></div>`;
 }
 
@@ -26,57 +24,106 @@ ACT['kt-switch'] = async () => {
   m.setBody(html`<div class="stack" style="gap:12px">
     <input class="input" id="ktQ" placeholder="Birim ya da hastane ara" autocomplete="off">
     <div class="card"><div class="list" id="ktL">
-      ${row(d.all, 'Tüm birimlerin ayarları', 'Şablon: kaydettikleriniz tüm birimlere uygulanır', d.cur === d.all)}
       ${d.hospitals.map((h) => html`<div class="kt-h" data-q="${trLower(h.name + ' ' + h.units.map((u) => u.name).join(' '))}">
         <div class="list-row kt-hh"><b class="grow">${icon('building', 'sm')} ${h.name}</b></div>
-        ${row(h.tpl, h.name + ' · hastane ayarları', 'Şablon: bu hastanenin birimlerine uygulanır', d.cur === h.tpl)}
         ${h.units.map((u) => row(u.key, u.name, '', d.cur === u.key, u.off))}</div>`)}
     </div></div></div>`);
   $('#ktQ', m.el).addEventListener('input', (e) => { const q = trLower(e.target.value.trim()); $$('.kt-h', m.el).forEach((x) => { x.style.display = !q || x.dataset.q.includes(q) ? '' : 'none'; }); });
   m.el.addEventListener('click', async (e) => {
     const b = e.target.closest('.kt-u[data-k]'); if (!b || b.disabled) return;
     b.disabled = true;
-    try { await api('sa.enter', { key: b.dataset.k }); if (typeof pwaClearFileCache === 'function') await pwaClearFileCache(); m.close(); location.hash = '#/'; start(); } catch (err) { toast(err.message, 'err'); b.disabled = false; }
+    try { sysSwitch(); await api('sa.enter', { key: b.dataset.k }); if (typeof pwaClearFileCache === 'function') await pwaClearFileCache(); m.close(); location.hash = '#/'; start(); } catch (err) { toast(err.message, 'err'); b.disabled = false; }
   });
 };
 
-/* ---- Ayarları uygula / kilitle ---- */
-ACT['kt-apply'] = async () => {
-  const m = openModal({ title: 'Ayarları uygula', size: 'wide', body: html`<div class="empty"><div class="spinner"></div></div>` });
-  let d;
-  try { d = await api('sa.cfg.state'); } catch (e) { m.setBody(html`<p class="muted">${e.message}</p>`); return; }
-  const scopeTxt = d.scope === 'g' ? 'tüm birimlere' : d.scope === 'h' ? `${d.label.replace(' (tüm birimleri)', '')} hastanesinin birimlerine` : 'bu birime';
-  m.setTitle(d.scope === 'g' ? 'Tüm birimlere uygula' : d.scope === 'h' ? 'Hastanenin birimlerine uygula' : 'Bu birimin ayarlarını sabitle');
-  m.setBody(html`<div class="stack" style="gap:12px">
-    <p class="small muted">${d.tpl ? html`Seçtiğiniz gruplar bu şablondaki değerleriyle <b>${scopeTxt}</b> yazılır. Daha özel ayarı olan birimler (hastane ya da birim düzeyinde ayarlanmış) etkilenmez.` : html`Seçtiğiniz gruplar bu birimin şu anki değerleriyle sabitlenir: üstteki (hastane / tüm birimler) ayarlar bu birimde artık bunları değiştirmez.`}
-      <b>Kilitli</b> grubu birim yöneticisi değiştiremez; ayar ekranında “Sistem yöneticisi belirledi” yazar.</p>
-    <div class="card"><div class="list">${d.groups.map((g) => html`<div class="list-row kt-g" data-g="${g.key}">
-      <label class="row grow" style="gap:10px;align-items:flex-start;min-width:0"><input type="checkbox" class="kt-on" style="margin-top:3px"><span style="min-width:0"><b class="small">${g.name}</b>
-        <span class="tiny faint" style="display:block">${g.desc}</span>
-        <span class="tiny" style="display:block">${g.set ? html`<span class="badge ${g.locked ? 'warn' : 'info'}">${g.locked ? 'kilitli' : 'uygulandı'}</span> ${fmtRel(g.updated_at)}${g.by ? ' · ' + g.by : ''}` : g.inherited ? html`<span class="faint">${g.inherited.from} ayarından geliyor${g.inherited.locked ? ' (kilitli)' : ''}</span>` : html`<span class="faint">ayarlanmadı (birimin kendi ayarı)</span>`}${d.tpl ? html` <span class="faint">· ${g.targets} birim</span>` : ''}</span></span></label>
-      <label class="small row kt-lk" style="gap:6px;white-space:nowrap" title="Birim yöneticisi değiştiremesin">${icon('lock', 'sm')}<input type="checkbox" class="kt-lock" ${g.locked ? raw('checked') : ''}> Kilitle</label>
-      ${g.set ? html`<button type="button" class="btn sm ghost danger" data-clear="${g.key}" title="Bu kapsamdan kaldır: birimler üst seviyedeki ayara döner (yoksa mevcut değerler kalır), kilit kalkar">${icon('x', 'sm')}Kaldır</button>` : ''}</div>`)}</div></div>
-    <div class="row" style="gap:8px"><button type="button" class="btn sm ghost" id="ktAll">Hepsini seç</button><span class="grow"></span></div></div>`);
-  m.setFoot(html`<button class="btn" data-act="close-modal">Vazgeç</button><button class="btn primary" id="ktGo">${icon('check', 'sm')}Seçilenleri uygula</button>`);
-  // Kilit işaretlenince grup da seçilir (kilit, uygulamayla kaydedilir)
-  $$('.kt-lock', m.el).forEach((c) => c.addEventListener('change', () => { if (c.checked) c.closest('.kt-g').querySelector('.kt-on').checked = true; }));
-  $('#ktAll', m.el).addEventListener('click', () => $$('.kt-on', m.el).forEach((c) => { c.checked = true; }));
-  m.el.addEventListener('click', async (e) => {
-    const b = e.target.closest('[data-clear]'); if (!b) return;
-    const g = d.groups.find((x) => x.key === b.dataset.clear);
-    if (!(await confirmDialog({ title: `“${g.name}” bu kapsamdan kaldırılsın mı?`, text: 'Üst seviyede (hastane ya da tüm birimler) bu grup ayarlıysa birimler ona döner; değilse mevcut değerlerini korur. Kilit kalkar, birim yöneticisi yeniden değiştirebilir.', ok: 'Kaldır' }))) return;
-    try { await api('sa.cfg.apply', { clear: [g.key] }); toast('Kaldırıldı'); m.close(); ACT['kt-apply'](); } catch (err) { toast(err.message, 'err'); }
+/* ---- Ayar ekranı (sistem paneli): ortak ayarlar ve birim sayfası ---- */
+const CFG = { st: null, t: 0, res: null };
+/** Bölümde görünen ayar grupları (kilitler) */
+const CFG_LOCK = { gorunum: ['marka', 'anasayfa', 'adlar'], nobet: ['kurallar', 'kodlar', 'resmi'], bildirim: ['bildirim', 'eposta', 'arama'], bant: ['bant'], guvenlik: ['genel', 'gorunurluk'] };
+/** Ayarın ekrandaki yeri: ada göre alan ya da kendi kartı */
+const CFG_SEL = { swap_max_cont: '#swCont', swap_max_gap: '#swGap', rule_rest: '#swRest', rule_leave_wknd: '#swLw', shift_codes: '#codesBox', ui_layout: '#ulCard', home_default: '#ulCard', ui_labels: '#lbCard',
+  plan_tpl: '#rsSetCard', plan_tpl_logo: '#rsSetCard', brand_logo: '#brandCard', brand_logo_dark: '#brandCard', brand_icon: '#brandCard', brand_logo_h: '#brandCard', calls_on: '#callCfg', turn_url: '#callCfg', turn_user: '#callCfg', turn_pass: '#callCfg',
+  presence_pages: '#prPages', notif_policy: '#nbPolicy', mail_design: '#mdCard' };
+async function cfgDraw(box, base) {
+  const sec = SYS.sec; const tpl = SYS.pscope[0] !== 't'; const unit = SYS.tab === 'birim';
+  const secs = CFG_SECS.filter(([k]) => (k !== 'yetki' || !unit) && (k !== 'sorun' || SYS.pscope === 'g:0'));
+  if (!secs.some(([k]) => k === sec)) SYS.sec = 'gorunum';
+  setHTML(box, html`<div class="adm"><nav class="adm-side" aria-label="Ayar bölümleri">${secs.map(([k, ic, l]) => html`<a class="${SYS.sec === k ? 'on' : ''}" href="${base}${k}">${icon(ic, 'sm')}<span>${l}</span></a>`)}</nav>
+    <div class="adm-main ${tpl ? 'cfg-tpl' : 'cfg-unit'}"><div id="cfgInfo"></div><div id="cfgOwn"></div><div id="adminBody"></div><div id="cfgLocks"></div></div></div>`);
+  const on = $('.adm-side .on', box); if (on) on.parentNode.scrollLeft = on.offsetLeft - 40;
+  const body = $('#adminBody'); CFG.st = null;
+  AD.tab = SYS.sec === 'yapi' ? 'yapi' : SYS.sec === 'bant' ? 'duyuru' : 'ayarlar';
+  if (SYS.sec === 'yetki') return spRender(body);
+  if (SYS.sec === 'sorun') { setHTML(body, html`<div id="isSaBox"></div>`); return isSaDraw(); }
+  if (SYS.sec === 'yapi') {
+    setHTML(body, html`<div class="stack"><div id="cfgLists"></div>${rolesCardHtml()}</div>`);
+    drawStructure($('#cfgLists')); rolesLoad();
+  } else if (SYS.sec === 'bant') drawBannerTab(body);
+  else await drawSettings(body);
+  cfgState();
+}
+/** Ayar ayar durum: “bu birime özel” / “N birimde farklı” rozetleri ve kilitler */
+async function cfgState() {
+  let d; try { d = CFG.st = await api('sa.cfg.state'); } catch (e) { return; }
+  const L = $('#cfgLocks'); if (!L) return;
+  const gs = (CFG_LOCK[SYS.sec] || []).map((k) => d.groups.find((g) => g.key === k)).filter(Boolean);
+  setHTML(L, gs.length ? html`<details class="card cfg-locks"><summary>${icon('lock', 'sm')}<span class="grow">Birim yöneticisi neyi değiştirebilir?</span><span class="badge ${gs.some((g) => g.locked || (g.inherited && g.inherited.locked)) ? 'warn' : ''}">${(() => { const n = gs.filter((g) => g.locked || (g.inherited && g.inherited.locked)).length; return n ? `${n} kilitli` : 'Hepsini'; })()}</span></summary>
+    <div class="list">${gs.map((g) => { const up = g.inherited && g.inherited.locked; const lk = g.locked || up; return html`<label class="list-row"><span class="grow"><span class="lr-t">${g.name}</span><span class="lr-s">${g.desc}${up ? html` · <b>${g.inherited.from} düzeyinde kilitli</b>` : ''}</span></span>
+      <span class="switch"><input type="checkbox" data-nodirty data-change="cfg-lock" data-g="${g.key}" ${lk ? '' : raw('checked')} ${up ? raw('disabled') : ''} aria-label="${g.name}: birim yöneticisi değiştirebilir"><span class="track"></span></span></label>`; })}</div></details>` : '');
+  cfgMarks(); setTimeout(cfgMarks, 700); // bazı kartlar geç çizilir
+}
+CHANGE['cfg-lock'] = async (el) => { try { await api('sa.cfg.lock', { grp: el.dataset.g, on: !el.checked }); toast(el.checked ? 'Birim yöneticisi yeniden değiştirebilir' : 'Kilitlendi: birim yöneticisi değiştiremez'); } catch (e) { el.checked = !el.checked; toast(e.message, 'err'); } };
+function cfgHost(k) {
+  const root = $('#adminBody'); if (!root) return null;
+  if (CFG_SEL[k]) { const x = root.querySelector(CFG_SEL[k]); return x ? (x.classList.contains('card') ? x : x.closest('.row, label.switch') || x) : null; }
+  const all = root.querySelectorAll(`[name="${k}"]`); if (!all.length) return null;
+  const el = all[all.length - 1]; if (el.type === 'radio') return el.closest('.pick, .bn-tones') || el;
+  return el.closest('label.switch, .field') || el.closest('.row') || el;
+}
+function cfgMarks() {
+  const d = CFG.st; const root = $('#adminBody'); if (!d || !root) return;
+  root.querySelectorAll('.cfg-mark').forEach((x) => x.remove());
+  const by = new Map();
+  (d.scope === 't' ? d.own || [] : Object.keys(d.diff || {})).forEach((k) => { const h = cfgHost(k); if (!h) return; if (!by.has(h)) by.set(h, []); by.get(h).push(k); });
+  by.forEach((keys, h) => {
+    const names = d.scope === 't' ? [] : [...new Set(keys.flatMap((k) => d.diff[k]))];
+    const m = document.createElement('div'); m.className = 'cfg-mark';
+    m.innerHTML = fmtVal(d.scope === 't' ? html`<span class="badge info">Bu birime özel</span><button type="button" class="btn sm ghost" data-act="cfg-reset" data-k="${keys.join(',')}">Ortak ayara dön</button>`
+      : html`<span class="badge" title="${names.join(', ')}">${names.length} birimde farklı</span><span class="tiny faint">${names.slice(0, 3).join(', ')}${names.length > 3 ? '…' : ''}</span>`);
+    if (h.classList.contains('card')) h.prepend(m); else h.after(m);
   });
-  $('#ktGo', m.el).addEventListener('click', (e) => busy(e.currentTarget, async () => {
-    const apply = [], lock = {};
-    $$('.kt-g', m.el).forEach((r) => { if (r.querySelector('.kt-on').checked) { apply.push(r.dataset.g); lock[r.dataset.g] = r.querySelector('.kt-lock').checked ? 1 : 0; } });
-    if (!apply.length) { toast('Uygulanacak grubu seçin', 'err'); return; }
-    try {
-      const r = await api('sa.cfg.apply', { apply, lock });
-      m.close();
-      toast(d.tpl ? `${r.units} birime uygulandı${r.pending ? ` · ${r.pending} birim ilk açılışında alacak` : ''}` : 'Bu birimin ayarları sabitlendi');
-    } catch (err) { toast(err.message, 'err'); }
-  }));
+  const own = $('#cfgOwn'); if (!own) return;
+  if (d.scope === 't' && d.common === false) setHTML(own, html`<p class="small muted">Henüz ortak ayar yapılmadı; bu birim kendi ayarlarını kullanıyor.</p>`);
+  else setHTML(own, '');
+}
+ACT['cfg-reset'] = async (el) => {
+  if (!(await confirmDialog({ title: 'Ortak ayara dönülsün mü?', text: 'Bu birimin özel değeri silinir; ortak ayar geçerli olur ve sonraki ortak değişiklikler de bu birime uygulanır.', ok: 'Ortak ayara dön' }))) return;
+  if (!(await sysLeaveOk())) return;
+  try { await api('sa.cfg.reset', { keys: el.dataset.k.split(',') }); await cfgReload(); toast('Ortak ayar geçerli'); } catch (e) { toast(e.message, 'err'); }
+};
+/** Açık ayar sayfasını birimin güncel değerleriyle yeniden çiz */
+async function cfgReload() { const k = SYS.booted; SYS.booted = null; if (k) await sysUse(k); sysLoad(); }
+/** Ortak ayar kaydedildi (her API yanıtında gelebilir): art arda gelen sonuçları birleştir */
+function cfgSaved(r) {
+  const a = CFG.res || (CFG.res = { units: 0, pending: 0, kept: {} });
+  a.units = Math.max(a.units, r.units); a.pending = Math.max(a.pending, r.pending || 0);
+  r.kept.forEach((k) => { const o = a.kept[k.key] || (a.kept[k.key] = { ...k, why: [], keys: [] }); o.why = [...new Set([...o.why, ...k.why])]; o.keys = [...new Set([...o.keys, ...k.keys])]; });
+  clearTimeout(CFG.t);
+  CFG.t = setTimeout(() => {
+    CFG.res = null; const kept = Object.values(a.kept); const keys = [...new Set(kept.flatMap((k) => k.keys))];
+    toast(`${a.units} birime uygulandı${kept.length ? ` · ${kept.length} birim kendi ayarını korudu` : ''}`);
+    const box = $('#cfgInfo');
+    if (box) {
+      setHTML(box, html`<div class="mk-box ${kept.length ? 'info' : 'ok'} cfg-res">${icon(kept.length ? 'info' : 'checkCircle', 'sm')}<div class="grow"><b>${a.units} birime uygulandı.</b>${a.pending ? html` ${a.pending} birim ilk açılışında alacak.` : ''}
+        ${kept.length ? html`<div class="small">Kendi ayarını koruyan: ${kept.map((k, i) => html`${i ? '; ' : ''}<b>${k.name}</b> (${k.why.join(', ')})`)}.</div>` : ''}</div>
+        ${keys.length ? html`<button type="button" class="btn sm" data-act="cfg-force" data-k="${keys.join(',')}">Onlara da uygula</button>` : ''}</div>`);
+    }
+    if ($('#cfgLocks')) cfgState();
+  }, 500);
+}
+ACT['cfg-force'] = async (el) => {
+  if (!(await confirmDialog({ title: 'Özel ayarı olan birimlere de uygulansın mı?', text: 'Bu birimlerin kendi değeri silinir, ortak değer yazılır.', ok: 'Hepsine uygula' }))) return;
+  busy(el, async () => { try { await api('sa.cfg.force', { keys: el.dataset.k.split(',') }); } catch (e) { toast(e.message, 'err'); } });
 };
 
 /* ---- Birim yöneticisi: kilitli gruplar ---- */
@@ -95,6 +142,7 @@ function ktApplyLocks(root) {
     if (lab) { lab.classList.add('kt-locked'); lab.title = 'Sistem yöneticisi belirledi'; }
   });
   // Kendi kartı olan gruplar
-  const CARD = { anasayfa: '#ulCard', adlar: '#lbCard', kodlar: '#codesBox', resmi: '#rsSetCard', bildirim: '#mdCard' };
+  const CARD = { anasayfa: '#ulCard', adlar: '#lbCard', kodlar: '#codesBox', resmi: '#rsSetCard', marka: '#brandCard', arama: '#callCfg' };
+  if (keys.has('swap_max_cont')) root.querySelectorAll('#swCont, #swGap, #swRest, #swLw').forEach((el) => { el.disabled = true; });
   L.forEach((g) => { const sel = CARD[g.key]; if (!sel) return; root.querySelectorAll(sel).forEach((c) => { c.classList.add('kt-card-locked'); c.setAttribute('inert', ''); if (!c.querySelector('.kt-lockchip')) c.insertAdjacentHTML('afterbegin', fmtVal(html`<div class="kt-lockchip">${icon('lock', 'sm')} Sistem yöneticisi belirledi</div>`)); }); });
 }

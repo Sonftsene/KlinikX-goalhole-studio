@@ -32,7 +32,7 @@ try {
   const M = await ctx('elif', true); await login(M.p, 'elif@test.com', 'YeniSifre99');
 
   // 1) Yönetici: Ayarlar › Genel › Herkes için ana ekran (Standart: kişiler değiştirebilir) — akışı gizle, nöbet listelerini yukarı al, herkese uygula
-  await A.p.goto(BASE + '#/yonetim/ayarlar/genel');
+  await A.p.goto(BASE + '#/yonetim/ayarlar/gorunum');
   await A.p.locator('#ulCard .hl-item').first().waitFor();
   await A.p.click('#ulCard [data-act=hl-toggle][data-id=feed]');
   await A.p.click('#ulCard [data-act=hl-move][data-id=rosters][data-d="-1"]');

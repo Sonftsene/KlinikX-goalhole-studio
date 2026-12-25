@@ -227,8 +227,8 @@ ACT['call-again'] = (el) => callStart(+el.dataset.c, el.dataset.v === '1');
 
 /* ---------------- Yönetici: arama ayarları ---------------- */
 NM_EXT.settingsCards.push({
-  sec: 'genel', admin: true,
-  html: () => html`<div class="card card-pad stack" data-sec="genel" id="callCfg"><h3 style="font-size:15px">${icon('phone', 'sm')} Sesli ve görüntülü arama</h3><div class="skel" style="height:14px;width:50%"></div></div>`,
+  sec: 'bildirim', admin: true,
+  html: () => html`<div class="card card-pad stack" data-sec="bildirim" id="callCfg"><h3 style="font-size:15px">${icon('phone', 'sm')} Sesli ve görüntülü arama</h3><div class="skel" style="height:14px;width:50%"></div></div>`,
   mount: () => callCfgDraw(),
 });
 async function callCfgDraw(data) {

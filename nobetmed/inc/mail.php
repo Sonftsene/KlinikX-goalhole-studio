@@ -423,10 +423,10 @@ function notify_pending_user(array $u): int
     $leads = active_users_sql("AND role = 'editor'");
     if ($leads) notify_users($leads, 'pending_user', $subject, $u['email'], '#/', ['subject' => $subject, 'heading' => 'Yeni üyelik başvurusu',
         'lines' => array_merge($lines, ['Ana sayfadaki “Ekibiniz” kartından onaylayabilir ya da reddedebilirsiniz.']), 'button' => 'Başvuruyu incele']);
-    // Yöneticisi olmayan birim (5.9.3): başvuru sistem yöneticisine e-postayla bildirilir; Sistem yönetimi › Birime gir › Kullanıcılar
+    // Yöneticisi olmayan birim (5.9.3): başvuru sistem yöneticisine e-postayla bildirilir; Sistem yönetimi › Kişiler
     if (!$admins && function_exists('nm_sa_mail_rows') && ($sa = nm_sa_mail_rows())) {
         $org = (string)setting('org_name', '');
-        return mail_queue_to($sa, $subject, 'Yeni üyelik başvurusu', array_merge($lines, [($org !== '' ? $org . ' biriminin' : 'Birimin') . ' yöneticisi yok; başvuruyu Sistem yönetimi › Birime gir › Kullanıcılar sayfasından onaylayın.']), null, null, 'pending_user', false);
+        return mail_queue_to($sa, $subject, 'Yeni üyelik başvurusu', array_merge($lines, [($org !== '' ? $org . ' biriminin' : 'Birimin') . ' yöneticisi yok; başvuruyu Sistem yönetimi › Kişiler sayfasından onaylayın.']), null, null, 'pending_user', false);
     }
     return notify_users($admins, 'pending_user', $subject, $u['email'], '#/yonetim/kullanicilar', [
         'subject' => $subject,

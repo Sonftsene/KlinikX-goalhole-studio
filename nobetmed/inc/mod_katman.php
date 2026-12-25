@@ -33,7 +33,112 @@ function a_sa_cfg_state(): void
             'inherited' => $e && !$m ? ['from' => $e['by'], 'locked' => $e['locked']] : null,
             'targets' => count(array_filter(nm_cfg_targets($sc, $sid, $k), fn($x) => (int)$x['id'] > 0))];
     }
-    out(['scope' => $sc, 'label' => $label, 'tpl' => $sc !== 't', 'groups' => $groups]);
+    out(['scope' => $sc, 'label' => $label, 'tpl' => $sc !== 't', 'groups' => $groups] + kt_diff($sc, $t));
+}
+
+/**
+ * Ayar ayar durum (5.12.0): birimde own = ortak ayardan farklı olanlar, common = ortak ayar tanımlı mı;
+ * şablonda diff = {anahtar: [farklı değeri olan birimler]}
+ */
+function kt_diff(string $sc, array $t): array
+{
+    $keys = array_keys(nm_cfg_keymap());
+    if ($sc === 't') {
+        $c = nm_cfg_common($t);
+        if ($c === null) return ['common' => false, 'own' => []];
+        $me = nm_cfg_read(db());
+        return ['common' => true, 'own' => array_values(array_filter($keys, fn($k) => nm_cfg_norm($k, $me[$k] ?? null) !== nm_cfg_norm($k, $c[$k] ?? null)))];
+    }
+    $me = nm_cfg_read(db());
+    $o = [];
+    foreach (nm_cfg_scope_units($t) as $u) {
+        if ((int)$u['id'] <= 0 || !($pdo = nm_tenant_peek($u))) continue;
+        try { $x = nm_cfg_read($pdo); } catch (Throwable $e) { continue; }
+        foreach ($keys as $k) if (nm_cfg_norm($k, $x[$k] ?? null) !== nm_cfg_norm($k, $me[$k] ?? null)) $o[$k][] = $u['name'];
+    }
+    return ['diff' => (object)$o];
+}
+
+/** Bir ayar grubunu bu kapsamda kilitle / aç (değerlere dokunmaz) */
+function a_sa_cfg_lock(): void
+{
+    $sa = need_sa();
+    [$sc, $sid, $label] = kt_scope();
+    $g = s('grp', 20);
+    if (!isset(nm_cfg_groups()[$g])) fail('Ayar grubu bulunamadı.', 404);
+    $r = m_one('SELECT data FROM cfg_layer WHERE scope = ? AND sid = ? AND grp = ?', [$sc, $sid, $g]);
+    nm_cfg_layer_put($sc, $sid, $g, $r ? (json_decode((string)$r['data'], true) ?: []) : [], b('on') ? 1 : 0, (string)$sa['name']);
+    sa_audit($sa, 'cfg.lock', $label, nm_cfg_groups()[$g][0] . (b('on') ? ': kilitlendi' : ': kilit açıldı'));
+    out(['ok' => true]);
+}
+
+/** Seçilen ayarları istek listesinden süz */
+function kt_keys(): array
+{
+    global $IN;
+    $k = array_values(array_intersect(array_filter((array)($IN['keys'] ?? []), 'is_string'), array_keys(nm_cfg_keymap())));
+    if (!$k) fail('Ayar bulunamadı. Sayfayı yenileyin.', 404);
+    return $k;
+}
+
+/** Birim: seçilen ayarlar ortak değere döner */
+function a_sa_cfg_reset(): void
+{
+    $sa = need_sa();
+    [$sc, , $label, $t] = kt_scope();
+    if ($sc !== 't') fail('Bu işlem yalnız tek birim için yapılır.');
+    $keys = kt_keys();
+    $c = nm_cfg_common($t);
+    if ($c === null) fail('Henüz ortak ayar yok.');
+    $data = [];
+    foreach ($keys as $k) $data[$k] = $c[$k] ?? null;
+    $marka = false;
+    foreach ($keys as $k) if (nm_cfg_keymap()[$k] === 'marka') $marka = true;
+    if ($marka) foreach (['zzsh' . (int)$t['hospital_id'], 'zzsg'] as $tk) { $x = nm_cfg_tpl_tenant($tk); if ($x && nm_tenant_peek($x)) { kt_copy_brand($x, $t, $data); break; } }
+    nm_cfg_write(db(), $data);
+    // Eski “bu birimde sabitle” kaydı bu ayarları artık tutmaz
+    foreach (m_all("SELECT grp, data, locked FROM cfg_layer WHERE scope = 't' AND sid = ?", [(int)$t['id']]) as $r) {
+        $d = json_decode((string)$r['data'], true) ?: [];
+        if (array_intersect_key($d, $data)) nm_cfg_layer_put('t', (int)$t['id'], (string)$r['grp'], array_diff_key($d, $data), (int)$r['locked'], (string)$sa['name']);
+    }
+    setting('', '', true);
+    $names = array_values(array_unique(array_map(fn($k) => nm_cfg_groups()[nm_cfg_keymap()[$k]][0], $keys)));
+    audit(['id' => null, 'name' => 'Sistem yöneticisi (' . $sa['name'] . ')'], 'settings.save', 'Ortak ayara döndü', implode(', ', $names));
+    sa_audit($sa, 'cfg.reset', $label, implode(', ', $names));
+    out(['ok' => true]);
+}
+function kt_copy_brand(array $from, array $to, array $data): void
+{
+    $a = nm_upload_dir($from) . '/brand'; $b = nm_upload_dir($to) . '/brand';
+    if (!is_dir($b)) @mkdir($b, 0775, true);
+    foreach ($data as $k => $v) { $f = basename((string)$v); if (strncmp($k, 'brand_', 6) === 0 && $f !== '' && is_file($a . '/' . $f) && !is_file($b . '/' . $f)) @copy($a . '/' . $f, $b . '/' . $f); }
+}
+
+/** Şablon: kendi ayarını koruyan birimlere de uygula */
+function a_sa_cfg_force(): void
+{
+    need_sa();
+    [$sc] = kt_scope();
+    if ($sc === 't') fail('Önce kapsam olarak tüm birimleri ya da bir hastaneyi seçin.');
+    $me = nm_cfg_read(db());
+    $ch = [];
+    foreach (kt_keys() as $k) $ch[$k] = [$me[$k] ?? null, $me[$k] ?? null];
+    out(['ortak' => nm_cfg_push($ch, [], true)]);
+}
+
+/** Tüm birimlerin kişileri: ad, e-posta, yetki, durum (içerik yok) */
+function a_sa_people(): void
+{
+    need_sa();
+    $o = [];
+    foreach (nm_tenants() as $t) {
+        if (!($pdo = nm_tenant_peek($t))) continue;
+        try {
+            foreach ($pdo->query("SELECT u.id, u.name, u.email, u.role, u.status, u.last_seen_at, t.name AS title FROM users u LEFT JOIN titles t ON t.id = u.title_id WHERE u.status <> 'left' ORDER BY u.name")->fetchAll(PDO::FETCH_ASSOC) as $r)
+                $o[] = ['id' => (int)$r['id'], 'tid' => (int)$t['id'], 'unit' => $t['name'], 'hospital' => $t['hospital_name'], 'hid' => (int)$t['hospital_id'], 'name' => $r['name'], 'email' => $r['email'], 'role' => $r['role'], 'status' => $r['status'], 'title' => $r['title'], 'seen' => $r['last_seen_at']];
+        } catch (Throwable $e) { error_log('[dupcii] kişiler okunamadı ' . $t['tkey'] . ': ' . $e->getMessage()); }
+    }
+    out(['people' => $o]);
 }
 
 function a_sa_cfg_apply(): void
@@ -117,7 +222,7 @@ $GLOBALS['NM_BOOT'][] = function (array $me): array {
     if (!nm_multi() || $me['role'] !== 'admin' || !empty($me['sa_virtual'])) return [];
     $g = nm_cfg_groups();
     $o = [];
-    foreach (nm_cfg_effective(nm_tenant()) as $k => $x) if ($x['locked'] && isset($g[$k])) $o[] = ['key' => $k, 'name' => $g[$k][0], 'by' => $x['by'], 'keys' => array_keys($x['data'])];
+    foreach (nm_cfg_effective(nm_tenant()) as $k => $x) if ($x['locked'] && isset($g[$k])) $o[] = ['key' => $k, 'name' => $g[$k][0], 'by' => $x['by'], 'keys' => array_values(array_unique(array_merge(nm_cfg_keys((string)$k), array_keys($x['data']))))];
     return $o ? ['cfg_locks' => $o] : [];
 };
 
@@ -125,4 +230,8 @@ return [
     'sa.cfg.state' => 'a_sa_cfg_state',
     'sa.cfg.apply' => 'a_sa_cfg_apply',
     'sa.cfg.units' => 'a_sa_cfg_units',
+    'sa.cfg.lock' => 'a_sa_cfg_lock',
+    'sa.cfg.reset' => 'a_sa_cfg_reset',
+    'sa.cfg.force' => 'a_sa_cfg_force',
+    'sa.people' => 'a_sa_people',
 ];

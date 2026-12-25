@@ -227,10 +227,10 @@ try {
   while (Math.floor(Date.now() / 30000) + 1 <= sa.last) await sleep(1000);
   await apiCall(SA.p, 'sa.totp', { code: totpAt(sa.totp_secret, Math.floor(Date.now() / 30000) + 1) });
   await SA.p.goto(BASE); await SA.p.reload();
-  await SA.p.locator('[data-act=sys-tab][data-t=destek]').waitFor();
-  const badge = await SA.p.locator('#sysSpN').innerText();
+  await SA.p.locator('#sysNav a[href="#/sistem/basvuru"] .count').waitFor();
+  const badge = await SA.p.locator('#sysNav a[href="#/sistem/basvuru"] .count').innerText();
   if (+badge < 4) fail('destek sekmesi rozeti yanlış: ' + badge);
-  await SA.p.click('[data-act=sys-tab][data-t=destek]');
+  await SA.p.evaluate(() => { location.hash = '#/sistem/destek'; });
   await SA.p.locator('.sp-row').first().waitFor();
   const list = await apiCall(SA.p, 'sa.sp.list', { status: 'open' });
   const ids = list.items.map((x) => x.id);

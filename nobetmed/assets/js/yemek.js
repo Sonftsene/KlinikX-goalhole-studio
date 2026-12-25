@@ -312,10 +312,6 @@ ACT['ml-release'] = (el) => busy(el, async () => {
     if (location.hash.startsWith('#/yemek')) mlPage($('#view'), ML.sel);
   } catch (e) { toast(e.message, 'err'); }
 });
-NM_EXT.settingsCards.push({
-  sec: 'genel',
-  html: () => (S.meal ? html`<div class="card card-pad stack" data-sec="genel" id="mlSetCard"><div><h3 style="font-size:15px">${icon('utensils', 'sm')} Yemek menüsü</h3><p class="small muted">Hastane yemek listesini nerede ve ne zaman görmek istediğinizi seçin.</p></div>${mlPrefHtml()}</div>` : ''),
-});
 
 /* =================================================================== */
 /* İçe aktarma: PDF / Excel / CSV                                       */

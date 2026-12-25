@@ -169,7 +169,7 @@ try {
   const pro = d.plans.find((p) => p.code === 'pro');
   step('sistem yöneticisi: PayTR / iyzico (test) ve havale açıldı; gizli anahtarlar şifreli saklanıyor, panele geri gönderilmiyor');
   await SA.p.goto(BASE); await SA.p.waitForFunction(() => typeof S !== 'undefined' && S.sa);
-  await SA.p.locator('[data-act=sys-tab][data-t=abonelik]').click();
+  await SA.p.evaluate(() => { location.hash = '#/sistem/abonelik'; });
   await SA.p.locator('.bl-stats').waitFor({ timeout: 10000 });
   // Paneldeki paket penceresi: 1 aylık fiyatı değiştir, 6 aylık süre ekle, 3 aylığı kaldır
   await SA.p.locator(`[data-act=bls-plan][data-id="${pro.id}"]`).click();
@@ -365,7 +365,7 @@ try {
 
   // Panel: kişi listesi ve arama
   await SA.p.goto(BASE); await SA.p.waitForFunction(() => typeof S !== 'undefined' && S.sa);
-  await SA.p.locator('[data-act=sys-tab][data-t=abonelik]').click();
+  await SA.p.evaluate(() => { location.hash = '#/sistem/abonelik'; });
   await SA.p.locator('#blsPList .list-row').first().waitFor({ timeout: 10000 });
   await SA.p.fill('#blsQ', 'elif@');
   await SA.p.waitForTimeout(200);

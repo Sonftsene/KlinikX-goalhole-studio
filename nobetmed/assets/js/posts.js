@@ -132,11 +132,9 @@ function renderNav() {
       ${canPublishPost() ? navItem('#/yonetim/onaylar', icon('inbox'), 'Onay bekleyenler', c.pending_posts, r[0] === 'yonetim' && (r[1] || 'onaylar') === 'onaylar', 'warn') : ''}
       ${mgmtNav().map((n) => navItem(n.href, icon(n.icon), n.label, n.count ? n.count() : 0, n.match(r), 'warn'))}
       ${isAdmin() ? html`
-        ${navItem('#/yonetim/kullanicilar', icon('users'), 'Kullanıcılar', c.pending_users, r[0] === 'yonetim' && r[1] === 'kullanicilar', 'warn')}
-        ${navItem('#/yonetim/yapi', icon('layers'), 'Bölüm ve birimler', 0, r[0] === 'yonetim' && r[1] === 'yapi')}
-        ${navItem('#/yonetim/raporlar', icon('chart'), 'Okuma raporu', 0, r[0] === 'yonetim' && r[1] === 'raporlar')}
-        ${navItem('#/yonetim/gunluk', icon('history'), 'İşlem günlüğü', 0, r[0] === 'yonetim' && r[1] === 'gunluk')}
-        ${navItem('#/yonetim/ayarlar', icon('sliders'), 'Ayarlar', 0, r[0] === 'yonetim' && r[1] === 'ayarlar')}` : html`
+        ${navItem('#/yonetim/kullanicilar', icon('users'), 'Kişiler ve roller', c.pending_users, r[0] === 'yonetim' && ['kullanicilar', 'roller'].includes(r[1]), 'warn')}
+        ${navItem('#/yonetim/ayarlar', icon('sliders'), 'Birim ayarları', 0, r[0] === 'yonetim' && ['ayarlar', 'yapi', 'duyuru'].includes(r[1]))}
+        ${navItem('#/yonetim/raporlar', icon('chart'), 'Raporlar ve günlük', 0, r[0] === 'yonetim' && ['raporlar', 'gunluk'].includes(r[1]))}` : html`
         ${isPublisherBase() || canPublishPost() ? navItem('#/yonetim/duyuru', icon('megaphone'), 'Duyuru bandı', 0, r[0] === 'yonetim' && r[1] === 'duyuru') : ''}
         ${canRosterAdmin() ? navItem('#/yonetim/nobet', icon('sliders'), 'Nöbet ayarları', 0, r[0] === 'yonetim' && r[1] === 'nobet') : ''}
         ${navItem('#/yonetim/raporlar', icon('chart'), 'Okuma raporu', 0, r[0] === 'yonetim' && r[1] === 'raporlar')}`}` : ''}

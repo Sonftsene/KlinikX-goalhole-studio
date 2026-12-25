@@ -302,8 +302,8 @@ try {
   if (docA !== 401) fail('birim yöneticisi başvuru belgesini açabildi');
   if (!/^401/.test(await apiErr(A.p, 'sa.apply.list'))) fail('birim yöneticisi başvuru listesini açabildi');
   await SA.p.goto(BASE); await SA.p.waitForFunction(() => typeof S !== 'undefined' && S.sa);
-  await SA.p.waitForFunction(() => document.querySelector('#sysApN') && document.querySelector('#sysApN').textContent === '2');
-  await SA.p.locator('.sys-tabs [data-act=sys-tab][data-t=basvuru]').click();
+  await SA.p.waitForFunction(() => [...document.querySelectorAll('#sysNav a[href="#/sistem/basvuru"] .count')].some((x) => x.textContent === '2'));
+  await SA.p.evaluate(() => { location.hash = '#/sistem/basvuru'; });
   await SA.p.locator('.ap-card').first().waitFor();
   await SA.p.screenshot({ path: path.join(OUT, 'ap-sa.png'), fullPage: true });
   step('sistem yöneticisi: işaretler (doğrulanmış kurumsal e-posta + hastaneden teyit + belge = güçlü; kişisel e-posta + kopya birim + “tanımıyorum” = dikkat), belge yalnız ona açılıyor, sekmede bekleyen sayısı');
@@ -334,7 +334,7 @@ try {
   step('ret: gerekçe başvurana e-postayla ve durum sayfasında');
 
   // ---- 9) Onay → hastane içinde yeni birim + başvuran sorumlu (yayıncı) + davet edenler üye; birim yöneticisi yok ----
-  await SA.p.locator('.sys-tabs [data-act=sys-tab][data-t=basvuru]').click();
+  await SA.p.evaluate(() => { location.hash = '#/sistem/basvuru'; });
   await SA.p.locator(`[data-act=aps-ok][data-id="${id1}"]`).click();
   await SA.p.locator('#apOkF').waitFor();
   if ((await SA.p.inputValue('#apOkF [name=hospital_id]')) !== String(def.hid)) fail('onay penceresinde hastane seçili gelmedi');

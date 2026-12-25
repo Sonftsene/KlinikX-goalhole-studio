@@ -72,6 +72,7 @@ const A = await ctx('ayse');
 await login(A.p, 'ayse@test.com', 'Sifre1234');
 await A.p.goto(BASE + '#/telefon');
 await A.p.locator('#pbList').waitFor();
+await A.p.waitForFunction(() => PB.hospital); // rehber yüklendi
 await A.p.click('[data-act=pb-add]');
 await A.p.fill('.modal [name=name]', 'Kan merkezi');
 await A.p.fill('.modal [name=number]', '2315');

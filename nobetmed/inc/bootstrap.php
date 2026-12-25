@@ -12,7 +12,7 @@ foreach (['DB_DRIVER' => 'sqlite', 'DB_HOST' => 'localhost', 'DB_NAME' => '', 'D
 date_default_timezone_set(APP_TIMEZONE);
 mb_internal_encoding('UTF-8');
 
-const NM_VERSION = '5.11.0';
+const NM_VERSION = '5.12.0';
 // Veritabanı şema sürümü: tabloya/sütuna her eklemede ARTIRIN (yoksa güncellenen sitelerde nm_migrate çalışmaz)
 const NM_SCHEMA = 28;
 const NM_ROOT = __DIR__ . '/..';
@@ -613,7 +613,7 @@ function nm_read_action(string $action): bool
     static $reads = ['admin.users', 'attachments.text', 'call.log', 'callout.candidates', 'callout.meta', 'callout.sheet', 'chat.media', 'chat.open',
         'chat.people', 'chat.readers', 'chat.starred', 'chat.unread', 'chat.voters', 'extra.me', 'extra.take', 'invites.candidates', 'legal.text',
         'mail.log', 'market.home', 'placement.counts', 'placement.today', 'report.reads', 'report.reviews', 'req.panel', 'req.periods',
-        'rosters.versions', 'setup.status', 'sp.cfg', 'sp.inbox', 'cal.link', 'placement.sig', 'issue.summary', 'issue.similar'];
+        'rosters.versions', 'setup.status', 'sp.cfg', 'sp.inbox', 'cal.link', 'placement.sig', 'issue.summary', 'issue.similar', 'staff.pending'];
     // Adı okuma kalıbına uyan ama veri değiştiren uçlar
     static $writes = ['chat.members', 'notif.policy.save', 'notif.remind', 'notif.retract', 'update.check', 'sa.update.check', 'update.part', 'sa.update.part'];
     if (in_array($action, $writes, true)) return false;

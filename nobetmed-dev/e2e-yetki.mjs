@@ -50,8 +50,7 @@ function totpAt(secret, st) {
 // ---- 1) Rol: "Eksik sorumlusu" — eksik çağrısını yönetir, ilanları göremez ----
 const A = await ctx('ayse');
 await login(A.p, 'ayse@test.com', 'Sifre1234');
-await A.p.goto(BASE + '#/yonetim/ayarlar');
-await A.p.click('[data-act=set-sec][data-s=guvenlik]').catch(() => {});
+await A.p.goto(BASE + '#/yonetim/roller');
 await A.p.locator('#rolesCard').waitFor();
 await A.p.click('[data-act=role-new]');
 await A.p.fill('#roleF [name=name]', 'Eksik sorumlusu');
@@ -114,17 +113,17 @@ await apiCall(SA.p, 'sa.login', { email: sa.email, password: 'SistemSifre123' })
 while (Math.floor(Date.now() / 30000) + 1 <= sa.last) await new Promise((r) => setTimeout(r, 1000));
 await apiCall(SA.p, 'sa.totp', { code: totpAt(sa.totp_secret, Math.floor(Date.now() / 30000) + 1) });
 await SA.p.reload();
-await SA.p.locator('.sys-t').first().waitFor();
+await SA.p.evaluate(() => { location.hash = '#/sistem/birimler'; }); await SA.p.locator('.sys-t').first().waitFor();
 // Hastane geneli: istekler + rehber kapalı; birim: rehber açık (üstüne yazar)
 await apiCall(SA.p, 'sa.modules.save', { kind: 'hospital', id: sa.hid, modules: { istekler: 'off', rehber: 'off' } });
 await SA.p.locator('.sys-t', { hasText: 'ilk kurulum' }).locator('[data-act=sys-t-menu]').click();
-await SA.p.locator('.modal [data-i]', { hasText: 'Modüller (bu birim)' }).click();
-await SA.p.locator('.role-seg[data-k=rehber]').waitFor();
-if (!(await SA.p.locator('.role-seg[data-k=istekler] button.on[data-v=inherit]').count())) fail('birim modülleri varsayılan “Hastaneye uy” değil');
-await SA.p.click('.role-seg[data-k=rehber] button[data-v=on]');
-await SA.p.click('#sysModSave');
-await expectText(SA.p, 'Modüller kaydedildi');
-await SA.p.click('[data-act=sys-tab][data-t=gunluk]');
+await SA.p.locator('.modal [data-i]', { hasText: 'Modüller ve yetkiler' }).click();
+await SA.p.locator('select[data-mod=rehber]').waitFor();
+if ((await SA.p.locator('select[data-mod=istekler]').inputValue()) !== 'inherit') fail('birim modülleri varsayılan “Üst ayara uy” değil');
+await SA.p.selectOption('select[data-mod=rehber]', 'on');
+await SA.p.click('#spSave');
+await expectText(SA.p, 'Modüller ve yetkiler kaydedildi');
+await SA.p.evaluate(() => { location.hash = '#/sistem/gunluk'; });
 await expectText(SA.p, 'Modüller değişti');
 const am = await rebootS(A.p);
 if (am.mods.istekler !== false || am.mods.rehber !== true || am.mods.nobet !== true) fail('devralma: ' + JSON.stringify(am.mods));
@@ -153,10 +152,10 @@ step('modüller: hastanede istekler+rehber kapalı, birim rehberi açtı (devral
 await apiCall(SA.p, 'sa.modules.save', { kind: 'tenant', id: sa.tid, modules: { nobet: 'inherit', rehber: 'inherit' } });
 await apiCall(SA.p, 'sa.modules.save', { kind: 'hospital', id: sa.hid, modules: { istekler: 'on', rehber: 'on' } });
 const am3 = await rebootS(A.p);
-if (Object.values(am3.mods).some((v) => !v)) fail('modüller geri açılmadı: ' + JSON.stringify(am3.mods));
+if (Object.entries(am3.mods).some(([k, v]) => !v && !['doz', 'hesap', 'karar', 'akademi', 'kangazi'].includes(k))) // klinik araçlar başlangıçta kapalı
+  fail('modüller geri açılmadı: ' + JSON.stringify(am3.mods));
 // Rolü kaldır → Elif temel yetkiye döner
-await A.p.goto(BASE + '#/yonetim/ayarlar');
-await A.p.click('[data-act=set-sec][data-s=guvenlik]').catch(() => {});
+await A.p.goto(BASE + '#/yonetim/roller');
 await A.p.locator('#rolesBox .list-row', { hasText: 'Eksik sorumlusu' }).locator('[data-act=role-remove]').click();
 await A.p.locator('.modal [data-ok]').last().click();
 await expectText(A.p, 'Rol kaldırıldı');

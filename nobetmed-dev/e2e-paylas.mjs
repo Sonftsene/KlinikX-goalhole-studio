@@ -48,7 +48,7 @@ try {
   await login(E.p, 'elif@test.com', 'YeniSifre99');
 
   // ---- 1) Yönetici: yeni ayarlar panelden ----
-  await A.p.goto(BASE + '#/yonetim/ayarlar/genel');
+  await A.p.goto(BASE + '#/yonetim/duyuru');
   await A.p.locator('#bnPrev').waitFor();
   const on = await A.p.locator('[name=banner_on]').isChecked();
   if (!on) await A.p.click('.switch:has([name=banner_on]) .track');
@@ -68,9 +68,9 @@ try {
   await A.p.selectOption('[name=banner_close]', 'until');
   const prev = await A.p.locator('#bnPrev .banner.amber').innerHTML();
   if (!/href="#\/nobetim"/.test(prev) || !/Ayrıntılar/.test(prev)) fail('önizleme güncellenmedi');
-  await A.p.locator('form[data-form=settings] [data-sec=genel]:has(#bnPrev)').screenshot({ path: path.join(OUT, 'bn-ayar.png') });
-  await A.p.click('form[data-form=settings] button[type=submit]');
-  await A.p.getByText('Ayarlar kaydedildi').first().waitFor();
+  await A.p.locator('form[data-form=banner-save]').screenshot({ path: path.join(OUT, 'bn-ayar.png') });
+  await A.p.click('form[data-form=banner-save] button[type=submit]');
+  await A.p.getByText('Duyuru bandı kaydedildi').first().waitFor();
   step('yönetici: metne site içi bağlantı (Bağlantı ekle), turuncu renk, düğme (listeden sayfa), “değişene kadar gizle”; önizleme');
 
   // ---- 2) Üye görür, bağlantı ve düğme çalışır, kapatınca değişene kadar gizli ----

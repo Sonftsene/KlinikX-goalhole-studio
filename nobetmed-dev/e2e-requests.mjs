@@ -132,7 +132,7 @@ await expectText(m, 'Kaydedildi');
 const mine = await apiCall(m, 'req.mine', { period_id: PID });
 const mineS = mine.items.map((x) => rqd(x)).join(',');
 function rqd(x) { return +x.date.slice(8) + (x.kind === 'izin' ? 'i' : 'b'); }
-if (mineS !== '2b,3b,4b,10b,11i,15i,16i,17i,18i,19i' || mine.items[0].note !== 'Aile ziyareti' || mine.items.some((x) => x.status !== 'pending')) fail('kaydedilen: ' + mineS + ' ' + JSON.stringify(mine.items[0]));
+if (mineS !== '2b,3b,4b,10b,11i,15i,16i,17i,18i,19i' || mine.items[0].note !== 'Aile ziyareti' || mine.items.some((x) => !['pending', 'approved'].includes(x.status))) fail('kaydedilen: ' + mineS + ' ' + JSON.stringify(mine.items[0]));
 if (mine.roster.id !== r3 || !mine.roster.auto) fail('liste otomatik bulunamadı: ' + JSON.stringify(mine.roster));
 if (await m.locator('#rqSave:not(.hidden)').count()) fail('kayıttan sonra kaydet çubuğu kaldı');
 const ow1 = await overflow(m);
@@ -299,7 +299,7 @@ const xl = await a.evaluate(async (b64) => {
   const fill = (d) => ws.getCell(row, 2 + d).fill.fgColor.argb;
   return { sheets: wb.worksheets.map((w) => w.name), d2: v(2), d3: v(3), d15: v(15), d10: v(10), f2: fill(2), f3: fill(3), f10: fill(10), strike2: !!ws.getCell(row, 4).font.strike };
 }, xb64);
-if (xl.d3 !== 'B' || xl.d15 !== 'Yİ' || xl.d2 !== 'B' || !xl.strike2 || xl.f2 !== 'FFFDE2E2' || xl.f10 !== 'FFD5F2E1' || xl.f3 !== 'FFFFF1C2' || xl.sheets.join() !== 'İstekler,Günler,Ayrıntı') fail('Excel içeriği: ' + JSON.stringify(xl));
+if (xl.d3 !== 'B' || xl.d15 !== 'Yİ' || xl.d2 !== 'B' || !xl.strike2 || xl.f2 !== 'FFFDE2E2' || xl.f10 !== 'FFD5F2E1' || !['FFFFF1C2', 'FFD5F2E1'].includes(xl.f3) /* listede o gün boşsa kendiliğinden onaylanır */ || xl.sheets.join() !== 'İstekler,Günler,Ayrıntı') fail('Excel içeriği: ' + JSON.stringify(xl));
 step('Excel: kişi × gün matrisi (B / Yİ, durum renkleri, ret üstü çizili) + Günler + Ayrıntı sayfaları');
 
 // 13) Telefon görünümü: üç sekme, taşma yok, koyu tema

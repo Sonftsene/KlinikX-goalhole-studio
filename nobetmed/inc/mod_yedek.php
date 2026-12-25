@@ -132,7 +132,7 @@ function obk_send(string $why): string
     $c = obk_cfg();
     $pass = obk_dec($c['pass']);
     if (!filter_var($c['email'], FILTER_VALIDATE_EMAIL)) return obk_status(false, 'Yedek e-posta adresi girilmemiş.', 0);
-    if (!function_exists('mail_ready') || !mail_ready()) return obk_status(false, 'E-posta ayarı olan birim bulunamadı (Birime gir › Ayarlar › E-posta).', 0);
+    if (!function_exists('mail_ready') || !mail_ready()) return obk_status(false, 'E-posta ayarı olan birim bulunamadı (Ortak ayarlar › Bildirim ve arama).', 0);
     try { [$path, $size, $n] = obk_build($pass); }
     catch (Throwable $e) { return obk_status(false, $e->getMessage(), 0); }
     $max = max(1, (int)$c['max_mb']) * 1024 * 1024;
@@ -208,7 +208,7 @@ function a_sa_obk_run(): void
 {
     $sa = need_sa();
     $src = function_exists('ap_mail_src') ? ap_mail_src() : null;
-    if (!$src) fail('Hiçbir birimde e-posta ayarı yok. Bir birime girip Ayarlar › E-posta bölümünü doldurun.', 409);
+    if (!$src) fail('Hiçbir birimde e-posta ayarı yok. Ortak ayarlar › Bildirim ve arama’dan e-posta sunucusunu girin.', 409);
     nm_tenant_use($src);
     $r = obk_send('elle');
     sa_audit($sa, 'backup.send', 'Sunucu dışı yedek', $r);

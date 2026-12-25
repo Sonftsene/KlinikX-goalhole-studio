@@ -34,7 +34,7 @@ try {
   A = await login('ayse@test.com', 'Sifre1234');
 
   // ---- 1) Kısayol kutu boyutu: yönetici arayüzden seçer ----
-  await A.goto(BASE + '#/yonetim/ayarlar/genel');
+  await A.goto(BASE + '#/yonetim/ayarlar/gorunum');
   await A.locator('#ulCard [data-act=ul-preset][data-k=sade]').waitFor({ timeout: 10000 });
   await A.click('#ulCard [data-act=ul-preset][data-k=sade]');
   await A.locator('#ulCard [data-act=ul-size]').first().waitFor({ timeout: 5000 });

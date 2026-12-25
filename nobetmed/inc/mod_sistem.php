@@ -68,7 +68,7 @@ function sa_current(): ?array
 function sa_drop(): void
 {
     $in = (string)($_SESSION['sa_in'] ?? '');
-    unset($_SESSION['sa'], $_SESSION['sa_ok'], $_SESSION['sa_in'], $_SESSION['sa_enter_log']);
+    unset($_SESSION['sa'], $_SESSION['sa_ok'], $_SESSION['sa_in'], $_SESSION['sa_panel'], $_SESSION['sa_enter_log']);
     if ($in !== '' && (string)($_SESSION['t'] ?? '') === $in && empty($_SESSION['uid'])) unset($_SESSION['t']);
     if (strncmp((string)($_SESSION['t'] ?? ''), 'zz', 2) === 0) unset($_SESSION['t'], $_SESSION['uid']);
 }
@@ -89,7 +89,7 @@ function sa_audit(?array $sa, string $action, string $target = '', string $detai
 function sa_boot(): ?array
 {
     $u = sa_current();
-    return $u ? ['id' => (int)$u['id'], 'name' => $u['name'], 'email' => $u['email'], 'in' => (string)($_SESSION['sa_in'] ?? '') ?: null] : null;
+    return $u ? ['id' => (int)$u['id'], 'name' => $u['name'], 'email' => $u['email'], 'in' => (string)($_SESSION['sa_in'] ?? '') ?: null, 'panel' => !empty($_SESSION['sa_panel'])] : null;
 }
 
 /* ---------------- Hesap oluşturma (bir kez; ilk birimin yöneticisi) ---------------- */
@@ -261,6 +261,8 @@ function a_sa_tenant_save(): void
     if ($id) {
         $t = m_one('SELECT * FROM tenants WHERE id = ?', [$id]) ?? fail('Birim bulunamadı.', 404);
         m_q('UPDATE tenants SET name = ?, note = ? WHERE id = ?', [$name, s('note', 300), $id]);
+        // Birimin içinde, e-postalarda ve panelde aynı ad görünür (5.12.0)
+        if ($name !== $t['name'] && ($pdo = nm_tenant_peek($t))) { try { nm_cfg_write($pdo, ['org_name' => $name]); } catch (Throwable $e) { error_log('[dupcii] birim adı yazılamadı: ' . $e->getMessage()); } }
         sa_audit($sa, 'tenant.rename', $t['name'], $name);
         out(['id' => $id]);
     }
@@ -347,13 +349,18 @@ function a_sa_enter(): void
 {
     $sa = need_sa();
     $t = nm_tenant_by_key(s('key', 16), true) ?? fail('Birim bulunamadı.', 404);
+    // Sistem panelinden açılan ayar / kişi sayfası (5.12.0): birimin uygulaması değil, panel görünür
+    $panel = b('panel');
+    $tpl = !empty($t['tpl']);
+    $msg = $panel ? 'Sistem yöneticisi birimi yönetim panelinden açtı' : 'Sistem yöneticisi birime girdi';
     // Birimin içindeyken başka birime / şablona doğrudan geçiş (4.62.0): bu isteğin veritabanı açıksa yeni birimin günlüğü açılışta yazılır
     if (empty($GLOBALS['NM_DB_OPEN'])) {
         nm_tenant_use($t);
         db();
-        audit(['id' => null, 'name' => 'Sistem yöneticisi (' . $sa['name'] . ')'], 'sa.enter', (string)$t['name'], 'Sistem yöneticisi birime girdi');
+        audit(['id' => null, 'name' => 'Sistem yöneticisi (' . $sa['name'] . ')'], 'sa.enter', (string)$t['name'], $msg);
     } else $_SESSION['sa_enter_log'] = (string)$t['tkey'];
-    sa_audit($sa, 'tenant.enter', $t['name']);
+    if (!($panel && $tpl)) sa_audit($sa, $panel ? 'tenant.panel' : 'tenant.enter', $t['name']);
+    if ($panel) $_SESSION['sa_panel'] = 1; else unset($_SESSION['sa_panel']);
     unset($_SESSION['uid']);
     $_SESSION['sa_in'] = (string)$t['tkey'];
     $_SESSION['t'] = (string)$t['tkey'];
@@ -369,7 +376,7 @@ function a_sa_exit(): void
         audit(['id' => null, 'name' => 'Sistem yöneticisi (' . $sa['name'] . ')'], 'sa.exit', (string)$t['name'], 'Sistem yöneticisi birimden çıktı');
         sa_audit($sa, 'tenant.exit', $t['name']);
     }
-    unset($_SESSION['sa_in'], $_SESSION['t'], $_SESSION['uid']);
+    unset($_SESSION['sa_in'], $_SESSION['sa_panel'], $_SESSION['t'], $_SESSION['uid']);
     out(['ok' => true]);
 }
 

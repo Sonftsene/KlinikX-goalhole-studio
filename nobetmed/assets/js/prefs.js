@@ -805,8 +805,8 @@ function ulSet(patch, keepPreset) {
   ulDraw();
 }
 NM_EXT.settingsCards.push({
-  sec: 'genel', admin: true,
-  html: () => html`<div class="card card-pad stack" data-sec="genel" id="ulCard"><h3 style="font-size:15px">${icon('grid', 'sm')} Herkes için ana sayfa</h3><div class="skel" style="height:14px;width:55%"></div></div>`,
+  sec: 'gorunum', admin: true,
+  html: () => html`<div class="card card-pad stack" data-sec="gorunum" id="ulCard"><h3 style="font-size:15px">${icon('grid', 'sm')} Herkes için ana sayfa</h3><div class="skel" style="height:14px;width:55%"></div></div>`,
   mount: () => ulLoad(),
 });
 async function ulLoad() {
@@ -933,8 +933,8 @@ ACT['ul-note-ok'] = () => { try { localStorage.setItem('nm-ul-seen', (S.ui_layou
 /* ---------------- Sayfa ve menü adları (yönetici; 4.50.0) ---------------- */
 const LB = { draft: null };
 NM_EXT.settingsCards.push({
-  sec: 'genel', admin: true,
-  html: () => html`<div class="card card-pad stack" data-sec="genel" id="lbCard"></div>`,
+  sec: 'gorunum', admin: true,
+  html: () => html`<div class="card card-pad stack" data-sec="gorunum" id="lbCard"></div>`,
   mount: () => { LB.draft = Object.assign({}, S.ui_labels || {}); renderNav(); lbDraw(); },
 });
 function lbDraw() {

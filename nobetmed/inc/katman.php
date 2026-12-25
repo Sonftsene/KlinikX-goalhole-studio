@@ -90,7 +90,8 @@ function nm_cfg_effective(array $t): array
         foreach (nm_cfg_chain($t) as [$sc, $sid]) {
             foreach (m_all('SELECT * FROM cfg_layer WHERE scope = ? AND sid = ?', [$sc, $sid]) as $r) {
                 $prevLock = !empty($o[$r['grp']]['locked']);
-                $o[$r['grp']] = ['scope' => $sc, 'sid' => $sid, 'data' => json_decode((string)$r['data'], true) ?: [], 'locked' => $prevLock || (int)$r['locked'] === 1,
+                // Katman yalnız değişen ayarları taşıyabilir (5.12.0): üstteki katmanın öbür değerleri geçerli kalır
+                $o[$r['grp']] = ['scope' => $sc, 'sid' => $sid, 'data' => (json_decode((string)$r['data'], true) ?: []) + ($o[$r['grp']]['data'] ?? []), 'locked' => $prevLock || (int)$r['locked'] === 1,
                     'by' => $sc === 'g' ? 'Tüm birimler' : ($sc === 'h' ? 'Hastane' : 'Bu birim'), 'updated_at' => $r['updated_at']];
             }
         }
@@ -104,7 +105,7 @@ function nm_cfg_locked_keys(?array $t = null): array
     if (!nm_multi()) return [];
     $t = $t ?: nm_tenant();
     $o = [];
-    foreach (nm_cfg_effective($t) as $grp => $x) if ($x['locked']) foreach (array_keys($x['data']) as $k) $o[$k] = $grp;
+    foreach (nm_cfg_effective($t) as $grp => $x) if ($x['locked']) foreach (array_merge(nm_cfg_keys($grp), array_keys($x['data'])) as $k) $o[$k] = $grp;
     return $o;
 }
 
@@ -162,6 +163,7 @@ function nm_cfg_seed(PDO $pdo): void
         if ($pdo->query("SELECT 1 FROM settings WHERE k = 'cfg_seeded'")->fetchColumn()) return;
         $t = nm_tenant();
         foreach (nm_cfg_effective($t) as $x) { nm_cfg_write($pdo, $x['data']); nm_cfg_files_write($t, $x['data']); }
+        if (!empty(nm_cfg_effective($t)['listeler'])) nm_cfg_lists_seed($pdo, nm_cfg_effective($t)['listeler']['data']);
         $pdo->prepare("INSERT INTO settings (k, v) VALUES ('cfg_seeded', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v")->execute([date('Y-m-d H:i:s')]);
         if (function_exists('setting')) setting('', '', true);
     } catch (Throwable $e) { error_log('[dupcii] ayar katmanı uygulanamadı: ' . $e->getMessage()); }
@@ -171,7 +173,7 @@ function nm_cfg_seed(PDO $pdo): void
 function nm_cfg_targets(string $scope, int $sid, string $grp): array
 {
     $own = [];
-    foreach (m_all('SELECT scope, sid FROM cfg_layer WHERE grp = ?', [$grp]) as $r) $own[$r['scope'] . ':' . (int)$r['sid']] = true;
+    foreach (m_all('SELECT scope, sid FROM cfg_layer WHERE grp = ? AND data NOT IN (\'{}\', \'[]\')', [$grp]) as $r) $own[$r['scope'] . ':' . (int)$r['sid']] = true;
     $out = [];
     foreach (nm_tenants() as $t) {
         $hid = (int)$t['hospital_id'];

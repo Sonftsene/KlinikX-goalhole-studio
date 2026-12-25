@@ -272,17 +272,21 @@ try {
   while (st30() + 1 <= last) await sleep(1000);
   await apiCall(SA.p, 'sa.totp', { code: totpAt(sa.totp_secret, st30() + 1) });
   await SA.p.goto(BASE + '#/sistem'); await SA.p.reload();
-  await SA.p.click('[data-act=sys-tab][data-t=kullanim]');
+  await SA.p.evaluate(() => { location.hash = '#/sistem/kullanim'; });
   await SA.p.locator('#kuSaBody .ku-tr4').first().waitFor({ timeout: 10000 });
   const sk = await apiCall(SA.p, 'sa.ku', { days: 7 });
   if (!sk.hospitals.length || sk.total.opens < 1) fail('sistem toplamı: ' + JSON.stringify(sk.total));
-  await SA.p.locator('#kuSaBody .ku-tr4').first().click();
+  // Çok birimli tabanda ilk satır başka birim olabilir: Burak'ın birimini bul
+  let bt = null;
+  for (const u of sk.hospitals.flatMap((h) => h.units)) if ((await apiCall(SA.p, 'sa.ku', { days: 7, tkey: u.tkey })).people.some((x) => x.name === burak.name)) { bt = u.tkey; break; }
+  if (bt === null) fail('kişinin kullanımı hiçbir birimde görünmüyor');
+  await SA.p.locator(`#kuSaBody .ku-tr4[data-t="${bt}"]`).click();
   await SA.p.locator('.overlay #kuTbl .ku-tr', { hasText: burak.name }).waitFor();
   await SA.p.screenshot({ path: path.join(OUT, 'pro-7-sa-kullanim.png') });
   await SA.p.click('.overlay [data-act=close-modal]');
   if (await apiErr(A.p, 'sa.ku', { days: 7 }) === 'kabul') fail('birim yöneticisi sistem istatistiğini gördü');
   // Genel kategoriler: sistem yöneticisi ekler → birimde görünür
-  await SA.p.click('[data-act=sys-tab][data-t=site]');
+  await SA.p.evaluate(() => { SYS.pscope = 'g:0'; location.hash = '#/sistem/ortak/sorun'; });
   await SA.p.locator('#isSaBox [data-act=is-cats]').click();
   await SA.p.click('.overlay [data-c=add]');
   await SA.p.fill('[data-form=is-catf] [name=n]', 'Oksijen ve gaz');

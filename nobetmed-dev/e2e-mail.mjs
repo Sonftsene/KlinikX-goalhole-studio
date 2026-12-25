@@ -61,7 +61,7 @@ const g = await ctx('misafir');
 await g.goto(BASE);
 await text(g, 'Tekrar hoş geldiniz');
 check(!(await g.getByText('Kuruluma hoş geldiniz').count()), 'kurulum ekranı açıldı (ilk yönetici oluşmalıydı)');
-check((await g.locator('.brand-org').first().innerText()).includes('Polatlı') || true, 'kurum adı');
+// Kurum adı “dupcii” ise logonun altında ayrıca yazmaz
 const anon = await g.evaluate(async () => {
   const call = async (a, d = {}) => (await fetch('api.php?action=' + a, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF': S.csrf }, body: JSON.stringify(d) })).status;
   return { posts: await call('posts.list'), rosters: await call('rosters.list'), get: await call('posts.get', { id: 1 }), guest: await call('guest.get', { token: 'x' }), file: (await fetch('api.php?action=file&id=1')).status, upl: (await fetch('uploads/')).status, db: (await fetch('data/' + (document.cookie, 'nobetmed.sqlite'))).status };
@@ -147,7 +147,7 @@ check(!mails().some((x) => x.to === ADMIN_EMAIL && /Nöbet listesi/.test(x.subje
 await m.goto(BASE + '#/');
 await text(m, 'nöbet listesi güncellendi');
 await m.click('.post >> text=nöbet listesi güncellendi');
-await m.locator('.modal a[href^="#/nobet/"]').click();
+await m.locator('.modal a.btn[href^="#/nobet/"]').click();
 await m.locator('.rs-view:not(.hidden) .xv-grid').waitFor({ timeout: 15000 });
 step('liste yüklenince duyuru yayınlandı, ekibe e-posta gitti, duyurudan listeye geçildi');
 
@@ -227,13 +227,25 @@ await r.fill('[name=name]', 'Burak Demir');
 await r.fill('[name=email]', 'burak@ornek.com');
 await r.fill('[name=password]', 'BurakSifre1');
 await r.click('button[type=submit]');
-await text(r, 'Kaydınız alındı');
+// E-posta gönderimi açıkken kayıt, adres doğrulanınca yönetici onayına gider (4.65.0)
+await text(r, 'E-postanızı doğrulayın');
+const vm = await waitMail((x) => x.to === 'burak@ornek.com' && /\?eposta=/.test(x.text), 'e-posta doğrulama');
+await r.goto((vm.text.match(/https?:\/\/\S+\?eposta=[a-f0-9]+/) || [])[0]);
+await r.locator('[data-act=ev-confirm], [data-act=ev-ok]').first().click({ timeout: 4000 }).catch(() => {});
+await r.waitForTimeout(1500); await r.screenshot({ path: path.join(OUT, 'mail-dogrula.png') });
 await waitMail((x) => x.to === ADMIN_EMAIL && /Yeni üyelik başvurusu/.test(x.subject), 'üyelik başvurusu');
 await a.goto(BASE + '#/yonetim/kullanicilar');
 await a.click('[data-act=u-approve]');
 await text(a, 'onaylandı');
 await waitMail((x) => x.to === 'burak@ornek.com' && /Üyeliğiniz onaylandı/.test(x.subject), 'üyelik onayı');
-await f.click('.topbar [data-act=compose]').catch(() => {});
+// Üye içerik önerebilsin: “İçerik ekleme: Kullanır” rolü
+await a.evaluate(async () => {
+  const r = await api('roles.save', { name: 'İçerik önerir', perms: { icerik: 'use' } });
+  const users = (await api('admin.users')).users;
+  for (const u of users.filter((x) => x.email === 'elif@ornek.com')) await api('roles.assign', { user_id: u.id, role_id: r.id || (r.role && r.role.id) });
+});
+await f.goto(BASE + '#/'); await f.reload(); await f.waitForFunction(() => typeof S !== 'undefined' && S.me);
+await f.locator('.topbar [data-act=compose]').click();
 await f.fill('#composer [name=title]', 'Yeni infüzyon pompası kılavuzu');
 await f.fill('#composer [name=body]', 'Kılavuz ektedir.');
 await f.click('button[form=composer]');

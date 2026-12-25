@@ -69,7 +69,7 @@ try {
   let ov = await apiCall(SA.p, 'sa.overview');
   let t = ov.hospitals.flatMap((h) => h.tenants).find((x) => x.key === nu.key);
   if (!t || t.admins !== 0 || t.pending !== 0) fail('yeni birim sayıları: ' + JSON.stringify(t));
-  await SA.p.goto(BASE + '#/sistem');
+  await SA.p.goto(BASE + '#/sistem/birimler');
   await SA.p.reload();
   const row = SA.p.locator('.sys-t', { hasText: 'Yöneticisiz Servis' });
   await row.waitFor({ timeout: 10000 });
@@ -114,7 +114,7 @@ try {
   ov = await apiCall(SA.p, 'sa.overview');
   t = ov.hospitals.flatMap((h) => h.tenants).find((x) => x.key === nu.key);
   if (t.pending !== 1) fail('onay bekleyen sayısı: ' + t.pending);
-  await SA.p.reload();
+  await SA.p.goto(BASE + '#/sistem/birimler'); await SA.p.reload();
   await SA.p.locator('.sys-t', { hasText: 'Yöneticisiz Servis' }).getByText('1 üyelik onay bekliyor').waitFor({ timeout: 8000 }).catch(() => fail('panelde “onay bekliyor” rozeti yok'));
   await SA.p.screenshot({ path: path.join(OUT, 'sa-yonetici.png') });
   step('yöneticisiz birimde başvuru: e-posta sistem yöneticisine, panelde “1 üyelik onay bekliyor”');

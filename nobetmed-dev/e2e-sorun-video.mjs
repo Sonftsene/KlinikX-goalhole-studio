@@ -73,7 +73,7 @@ try {
   while (st30() + 1 <= last) await new Promise((r) => setTimeout(r, 1000));
   await apiCall(SA.p, 'sa.totp', { code: totpAt(sa.totp_secret, st30() + 1) });
   await SA.p.goto(BASE + '#/sistem'); await SA.p.reload();
-  await SA.p.click('[data-act=sys-tab][data-t=site]');
+  await SA.p.evaluate(() => { SYS.pscope = 'g:0'; location.hash = '#/sistem/ortak/sorun'; });
   await SA.p.locator('#isSaBox [name=mb]').waitFor({ timeout: 10000 });
   if (await SA.p.locator('#isSaBox [name=mb]').inputValue() !== '200') fail('varsayılan video sınırı 200 değil');
   await SA.p.selectOption('#isSaBox [name=mb]', '50');

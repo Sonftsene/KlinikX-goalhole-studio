@@ -289,11 +289,11 @@ if (ru !== 403) errors.push('üye liste oluşturabildi: ' + ru);
 step('üye listeyi görüyor, adını buluyor, düzenleyemiyor');
 
 // Ayarlar: bant
-await a.goto(BASE + '#/yonetim/ayarlar/genel');
+await a.goto(BASE + '#/yonetim/duyuru');
 await a.click('.switch:has([name=banner_on]) .track');
 await a.fill('[name=banner_text]', '6 Kasım Cuma 09:30 kalite denetimi');
-await a.click('form[data-form=settings] button[type=submit]');
-await expectText(a, 'Ayarlar kaydedildi');
+await a.click('form[data-form=banner-save] button[type=submit]');
+await expectText(a, 'Duyuru bandı kaydedildi');
 await a.goto(BASE + '#/');
 await a.waitForTimeout(400);
 await a.screenshot({ path: path.join(OUT, 'd-home.png') });

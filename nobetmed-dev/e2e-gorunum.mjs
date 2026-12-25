@@ -82,7 +82,7 @@ try {
   for (const need of ['#/nobetim', '#/rehber', '#/nobet', '#/istekler', '#/profil/bildirim', '#/profil/guvenlik']) if (!hrefs.has(need)) fail('sayfa listesinde yok: ' + need);
   for (const g of ['Nöbet', 'Hesabım', 'Yönetim']) if (!groups.includes(g)) fail('grup yok: ' + g);
   if (pages.some((x) => /\d$/.test(x.label))) fail('sayfa adında sayaç kalmış');
-  await A.p.goto(BASE + '#/yonetim/ayarlar/genel');
+  await A.p.goto(BASE + '#/yonetim/duyuru');
   await A.p.locator('#bnPrev').waitFor();
   await A.p.click('[data-act=lnk-add][data-f=banner_text]');
   await A.p.locator('#lnkF').waitFor();

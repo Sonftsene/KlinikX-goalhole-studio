@@ -24,6 +24,14 @@ Bu dosya, önceki geliştirme sohbetinin özetidir. Yeni oturumda önce bunu, so
 
 ## Durum
 
+- **5.12.0 (2026-12-25): yeni yönetim düzeni — her şey merkezden, birime girmeden.**
+  - Sistem yöneticisi menüsü 8 başlık: Genel bakış, Hastaneler ve birimler, Kişiler, Ortak ayarlar, Talepler, Klinik içerik, Abonelik, Sistem. Adresler `#/sistem/…` (`birim/<id>/<ozet|kisiler|yetki|ayarlar|gunluk>`, `ortak/<bölüm>`, `site`, `saglik`, `kullanim`, `gunluk`). Panel birimi arka planda bağlar: `sa.enter {key, panel:true}` + `sysUse()`; “Birime gir” ayrıca durur.
+  - **Ortak ayarlar canlıdır** (`inc/katman_canli.php`): şablonda (`zzsg` tüm birimler, `zzsh<id>` hastane) yapılan her yazma isteği `nm_cfg_watch()` / `nm_cfg_flush()` ile izlenir, yalnız DEĞİŞEN anahtarlar birimlere yazılır; birimin kendi özel değeri korunur (yanıtta `ortak: {units, pending, kept}`; `sa.cfg.force` ile yine de uygulanır). Hata olursa `nm_cfg_abort()` şablonu geri alır. Bölüm, servis, unvan, rol ve tatiller ada / tarihe göre eşlenir. Yeni birim `nm_cfg_lists_seed()` ile ortak listelerle açılır.
+  - Şablona yeni ayar eklerken: anahtarı `nm_cfg_groups()` içine yaz; ucu, `api.php`'deki şablon izin listesine ekle.
+  - Birim yöneticisi: `ADM_MENU` 8 başlık (Birim bilgileri, Kişiler ve roller, Görünüm, Nöbet, Bildirim ve arama, Güvenlik ve yedek, Duyuru bandı, Raporlar ve günlük). Eski adresler yenisine yönlenir. Tek kaydet çubuğu yalnız değişiklik olunca çıkar (`dirtyWatch` / `saveBarHtml`), yalnız değişen alanlar gönderilir.
+  - Birimdeki sistem yöneticisi kişi olmadığı için sohbet uçları kapalıdır; `call.cfg` (arama ayarı) açıktır.
+  - Testler: `e2e-yonetim.mjs` (bütün panel sayfaları), `e2e-sa-ayar.mjs` (ortak ayarın yayılması ve korunması). İkisi de çok birimli tabanda (`e2e-tenant` + `e2e-hastane` sonrası).
+
 - **5.10.1 (2026-12-25): okuma düzeltmeleri + sorumluya nöbet ayarları.**
   - Ayrıştırıcı (PHP ve JS ikizi): tablonun altındaki toplam (ör. 2029) yıl sanılmaz; yılı yazmayan eski sayfada yıl, gündüz nöbetlerinin hafta içi/sonu dağılımından bulunur (`sp_year_by_weekends`). Yeni kodlar EĞ.İ, Mİ, Ba.İz (Babalık izni: tahmin) ve takma adlar. 8 saatten kısa nöbetin yarım saati sayılır (08:00-14:30 = 6,5); uzun olanda eskisi gibi mola sayılıp düşülür (08:00-16:30 = 8). `roster_shifts.hours` DOUBLE oldu; süre okurken `(int)` değil `nm_hours()`.
   - `need_roster_admin()` / `can_roster_admin()` (JS `canRosterAdmin()`): nöbet kodları, kurallar, tatiller, taraflar, E-Tablolar, liste adı bağlama artık sorumluya da açık. Sistem yöneticisi birimde `y_ayar`'ı kapattıysa sorumluya da kapalı. Sayfa `#/yonetim/nobet`, uçlar `rosters.cfg.get/save` (yalnız `roster_setting_keys()`). Yöneticide kalanlar: genel ayarlar, kullanıcılar, roller, yedek, ad kısaltma, hasta tabloları (`gs_own_guard`), bağlantı anahtarını yenileme, yöneticinin hesabını listeye bağlama.

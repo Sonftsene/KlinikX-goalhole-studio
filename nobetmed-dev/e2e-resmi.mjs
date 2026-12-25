@@ -11,6 +11,8 @@ const { chromium } = require('playwright');
 const BASE = process.argv[2] || 'http://localhost:8240/';
 const OUT = process.argv[3] || '.';
 const SITE = process.argv[4];
+const UNZ = (a) => (process.platform === 'win32' ? ['C:/Windows/System32/tar.exe', ['-xOf', ...a]] : ['unzip', ['-p', ...a]]); // Windows'ta unzip yok
+const UNZL = (f) => (process.platform === 'win32' ? ['C:/Windows/System32/tar.exe', ['-tf', f]] : ['unzip', ['-l', f]]);
 const errors = [];
 const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP localhost 127.0.0.1'] });
 const step = (s) => console.log('✓', s);
@@ -143,7 +145,7 @@ try {
   const f1 = await dl;
   // Test tarayıcısı blob indirmesine kendi adını verebilir: içerik denetlenir
   const p1 = await f1.path();
-  if (!p1 || !execFileSync('unzip', ['-p', p1, 'xl/sharedStrings.xml'], { encoding: 'utf8' }).includes(taker)) fail('değişiklikler Excel indirilmedi / içeriği eksik');
+  if (!p1 || !execFileSync(...UNZ([p1, 'xl/sharedStrings.xml']), { encoding: 'utf8' }).includes(taker)) fail('değişiklikler Excel indirilmedi / içeriği eksik');
   await A.p.locator(`[data-cid="${dv.id}"]`).check();
   await A.p.click('[data-act=rs-chg-del]');
   await confirmOk(A.p);
@@ -204,8 +206,8 @@ try {
   await A.p.locator('#rsCw').screenshot({ path: path.join(OUT, 'r-genislik.png') });
   const cwx = path.join(OUT, 'r-genislik.xlsx'); fs.writeFileSync(cwx, Buffer.from(await blobBytes(A.p, 'rsXlsx')));
   const cwd = path.join(OUT, 'r-genislik.docx'); fs.writeFileSync(cwd, Buffer.from(await blobBytes(A.p, 'rsDocx')));
-  const xcols = [...execFileSync('unzip', ['-p', cwx, 'xl/worksheets/sheet1.xml'], { encoding: 'utf8' }).matchAll(/<col min="(\d+)" max="\d+" width="([\d.]+)"/g)].map((m) => +m[2]);
-  const dgrid = [...execFileSync('unzip', ['-p', cwd, 'word/document.xml'], { encoding: 'utf8' }).split('<w:tbl>')[2].matchAll(/<w:gridCol w:w="(\d+)"\/>/g)].map((m) => +m[1]);
+  const xcols = [...execFileSync(...UNZ([cwx, 'xl/worksheets/sheet1.xml']), { encoding: 'utf8' }).matchAll(/<col min="(\d+)" max="\d+" width="([\d.]+)"/g)].map((m) => +m[2]);
+  const dgrid = [...execFileSync(...UNZ([cwd, 'word/document.xml']), { encoding: 'utf8' }).split('<w:tbl>')[2].matchAll(/<w:gridCol w:w="(\d+)"\/>/g)].map((m) => +m[1]);
   if (Math.abs(xcols[2] - (14 * 96 / 25.4) / 7) > 0.02 || Math.abs(dgrid[2] - 14 * 56.693) > 2) fail('Word / Excel sütun genişliği önizlemeyle aynı değil: ' + JSON.stringify({ x: xcols.slice(0, 4), d: dgrid.slice(0, 4) }));
   await A.p.click('[data-act=rs-cw-auto]');
   await A.p.locator('#rsCw', { hasText: 'elle ayarlı' }).waitFor();
@@ -256,10 +258,10 @@ try {
   if ((fmPdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length !== 1) fail('fazla mesai listesi tek sayfa değil');
   const fmx = Buffer.from(await blobBytes(A.p, 'rsXlsx'));
   const fxp = path.join(OUT, 'r-fazla-mesai.xlsx'); fs.writeFileSync(fxp, fmx);
-  if (!execFileSync('unzip', ['-p', fxp, 'xl/sharedStrings.xml'], { encoding: 'utf8' }).replace(/\s*\n\s*/g, ' ').includes('Topl İzin')) fail('fazla mesai listesi Excel’de sütun başlığı yok');
+  if (!execFileSync(...UNZ([fxp, 'xl/sharedStrings.xml']), { encoding: 'utf8' }).replace(/\s*\n\s*/g, ' ').includes('Topl İzin')) fail('fazla mesai listesi Excel’de sütun başlığı yok');
   const fmd = Buffer.from(await blobBytes(A.p, 'rsDocx'));
   const fdp = path.join(OUT, 'r-fazla-mesai.docx'); fs.writeFileSync(fdp, fmd);
-  const fdx = execFileSync('unzip', ['-p', fdp, 'word/document.xml'], { encoding: 'utf8' });
+  const fdx = execFileSync(...UNZ([fdp, 'word/document.xml']), { encoding: 'utf8' });
   execFileSync('python3', ['-c', 'import sys,xml.dom.minidom;xml.dom.minidom.parseString(sys.stdin.buffer.read())'], { input: fdx });
   if (!fdx.includes('FM.LS.07') || !fdx.includes('C6EFCE')) fail('fazla mesai listesi Word’de doküman no / vurgu yok');
   await A.p.screenshot({ path: path.join(OUT, 'r-fazla-mesai.png') });
@@ -574,24 +576,24 @@ print(out)`;
   step(`kalabalık birim (20 ve 30 kişi, uzun ad ve unvan): PDF, Word ve Excel A4 yatay tek sayfa; hücrelerden taşan yazı yok; ${parity.length ? 'Word = PDF (' + parity.join('; ') + ')' : 'görünüş karşılaştırması atlandı (LibreOffice / PIL yok)'}`);
   const docx = Buffer.from(await blobBytes(A.p, 'rsDocx'));
   const dpath = path.join(OUT, 'r-resmi.docx'); fs.writeFileSync(dpath, docx);
-  execFileSync('unzip', ['-tq', dpath]);
-  const dxml = execFileSync('unzip', ['-p', dpath, 'word/document.xml'], { encoding: 'utf8' });
+  execFileSync(...UNZL(dpath));
+  const dxml = execFileSync(...UNZ([dpath, 'word/document.xml']), { encoding: 'utf8' });
   execFileSync('python3', ['-c', 'import sys,xml.dom.minidom;xml.dom.minidom.parseString(sys.stdin.buffer.read())'], { input: dxml });
   if (!dxml.includes('KY.LS.99') || !dxml.includes('SELİN ÖRNEK') || !dxml.includes('w:orient="landscape"') || !/r:embed="rIdLogo"/.test(dxml)) fail('Word belgesi eksik');
-  if (!execFileSync('unzip', ['-l', dpath], { encoding: 'utf8' }).includes('word/media/logo.')) fail('Word belgesinde logo yok');
-  const dlist = execFileSync('unzip', ['-l', dpath], { encoding: 'utf8' });
-  if (!dxml.includes('w:lang w:val="tr-TR"') || !dlist.includes('word/styles.xml') || !execFileSync('unzip', ['-p', dpath, 'word/styles.xml'], { encoding: 'utf8' }).includes('tr-TR')) fail('Word belgesinde Türkçe dil / varsayılan yazı tipi tanımı yok');
+  if (!execFileSync(...UNZL(dpath), { encoding: 'utf8' }).includes('word/media/logo.')) fail('Word belgesinde logo yok');
+  const dlist = execFileSync(...UNZL(dpath), { encoding: 'utf8' });
+  if (!dxml.includes('w:lang w:val="tr-TR"') || !dlist.includes('word/styles.xml') || !execFileSync(...UNZ([dpath, 'word/styles.xml']), { encoding: 'utf8' }).includes('tr-TR')) fail('Word belgesinde Türkçe dil / varsayılan yazı tipi tanımı yok');
   if (!/ŞEHİR|ÖRNEK|SELİN/.test(dxml)) fail('Word belgesinde Türkçe büyük harfler yok');
   const xlsx = Buffer.from(await blobBytes(A.p, 'rsXlsx'));
   const xpath = path.join(OUT, 'r-resmi.xlsx'); fs.writeFileSync(xpath, xlsx);
-  execFileSync('unzip', ['-tq', xpath]);
-  const ss = execFileSync('unzip', ['-p', xpath, 'xl/sharedStrings.xml'], { encoding: 'utf8' }).replace(/\s*\n\s*/g, ' ');
+  execFileSync(...UNZL(xpath));
+  const ss = execFileSync(...UNZ([xpath, 'xl/sharedStrings.xml']), { encoding: 'utf8' }).replace(/\s*\n\s*/g, ' ');
   if (!ss.includes('KY.LS.99') || !ss.includes('ÇALIŞILMASI GEREKEN SAAT') || !ss.includes('SELİN ÖRNEK')) fail('Excel çıktısı eksik');
-  if (!execFileSync('unzip', ['-l', xpath], { encoding: 'utf8' }).includes('xl/media/')) fail('Excel çıktısında logo yok');
+  if (!execFileSync(...UNZL(xpath), { encoding: 'utf8' }).includes('xl/media/')) fail('Excel çıktısında logo yok');
   const dlb = A.p.waitForEvent('download');
   await A.p.click('[data-act=rs-docx]');
   const p2 = await (await dlb).path();
-  if (!p2 || !execFileSync('unzip', ['-p', p2, 'word/document.xml'], { encoding: 'utf8' }).includes('KY.LS.99')) fail('Word düğmesi indirmedi / içeriği eksik');
+  if (!p2 || !execFileSync(...UNZ([p2, 'word/document.xml']), { encoding: 'utf8' }).includes('KY.LS.99')) fail('Word düğmesi indirmedi / içeriği eksik');
   step(`çıktılar: PDF tek sayfa (A4 yatay), Word (.docx geçerli XML, yatay, logolu), Excel (.xlsx, logolu, saat sütunlu) üretildi ve indirildi`);
 
   // ---- 8) İmzalı belge → ekip görür ----

@@ -1559,7 +1559,7 @@ function settingsExtrasHtml(A) {
     ${shiftCodesCardHtml()}
     ${typeof swapRulesCardHtml === 'function' ? swapRulesCardHtml(A) : ''}
     ${NM_EXT.settingsCards.filter((c) => !c.admin || isAdmin()).map((c) => c.html(A))}
-    <div class="card card-pad stack" data-sec="yedek">
+    <div class="card card-pad stack" data-sec="guvenlik" id="bkCard">
       <div><h3 style="font-size:15px">${icon('download', 'sm')} Yedekleme</h3><p class="small muted">Veritabanı her hafta otomatik yedeklenir (son 4 yedek saklanır). İstediğiniz an indirebilirsiniz.</p></div>
       ${SWX('backup_weekly', A.backup_weekly, 'Haftalık otomatik yedek', '')}
       <div id="backupBox" class="stack" style="gap:8px"><div class="tiny faint">Yükleniyor…</div></div>
@@ -1691,12 +1691,10 @@ ACT.noop = () => {};
 /* =================================================================== */
 /* Ayarlar: bölümler ve nöbet kodu sözlüğü                              */
 /* =================================================================== */
-const SET_SECS = [['genel', 'Genel', 'sliders'], ['bildirim', 'Bildirimler', 'bell'], ['nobet', 'Nöbet', 'calendar'], ['guvenlik', 'Güvenlik', 'lock'], ['yedek', 'Yedek', 'download']];
-function settingsTabsHtml(cur) {
-  return html`<div class="seg set-tabs" role="tablist">${SET_SECS.map(([k, l, ic]) => html`<button type="button" class="${cur === k ? 'on' : ''}" data-act="set-sec" data-s="${k}">${icon(ic, 'sm')}${l}</button>`)}</div>`;
-}
+const SET_SECS = [['genel', 'Birim bilgileri', 'building'], ['gorunum', 'Görünüm', 'sun'], ['nobet', 'Nöbet', 'calendar'], ['bildirim', 'Bildirim ve arama', 'bell'], ['guvenlik', 'Güvenlik ve yedek', 'lock']];
 function settingsSecNow() {
-  const r = currentRoute()[2];
+  if (sysPanel()) return SYS.sec;
+  let r = currentRoute()[2]; if (r === 'yedek') r = 'guvenlik'; // eski bağlantı
   if (SET_SECS.some(([k]) => k === r)) return r;
   try { const v = localStorage.getItem('nm-setsec'); if (SET_SECS.some(([k]) => k === v)) return v; } catch (e) { /* */ }
   return 'genel';
@@ -1706,9 +1704,14 @@ function applySettingsSec(sec) {
   $$('[data-act=set-sec]').forEach((b) => b.classList.toggle('on', b.dataset.s === sec));
   try { localStorage.setItem('nm-setsec', sec); } catch (e) { /* */ }
 }
-ACT['set-sec'] = (el) => { applySettingsSec(el.dataset.s); navStep('#/yonetim/ayarlar/' + el.dataset.s); };
+ACT['set-sec'] = (el) => {
+  const h = '#/yonetim/ayarlar/' + el.dataset.s;
+  if (AD.tab !== 'ayarlar' || !$('form[data-form=settings]')) { location.hash = h; return; }
+  applySettingsSec(el.dataset.s); navStep(h); admHead(); window.scrollTo(0, 0);
+};
 
 const CODES = { list: [], dirty: false };
+function codesDirty() { CODES.dirty = true; dirtyPaint($('#codesBox') && $('#codesBox').closest('form')); }
 function shiftCodesCardHtml() {
   return html`<div class="card card-pad stack" data-sec="nobet">
     <div><h3 style="font-size:15px">${icon('table', 'sm')} Nöbet kodları</h3><p class="small muted">Nöbet listesindeki kısaltmaların anlamı. Takvimde, hatırlatmalarda, renklerde ve saat/fazla mesai hesabında kullanılır. Değiştirince listeler yeniden okunur.</p></div>
@@ -1748,11 +1751,11 @@ function drawCodes() {
       <td><button type="button" class="btn sm icon ghost danger" data-act="code-del" data-i="${i}" aria-label="Sil">${icon('trash', 'sm')}</button></td></tr>`)}
   </tbody></table></div>
   <div class="row wrap"><button type="button" class="btn" data-act="code-add">${icon('plus', 'sm')}Kod ekle</button><span class="grow"></span>
-    <button type="button" class="btn ghost" data-act="code-reset">Varsayılana dön</button><button type="button" class="btn primary" data-act="code-save">Kodları kaydet</button></div>
+    <button type="button" class="btn ghost" data-act="code-reset">Varsayılana dön</button></div>
   <p class="tiny faint">Her türlü vardiya tanımlanabilir. Örnek: “8 16” = 08:00–16:00, “16 8” = 16:00–08:00, “8 8” = 24 saat, “8 24” = 08:00–24:00, “16 24” = 16:00–24:00, “24 8” = gece yarısı 24:00–08:00. Saat “8”, “08:30” ya da “24” biçiminde yazılabilir. Bitiş başlangıçtan önceyse ertesi güne geçer. Sayımlarda vardiya gündüzün (08-16) ve gecenin (16-08) kapsadığı kadar sayılır (ör. 16-24 gecenin yarısı).</p>`);
 }
-ACT['code-add'] = () => { CODES.dirty = true; CODES.list.push({ code: '', label: '', start: '08:00', end: '16:00', kind: 'shift' }); drawCodes(); const ins = $$('#codesBox input[data-k=code]'); if (ins.length) ins[ins.length - 1].focus(); };
-ACT['code-del'] = (el) => { CODES.dirty = true; CODES.list.splice(+el.dataset.i, 1); drawCodes(); };
+ACT['code-add'] = () => { codesDirty(); CODES.list.push({ code: '', label: '', start: '08:00', end: '16:00', kind: 'shift' }); drawCodes(); const ins = $$('#codesBox input[data-k=code]'); if (ins.length) ins[ins.length - 1].focus(); };
+ACT['code-del'] = (el) => { codesDirty(); CODES.list.splice(+el.dataset.i, 1); drawCodes(); };
 ACT['code-reset'] = async (el) => {
   if (!(await confirmDialog({ title: 'Varsayılan kodlara dönülsün mü?', text: 'Yaptığınız değişiklikler silinir ve listeler varsayılan kodlarla yeniden okunur.', ok: 'Varsayılana dön' }))) return;
   try { await api('shiftcodes.save', { reset: true }); S.settings.shift_codes = null; CODES.list = JSON.parse(JSON.stringify(SHIFT_CODES_DEFAULT)); drawCodes(); reparseAllRosters(); toast('Varsayılan kodlar geri yüklendi'); } catch (e) { toast(e.message, 'err'); }
@@ -1781,12 +1784,6 @@ async function saveCodes() {
 }
 /** "Ayarları kaydet" ile birlikte, değişmişse nöbet kodlarını da kaydet */
 async function saveCodesIfDirty() { return CODES.dirty && $('#codesBox') ? saveCodes() : null; }
-ACT['code-save'] = (el) => busy(el, async () => {
-  try {
-    const n = await saveCodes();
-    toast(n ? `Kodlar kaydedildi · ${n} liste yeniden okunuyor` : 'Kodlar kaydedildi');
-  } catch (e) { toast(e.message, 'err'); }
-});
 /** Kod sözlüğü değişince tüm Excel listeleri yeniden oku */
 function reparseAllRosters() {
   let n = 0;
@@ -1849,7 +1846,7 @@ function brandCardHtml() {
         ${b[k] ? html`<button type="button" class="btn sm" data-act="brand-del" data-k="${k}">${icon('x', 'sm')}Kaldır</button>` : ''}
       </div>
     </div>`;
-  return html`<div class="card card-pad stack" data-sec="genel" id="brandCard">
+  return html`<div class="card card-pad stack" data-sec="gorunum" id="brandCard">
     <div><h3 style="font-size:15px">${icon('sun', 'sm')} Logo ve simge</h3>
       <p class="small muted">Tek logo kullanılır: menünün tepesinde ve telefonda üst çubukta görünür. Açık ve koyu mod için ayrı logo yükleyebilirsiniz; yalnızca birini yüklerseniz her iki modda o kullanılır. Şeffaf arka planlı PNG veya SVG önerilir.</p></div>
     <div class="logo-slots">

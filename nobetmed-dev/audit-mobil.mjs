@@ -13,7 +13,7 @@ const now = new Date();
 const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 const ROUTES = ['#/', '#/nobetim', '#/rehber', '#/taraf', '#/tablo', '#/ilanlar', '#/ilanlar/mine', `#/ekstra/${ym}`, `#/ekstra/gonullu/${ym}`, `#/ekstra/liste/${ym}`,
   '#/eksik', '#/gecmis', '#/istekler', '#/telefon', '#/hastane', '#/mesaj', '#/yemek', '#/yemek/ay', '#/bildirimler', '#/okunacak', '#/kaydedilenler',
-  '#/profil', '#/profil/guvenlik', '#/profil/bildirim', '#/profil/gorunum', '#/ayarlar', '#/yonetim/kullanicilar', '#/yonetim/onaylar', '#/yonetim/raporlar', '#/yonetim/gunluk', '#/nobet', '#/cizelge'];
+  '#/profil', '#/profil/guvenlik', '#/profil/bildirim', '#/profil/gorunum', '#/ayarlar', '#/yonetim/kullanicilar', '#/yonetim/onaylar', '#/yonetim/raporlar', '#/yonetim/gunluk', '#/yonetim/yapi', '#/yonetim/roller', '#/yonetim/duyuru', '#/yonetim/ayarlar/genel', '#/yonetim/ayarlar/gorunum', '#/yonetim/ayarlar/nobet', '#/yonetim/ayarlar/bildirim', '#/yonetim/ayarlar/guvenlik', '#/nobet', '#/cizelge'];
 let issues = 0;
 async function audit(mobile, email, pw) {
   const c = await browser.newContext(mobile ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 860 } });
