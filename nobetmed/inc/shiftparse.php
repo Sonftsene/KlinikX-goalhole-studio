@@ -50,25 +50,28 @@ function sp_default_codes(): array
         ['code' => 'N', 'label' => 'Gece', 'start' => '16:00', 'end' => '08:00', 'hours' => 16, 'kind' => 'shift', 'nextDay' => true, 'aliases' => ['Gece']],
         ['code' => '8', 'label' => 'Gündüz (8 saat)', 'start' => '08:00', 'end' => '16:00', 'hours' => 8, 'kind' => 'shift'],
         ['code' => '16', 'label' => 'Gece (16 saat)', 'start' => '16:00', 'end' => '08:00', 'hours' => 16, 'kind' => 'shift', 'nextDay' => true],
-        ['code' => 'Yİ', 'label' => 'Yıllık izin', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['Yıllık izin']],
+        ['code' => 'Yİ', 'label' => 'Yıllık izin', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['Yıllık izin', 'Yİ(5)']],
         ['code' => 'Y', 'label' => 'Yıllık izin', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave'],
-        ['code' => 'Rp', 'label' => 'Raporlu', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['RP', 'R', 'Rapor', 'Raporlu']],
+        ['code' => 'Rp', 'label' => 'Raporlu', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['RP', 'R', 'Rapor', 'Raporlu', 'RP(5ST)', 'Hastalık izni']],
         ['code' => 'Nİ', 'label' => 'Nöbet izni', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['Nöbet izni']],
-        ['code' => 'İ', 'label' => 'İdari izin', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['İzin', 'İdari izin', 'İ.İ']],
+        ['code' => 'İ', 'label' => 'İdari izin', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['İzin', 'İdari izin', 'İ.İ', 'İ.İZN', 'İ.İZN(5ST)']],
         ['code' => 'EV.İ', 'label' => 'Evlilik izni', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['EV', 'Evlilik izni']],
         ['code' => 'RF', 'label' => 'Refakat izni', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['Rİ', 'Refakat']],
         ['code' => 'Gbl.İ', 'label' => 'Gebelik izni', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['Gebelik izni']],
-        ['code' => 'Dgml', 'label' => 'Doğum izni', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['Doğum izni', 'Dğml']],
+        ['code' => 'Dgml', 'label' => 'Doğum izni', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['Doğum izni', 'Dğml', 'Dgm.İ']],
         ['code' => 'S', 'label' => 'Sevkli', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'off', 'aliases' => ['Sevk', 'Sevkli']],
         ['code' => 'GGr', 'label' => 'Geçici görev', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'off', 'aliases' => ['GG', 'Geçici görev']],
         // Sağlık Bakanlığı KY.LS.20 çalışma listesi açıklamasındaki kodlar (4.66.8)
-        ['code' => 'Ö', 'label' => 'Ölüm izni', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['Öİ', 'Ölüm izni']],
+        ['code' => 'Ö', 'label' => 'Ölüm izni', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['Öİ', 'Ölüm izni', 'Ölm.İ']],
         ['code' => 'SÜ', 'label' => 'Süt izni', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['SÜ1', 'SÜ2', 'Süt izni']],
         ['code' => 'DÖ', 'label' => 'Doğum öncesi izni', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['Doğum öncesi']],
         ['code' => 'DS', 'label' => 'Doğum sonrası izni', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['Doğum sonrası']],
         ['code' => 'Sİ', 'label' => 'Sendika izni', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['Sendika izni']],
-        ['code' => 'ÜS', 'label' => 'Ücretsiz izin', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['Ücretsiz izin']],
+        ['code' => 'ÜS', 'label' => 'Ücretsiz izin', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['Ücretsiz izin', 'ÜCR.İ']],
         ['code' => 'HY', 'label' => 'Hastaneye yatış', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['Hastaneye yatış']],
+        ['code' => 'EĞ.İ', 'label' => 'Eğitim izni', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['EĞ.İZ', 'Eğitim izni']],
+        ['code' => 'Mİ', 'label' => 'Mazeret izni', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['Mazeret izni']],
+        ['code' => 'Ba.İz', 'label' => 'Babalık izni', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'leave', 'aliases' => ['Ba.İ', 'Babalık izni']],
         ['code' => 'İG', 'label' => 'İdari görev', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'off', 'aliases' => ['İdari görev']],
         ['code' => 'E', 'label' => 'Eğitim', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'off', 'aliases' => ['Eğitim']],
         ['code' => 'RT', 'label' => 'Resmî tatil', 'start' => null, 'end' => null, 'hours' => 0, 'kind' => 'off', 'aliases' => ['Resmi tatil', 'Resmî tatil']],
@@ -187,8 +190,9 @@ function sp_classify_idx($text, array $idx): ?array
     // sayılıp fazla mesaiden düşüyordu (4.57.1)
     if (preg_match('/^(\d{1,2})(?::(\d\d))? (\d{1,2})(?::(\d\d))?$/', sp_code_key($raw), $m) && (int)$m[1] <= 24 && (int)$m[3] <= 24) {
         $a = (int)$m[1] * 60 + (int)($m[2] ?: 0); $b = (int)$m[3] * 60 + (int)($m[4] ?? 0);
-        // Süre tam saate aşağı yuvarlanır (08:00-16:30 = 8 saat; veritabanında saat tam sayıdır) — 4.66.5
-        $h = intdiv($b > $a ? $b - $a : 1440 - $a + $b, 60);
+        // 8 saatten uzun nöbette yarım saat moladır, aşağı yuvarlanır (08:00-16:30 = 8 saat); kısa nöbet tam sayılır (08:00-14:30 = 6,5) — 5.10.1
+        $mn = $b > $a ? $b - $a : 1440 - $a + $b;
+        $h = ($mn < 480 && $mn % 60) ? round($mn / 60, 2) : intdiv($mn, 60);
         if ($h > 0 && $h <= 24) {
             $fmt = fn($x) => sprintf('%02d:%02d', intdiv($x, 60), $x % 60);
             $lb = fn($x) => ($a % 60 || $b % 60) ? $fmt($x) : sprintf('%02d', intdiv($x, 60));
@@ -196,6 +200,11 @@ function sp_classify_idx($text, array $idx): ?array
             if ($b <= $a || $b === 1440) $out['nextDay'] = true;
             return $out;
         }
+    }
+    // “8 16İ”, “8 13İ”: sonuna İ eklenmiş saat aralığı, aynı saatle sayılır (5.10.1)
+    if (preg_match('/^([0-9].*[0-9])[ ]?İ$/uD', $raw, $m)) {
+        $k = sp_classify_idx($m[1], $idx);
+        if ($k && $k['kind'] === 'shift' && $k['hours'] && $k['start']) return array_merge($k, ['code' => $raw, 'label' => $k['label'] . ' (İ)', 'raw' => $raw]);
     }
     return ['code' => $raw, 'label' => $raw, 'start' => null, 'end' => null, 'hours' => null, 'kind' => 'shift', 'raw' => $raw];
 }
@@ -627,7 +636,8 @@ function sp_date_rows(array $V, array $idx): ?array
 /* ------------------------------------------------------------------ */
 /* Ay/yıl tespiti                                                      */
 /* ------------------------------------------------------------------ */
-function sp_detect_from_sheet(array $V, array $skipRows): array
+/** $hdrRow / $upY: başlığın altında tek başına duran 20xx sayısı (toplam saat gibi) ancak yükleme yılına yakınsa yıldır (5.10.1) */
+function sp_detect_from_sheet(array $V, array $skipRows, int $hdrRow = -1, int $upY = 0): array
 {
     $found = ['monthYear' => null, 'yearCell' => null, 'monthName' => 0, 'yearText' => 0, 'mmYYYY' => null];
     $keys = [];
@@ -639,6 +649,7 @@ function sp_detect_from_sheet(array $V, array $skipRows): array
         $t = sp_txt($V, $r, $c);
         $mo = sp_find_month($t);
         $y = sp_find_year($t);
+        if ($hdrRow >= 0 && $r > $hdrRow && abs((int)$t - $upY) > 1 && preg_match('/^20[2-9][0-9]$/D', $t)) continue;
         if ($mo && $y && !$found['monthYear']) $found['monthYear'] = ['y' => $y, 'mo' => $mo];
         if ($mo && !$found['monthName']) $found['monthName'] = $mo;
         if (preg_match('/^20[2-9][0-9]$/D', $t) && !$found['yearCell']) {
@@ -705,6 +716,27 @@ function sp_year_near(int $mo, array $up): int
     return $up['y'];
 }
 
+/** Yıl yazmıyorsa: 08-16 gibi gündüz nöbetleri beklenen yılda hafta sonuna, komşu yılda hafta içine denk geliyorsa komşu yıl; değilse 0 (5.10.1) */
+function sp_year_by_weekends(array $res, int $mo, int $base): int
+{
+    if (($res['layout'] ?? '') !== 'grid') return 0;
+    $days = [];
+    foreach ($res['entries'] as $e) {
+        if (($e['kind'] ?? '') === 'shift' && $e['hours'] && $e['hours'] <= 10 && $e['start'] >= '06:00' && $e['end'] > $e['start'] && $e['end'] <= '18:30') $days[] = (int)$e['day'];
+    }
+    $n = count($days);
+    if ($n < 15) return 0;
+    $we = static function (int $y) use ($days, $mo, $n): float {
+        $c = 0;
+        foreach ($days as $d) { $w = sp_dow($y, $mo, $d); if ($w === 0 || $w === 6) $c++; }
+        return $c / $n;
+    };
+    $b = $we($base);
+    if ($b < 0.15) return 0;
+    foreach ([$base - 1, $base + 1] as $y) { $x = $we($y); if ($x <= 0.1 && $x * 3 <= $b) return $y; }
+    return 0;
+}
+
 function sp_month_name(int $m): string
 {
     return SP_TR_MONTHS[$m - 1] ?? 'undefined';
@@ -723,7 +755,7 @@ function sp_resolve_period(array $V, array $res, array $opts, string $sheetName)
     if (!empty($opts['year'])) { $year = (int)$opts['year']; $ysrc = 'opts'; }
     if ($res['layout'] === 'grid' && $res['hdr']['mo']) $set((int)$res['hdr']['y'], (int)$res['hdr']['mo'], 'header-dates');
     if ($res['layout'] === 'daterows' && $res['mo']) $set((int)$res['y'], (int)$res['mo'], 'dates');
-    $f = sp_detect_from_sheet($V, $res['dataRows'] ?? []);
+    $f = sp_detect_from_sheet($V, $res['dataRows'] ?? [], $res['layout'] === 'grid' ? (int)$res['hdr']['r'] : -1, $up['y']);
     if ($f['monthYear']) $set($f['monthYear']['y'], $f['monthYear']['mo'], 'title');
     if ($f['yearCell'] && $f['yearCell']['mo']) $set($f['yearCell']['y'], $f['yearCell']['mo'], 'period-cells');
     if ($f['monthName']) $set(0, $f['monthName'], 'month-name');
@@ -761,6 +793,7 @@ function sp_resolve_period(array $V, array $res, array $opts, string $sheetName)
             $base = sp_year_near($month, $up);
             foreach ([$base, $base + 1, $base - 1, $base + 2, $base - 2] as $y) if ($fits($y, $month)) { $year = $y; $ysrc = 'weekdays'; break; }
         }
+        if (!$year && ($wy = sp_year_by_weekends($res, $month, sp_year_near($month, $up)))) { $year = $wy; $ysrc = 'weekends'; $warnings[] = 'Yıl bilgisi dosyadan bulunamadı, gündüz nöbetlerinin hafta içine gelmesine göre ' . $year . ' kabul edildi'; }
         if (!$year) { $year = sp_year_near($month, $up); $ysrc = 'uploadedAt'; $warnings[] = 'Yıl bilgisi dosyadan bulunamadı, yükleme tarihine göre ' . $year . ' kabul edildi'; }
     } elseif ($wd && !$fits($year, $month) && $ysrc !== 'opts') {
         $warnings[] = 'Gün adları ' . sp_month_name($month) . ' ' . $year . ' takvimiyle uyuşmuyor; listeyi kontrol edin';

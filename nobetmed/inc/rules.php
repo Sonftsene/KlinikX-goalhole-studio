@@ -440,7 +440,7 @@ function a_rules_exempt_delete(): void
 
 function a_holidays_save(): void
 {
-    $me = need_admin();
+    $me = need_roster_admin();
     $date = s('date', 10);
     if (!valid_ymd($date)) fail('Geçersiz tarih.');
     $name = s('name', 80);

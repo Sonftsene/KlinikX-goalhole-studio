@@ -13,7 +13,15 @@ async function start() {
   if (early) {
     try { const x = await early; if (x && x.status === 200 && x.json && x.json.ok) { r = x.json; if (r.csrf) S.csrf = r.csrf; if (typeof offlinePut === 'function') offlinePut('nm-off:boot:{}', r, 'boot'); } } catch (e) { r = null; }
   }
-  if (!r) r = await api('boot');
+  if (!r) {
+    try { r = await api('boot'); } catch (e) {
+      // Çıkış anında süren bir istek yeni oturum çerezini ezebilir (419): sayfa bir kez yenilenir, yeni anahtarla açılır (5.10.1)
+      let last = Date.now();
+      try { last = +sessionStorage.getItem('nm-419') || 0; sessionStorage.setItem('nm-419', Date.now()); } catch (x) { /* */ }
+      if (e.status === 419 && Date.now() - last > 15000) { location.reload(); return; }
+      throw e;
+    }
+  }
   // Sunucu oturum yok diyorsa (çıkış, süre dolması) bu cihazdaki eski kişisel önbelleği temizle
   if (!r.me && !OFFLINE.on) {
     offlineCacheClear();

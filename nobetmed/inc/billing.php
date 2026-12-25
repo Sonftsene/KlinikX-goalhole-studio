@@ -85,6 +85,15 @@ function bl_ensure(): void
         $u = $p->prepare('UPDATE bl_plans SET modules = ?, descr = ?, updated_at = ? WHERE code = ? AND modules = ?');
         $u->execute([json_encode(['nobet', 'istekler', 'rehber', 'yemek']), 'Ücretsiz: nöbet listesi, takvim, kim nöbette, nöbet istekleri, duyurular, rehber, yemek listesi; mesaj, ilan ve çağrılara yanıt.', date('Y-m-d H:i:s'), 'temel', json_encode(['nobet', 'rehber', 'yemek'])]);
     }
+    // 5.10.1: Kura ayrı modül — Taraf'ı içeren paketler Kura'yı da içerir
+    if ($p->query("SELECT 1 FROM m_settings WHERE k = 'bl.mig_kura'")->fetchColumn() === false) {
+        $p->exec("INSERT OR REPLACE INTO m_settings (k, v) VALUES ('bl.mig_kura', '1')");
+        $u = $p->prepare('UPDATE bl_plans SET modules = ? WHERE id = ?');
+        foreach ($p->query('SELECT id, modules FROM bl_plans')->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $mm = json_decode((string)$r['modules'], true);
+            if (is_array($mm) && in_array('taraf', $mm, true) && !in_array('kura', $mm, true)) $u->execute([json_encode(array_merge($mm, ['kura'])), (int)$r['id']]);
+        }
+    }
     if (!(int)$p->query('SELECT COUNT(*) FROM bl_plans')->fetchColumn()) bl_seed_plans();
 }
 
@@ -95,7 +104,7 @@ function bl_seed_plans(): void
     // Kişi başı örnek fiyatlar (kuruş, KDV hariç): süre => fiyat
     $rows = [
         ['temel', 'Temel', 'Ücretsiz: nöbet listesi, takvim, kim nöbette, nöbet istekleri, duyurular, rehber, yemek listesi; mesaj, ilan ve çağrılara yanıt.', [], 0, ['nobet', 'istekler', 'rehber', 'yemek'], 1, 1],
-        ['pro', 'Profesyonel', 'Nöbet değişimi, ilan, devral, eksik personel çağrısı, istekler, mesajlaşma ve arama, bildirimler.', [1 => 9900, 3 => 26900, 12 => 99000], 0, ['nobet', 'taraf', 'istekler', 'ilan', 'eksik', 'gecmis', 'rehber', 'mesaj', 'yemek', 'ucret'], 0, 2],
+        ['pro', 'Profesyonel', 'Nöbet değişimi, ilan, devral, eksik personel çağrısı, istekler, mesajlaşma ve arama, bildirimler.', [1 => 9900, 3 => 26900, 12 => 99000], 0, ['nobet', 'taraf', 'kura', 'istekler', 'ilan', 'eksik', 'gecmis', 'rehber', 'mesaj', 'yemek', 'ucret'], 0, 2],
         ['kurumsal', 'Kurumsal', 'Tüm modüller: çizelge hazırlama ve otomatik doldurma, hastane ortak belgeleri, raporlar; öncelikli destek.', [1 => 14900, 3 => 39900, 12 => 149000], 0, null, 0, 3],
     ];
     foreach ($rows as [$code, $name, $d, $prices, $mu, $mods, $free, $sort]) {

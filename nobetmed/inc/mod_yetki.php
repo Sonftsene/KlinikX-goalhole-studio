@@ -12,7 +12,8 @@ declare(strict_types=1);
 /** Modül kataloğu: anahtar => [ad, açıklama, bağlı olduğu modül] */
 const NM_MODULES = [
     'nobet' => ['Nöbet listeleri ve takvim', 'Excel / Google E-Tablolar listeleri, Takvimim, Kim nöbette, hatırlatmalar, kurallar', null],
-    'taraf' => ['Taraf / blok yerleşimi', 'Günlük blok yerleşimi, Sorumlular ekibi, kura, WhatsApp görseli', 'nobet'],
+    'taraf' => ['Taraf / blok yerleşimi', 'Günlük blok yerleşimi, Sorumlular ekibi, blok kurası, WhatsApp görseli', 'nobet'],
+    'kura' => ['Kura', 'Menüdeki Kura sayfası: serbest çekiliş, şablonlar, geçmiş kuralar (Taraf’taki blok kurası ayrı)', null],
     'istekler' => ['Nöbet istekleri', 'Boşluk ve yıllık izin istekleri, dönemler, onay paneli', 'nobet'],
     'ilan' => ['Nöbet ilanı ve değişim', 'Nöbet devretme / değiştirme ilanları ve kişiler arası değişim teklifleri', 'nobet'],
     'eksik' => ['Eksik personel çağrısı', 'Eksik vardiya için uygun kişilere sorma, gönüllü seçme', 'nobet'],
@@ -77,7 +78,7 @@ const NM_ACTION_MODULE = [
     'names.' => 'nobet',
     'meal.' => 'yemek',
     'issue.' => 'sorun', // birim sorunları (5.9.4)
-    'kura.' => 'taraf', // kura taraf / blok modülünün parçası (4.55.0)
+    'kura.' => 'kura', // ayrı modül (5.10.1; önce taraf modülünün parçasıydı)
 ];
 
 function nm_action_module(string $action): ?string
@@ -114,13 +115,20 @@ function nm_mod_on(string $m): bool
 
 const NM_PERM_LEVELS = ['off', 'use', 'manage'];
 
+/** 5.10.1 öncesi kaydedilen rollerde Kura yok: Taraf düzeyi geçerlidir (rol yeniden kaydedilince kendi değerini alır) */
+function role_kura(array $p): array
+{
+    if (!isset($p['kura']) && isset($p['taraf'])) $p['kura'] = $p['taraf'];
+    return $p;
+}
+
 function role_perms(?int $roleId): ?array
 {
     static $c = [];
     if (!$roleId) return null;
     if (!array_key_exists($roleId, $c)) {
         $r = one('SELECT perms FROM roles WHERE id = ?', [$roleId]);
-        $c[$roleId] = $r ? (json_decode((string)$r['perms'], true) ?: []) : null;
+        $c[$roleId] = $r ? role_kura(json_decode((string)$r['perms'], true) ?: []) : null;
     }
     return $c[$roleId];
 }
@@ -271,7 +279,7 @@ function nm_admin_cap_gate(string $action): void
 
 function role_out(array $r): array
 {
-    $p = json_decode((string)$r['perms'], true) ?: [];
+    $p = role_kura(json_decode((string)$r['perms'], true) ?: []);
     $o = [];
     foreach (array_keys(NM_MODULES) as $m) $o[$m] = in_array($p[$m] ?? '', NM_PERM_LEVELS, true) ? $p[$m] : null;
     return ['id' => (int)$r['id'], 'name' => $r['name'], 'perms' => $o,

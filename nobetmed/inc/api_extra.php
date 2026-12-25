@@ -227,7 +227,7 @@ function roster_shifts_apply(int $rid, int $fid, string $period, array $entries,
         $stT = $hm($e['start'] ?? null);
         if ($stT === '24:00') $stT = '00:00'; // “24 8”: o günün gece yarısından sabaha
         $st->execute([$rid, $fid, $name, mb_substr((string)($e['title'] ?? ''), 0, 80) ?: null, $date, $code, mb_substr((string)($e['label'] ?? ''), 0, 60) ?: null, $kind,
-            isset($e['hours']) && is_numeric($e['hours']) ? (int)$e['hours'] : null, $stT, $hm($e['end'] ?? null)]);
+            nm_hours($e['hours'] ?? null), $stT, $hm($e['end'] ?? null)]);
         $n++;
     }
     $curP = (string)(val('SELECT period FROM rosters WHERE id = ?', [$rid]) ?? '');
@@ -714,7 +714,7 @@ function shift_codes(): ?array
 
 function a_shiftcodes_save(): void
 {
-    $me = need_admin();
+    $me = need_roster_admin();
     global $IN;
     if (!empty($IN['reset'])) {
         set_setting('shift_codes', '');

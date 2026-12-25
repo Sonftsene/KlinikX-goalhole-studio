@@ -304,8 +304,8 @@ function mk_eligible(array $tl, array $L, string $uk, string $who = 'Sizin'): ar
         $np[$e] = $r2;
         $err = swap_check($nu, [$date], [$e], $rules, $who) ?? swap_check($np, [$e], [$date], $rules, $pName);
         if ($err) { $lastErr = $lastErr ?? $err; continue; }
-        $offers[] = ['date' => $e, 'code' => $r2['code'], 'label' => $r2['label'], 'hours' => $r2['hours'] !== null ? (int)$r2['hours'] : null,
-            'start' => $r2['start_time'], 'end' => $r2['end_time'], 'same' => (int)($r2['hours'] ?? 0) === (int)($row['hours'] ?? -1)];
+        $offers[] = ['date' => $e, 'code' => $r2['code'], 'label' => $r2['label'], 'hours' => nm_hours($r2['hours']),
+            'start' => $r2['start_time'], 'end' => $r2['end_time'], 'same' => (float)($r2['hours'] ?? 0) === (float)($row['hours'] ?? -1)];
     }
     usort($offers, fn($a, $b) => [$b['same'], $a['date']] <=> [$a['same'], $b['date']]);
     if (!$offers) return ['ok' => false, 'reason' => $lastErr ? 'Değişim için uygun nöbetiniz yok: ' . $lastErr . '.' : 'Değişebileceğiniz uygun bir nöbetiniz yok (±31 gün içinde).', 'offers' => []];
@@ -321,7 +321,7 @@ function mk_listing_out(array $L, array $me, bool $manage, ?array $elig = null, 
     $mine = (int)$L['user_id'] === (int)$me['id'];
     $o = [
         'id' => (int)$L['id'], 'roster_id' => (int)$L['roster_id'], 'roster' => mk_roster_names()[(int)$L['roster_id']] ?? '',
-        'date' => $L['date'], 'code' => $L['code'], 'label' => $m['label'] ?? null, 'hours' => isset($m['hours']) ? (int)$m['hours'] : null,
+        'date' => $L['date'], 'code' => $L['code'], 'label' => $m['label'] ?? null, 'hours' => nm_hours($m['hours'] ?? null),
         'start' => $m['start'] ?? null, 'end' => $m['end'] ?? null, 'kind' => $L['kind'], 'note' => $L['note'],
         'part' => swap_part($m['part'] ?? null), 'part_code' => $m['part_code'] ?? null,
         'status' => $manage || $status === 'open' ? $status : 'closed', 'created_at' => $L['created_at'], 'closed_at' => $L['closed_at'],
@@ -430,7 +430,7 @@ function a_listing_check(): void
     $x = mk_post_info($me, $date);
     $open = one("SELECT id, kind FROM listings WHERE user_id = ? AND date = ? AND status = 'open'", [$me['id'], $date]);
     $row = $x['row'];
-    out(['mine' => ['date' => $date, 'code' => $row['code'], 'label' => $row['label'], 'hours' => $row['hours'] !== null ? (int)$row['hours'] : null,
+    out(['mine' => ['date' => $date, 'code' => $row['code'], 'label' => $row['label'], 'hours' => nm_hours($row['hours']),
         'start' => $row['start_time'], 'end' => $row['end_time'], 'roster' => $x['roster'], 'roster_id' => $x['rid'], 'parts' => swap_splittable($row)],
         'give_error' => $x['give_error'], 'can' => $x['n'], 'open' => $open ? ['id' => (int)$open['id'], 'kind' => $open['kind']] : null, 'rules' => rules_cfg()]);
 }
@@ -448,10 +448,10 @@ function a_listing_create(): void
     if (one("SELECT id FROM listings WHERE user_id = ? AND date = ? AND status = 'open'", [$me['id'], $date])) fail('Bu nöbet zaten ilanda.');
     if (one("SELECT id FROM swap_requests WHERE from_user = ? AND from_date = ? AND status = 'accepted'", [$me['id'], $date])) fail('Bu nöbet için kabul edilmiş bir değişim var; listeye işlenmesi bekleniyor.');
     $row = $x['row'];
-    $meta = ['label' => $row['label'], 'hours' => $row['hours'] !== null ? (int)$row['hours'] : null, 'start' => $row['start_time'], 'end' => $row['end_time']];
+    $meta = ['label' => $row['label'], 'hours' => nm_hours($row['hours']), 'start' => $row['start_time'], 'end' => $row['end_time']];
     if ($part !== '') {
         [$given] = swap_split($row, $part, $x['rid']);
-        $meta = ['label' => $given['label'], 'hours' => (int)$given['hours'], 'start' => $given['start_time'], 'end' => $given['end_time'], 'part' => $part, 'part_code' => $given['code']];
+        $meta = ['label' => $given['label'], 'hours' => nm_hours($given['hours']), 'start' => $given['start_time'], 'end' => $given['end_time'], 'part' => $part, 'part_code' => $given['code']];
     }
     q('INSERT INTO listings (roster_id, user_id, name, date, code, kind, note, status, created_at, meta) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [$x['rid'], $me['id'], $x['name'], $date, $row['code'], $kind, $note ?: null, 'open', now(), json_encode($meta, JSON_UNESCAPED_UNICODE)]);
@@ -493,7 +493,7 @@ function mk_apps_out(array $L): array
             $valid = ['ok' => $e['ok'], 'reason' => $e['reason']];
         }
         $off = null;
-        if ($a['offer_date']) { $r = $tl[swap_key((string)$a['name'])]['days'][$a['offer_date']] ?? null; $off = $r ? ['hours' => $r['hours'] !== null ? (int)$r['hours'] : null, 'start' => $r['start_time'], 'end' => $r['end_time'], 'label' => $r['label']] : null; }
+        if ($a['offer_date']) { $r = $tl[swap_key((string)$a['name'])]['days'][$a['offer_date']] ?? null; $off = $r ? ['hours' => nm_hours($r['hours']), 'start' => $r['start_time'], 'end' => $r['end_time'], 'label' => $r['label']] : null; }
         $out[] = ['id' => (int)$a['id'], 'name' => $u['name'] ?? $a['name'], 'user_id' => (int)$a['user_id'], 'offer_date' => $a['offer_date'], 'offer_code' => $a['offer_code'],
             'other_list' => $w && !empty($w[0][$w[1]]['guest']),
             'offer' => $off, 'note' => $a['note'], 'status' => $a['status'], 'created_at' => $a['created_at'], 'valid' => $valid];
@@ -1305,8 +1305,8 @@ function a_callout_sheet(): void
             $days = [];
             $hours = 0;
             foreach ($p['days'] as $d => $r) {
-                $days[(int)substr($d, 8, 2)] = ['c' => $r['code'], 'k' => $r['kind'], 'h' => $r['hours'] !== null ? (int)$r['hours'] : null, 's' => $r['start_time'], 'e' => $r['end_time']];
-                if ($r['kind'] === 'shift') $hours += (int)($r['hours'] ?? 0);
+                $days[(int)substr($d, 8, 2)] = ['c' => $r['code'], 'k' => $r['kind'], 'h' => nm_hours($r['hours']), 's' => $r['start_time'], 'e' => $r['end_time']];
+                if ($r['kind'] === 'shift') $hours += (float)($r['hours'] ?? 0);
             }
             $u = mk_user_for((string)$p['name']);
             $people[] = ['name' => $p['name'], 'display' => $u['name'] ?? $p['name'], 'title' => $p['title'], 'days' => (object)$days, 'hours' => $hours];

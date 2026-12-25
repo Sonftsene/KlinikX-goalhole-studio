@@ -296,6 +296,24 @@
       eq(res.entries.length, 24, '3 gün × 8 kişi');
     }
 
+    section('5.10.1: izin kodları, kısa buçuklu nöbet, yıl yanılmaları');
+    {
+      const c = (x) => { const k = classifyCode(x); return [k.kind, k.hours]; };
+      eq(['EĞ.İ.', 'EĞ.İZ.', 'Mİ', 'Ba.İz', 'ÜCR.İ', 'Ölmİ.', 'Dgm.İ', 'İ.İZN', 'İ.İZN(5ST)', 'Yi(5)', 'RP(5ST)', 'Hastalık İzni'].map((x) => c(x)[0]), Array(12).fill('leave'), 'izin kodları izin sayılır');
+      eq([c('8 14:30'), c('08:00-16:30'), c('8 16İ'), c('8 13İ'), c('07:30-19:30')], [['shift', 6.5], ['shift', 8], ['shift', 8], ['shift', 5], ['shift', 12]], 'saatler');
+      const book = (name, extra) => mk(name, (wb) => {
+        const ws = wb.addWorksheet('ŞUBAT 2.BASAMAK');
+        ws.getCell(1, 1).value = 'Ad Soyad';
+        for (let d = 1; d <= 28; d++) ws.getCell(1, 1 + d).value = d;
+        ['Ali Veli', 'Ayşe Fatma'].forEach((n, i) => { ws.getCell(2 + i, 1).value = n; for (let d = 1; d <= 28; d++) { const w = new Date(Date.UTC(2026, 1, d)).getUTCDay(); if (w && w !== 6) ws.getCell(2 + i, 1 + d).value = '8 16'; } });
+        if (extra) { ws.getCell(12, 5).value = 'Toplam'; ws.getCell(12, 9).value = 2029; }
+      });
+      const y1 = extractShifts(await book('subat.xlsx'), { uploadedAt: '2026-12-25 10:00:00' });
+      eq([y1.year, y1.month], [2026, 2], 'Aralık’ta yüklenen eski Şubat: gündüz nöbetleri hafta içine 2026’da geliyor');
+      const y2 = extractShifts(await book('subat2.xlsx', true), { uploadedAt: '2026-03-02 10:00:00' });
+      eq([y2.year, y2.month], [2026, 2], 'tablonun altındaki toplam (2029) yıl sanılmaz');
+    }
+
     section('boş/uygunsuz model');
     {
       eq(extractShifts({ sheets: [], active: 0 }).ok, false, 'boş model');

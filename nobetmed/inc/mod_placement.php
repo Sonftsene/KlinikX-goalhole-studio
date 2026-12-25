@@ -129,7 +129,7 @@ function pl_shift_type(array $periods): string
 /** Satırdan istemciye giden nöbet bilgisi */
 function pl_row_out(array $row): array
 {
-    return ['code' => (string)$row['code'], 'kind' => (string)$row['kind'], 'hours' => $row['hours'] !== null ? (int)$row['hours'] : null,
+    return ['code' => (string)$row['code'], 'kind' => (string)$row['kind'], 'hours' => nm_hours($row['hours']),
         'start' => $row['start_time'] ?: null, 'end' => $row['end_time'] ?: null];
 }
 
@@ -775,7 +775,7 @@ function pl_day_payload(string $date, array $me): array
         'needs' => (object)$n['needs'], 'needs_default' => (object)$n['default'], 'needs_source' => $n['source'], 'has_needs' => $n['any'],
         'day_type' => function_exists('day_type') ? day_type($date) : 'weekday', 'holiday' => $hol,
         'saved' => $savedOut, 'saved_by' => $saved ? $saved[0]['by_name'] : null, 'saved_at' => $saved ? $saved[0]['created_at'] : null, 'stale' => $stale,
-        'can_edit' => $pub, 'can_admin' => is_admin($me), 'since' => setting('side_since') ?: null, 'month_reset' => setting('side_month_reset', '0') === '1', 'sig' => pl_sig($date),
+        'can_edit' => $pub, 'can_admin' => can_roster_admin($me), 'since' => setting('side_since') ?: null, 'month_reset' => setting('side_month_reset', '0') === '1', 'sig' => pl_sig($date),
     ];
 }
 
@@ -1121,7 +1121,7 @@ function a_placement_month(): void
         array_values(array_filter(all('SELECT a.*, u.name AS by_name FROM placement_adjust a LEFT JOIN users u ON u.id = a.created_by ORDER BY a.name, a.id'), fn($a) => !pl_excluded((string)$a['name']))));
     out(['month' => $ym, 'days' => (int)date('t', strtotime($from)), 'sides' => $outSides, 'team' => pl_team_out(), 'placed' => (object)$placed, 'stats' => $stats, 'log' => array_values($log),
         'adjust' => $adjust, 'exempt' => $pub && function_exists('rules_exempt_list') ? rules_exempt_list() : [], 'since' => setting('side_since') ?: null, 'month_reset' => setting('side_month_reset', '0') === '1',
-        'holidays' => function_exists('holidays_between') ? (object)holidays_between($from, $to) : (object)[], 'can_edit' => $pub, 'can_admin' => is_admin($me)]);
+        'holidays' => function_exists('holidays_between') ? (object)holidays_between($from, $to) : (object)[], 'can_edit' => $pub, 'can_admin' => can_roster_admin($me)]);
 }
 
 /** Geçmişe dönük elle sayı: {id?, name, cross_count, unit?, unit_count, note} */

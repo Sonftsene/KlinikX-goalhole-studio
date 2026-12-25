@@ -14,7 +14,7 @@
  */
 declare(strict_types=1);
 
-const NM_MERKEZ_SCHEMA = 5;
+const NM_MERKEZ_SCHEMA = 6;
 
 /** Çok birimli yapı etkin mi (SQLite) */
 function nm_multi(): bool
@@ -81,6 +81,12 @@ function merkez_migrate(PDO $pdo): void
     $pdo->exec('CREATE TABLE IF NOT EXISTS kx_usage (day TEXT NOT NULL, hid INTEGER NOT NULL, tid INTEGER NOT NULL, uid INTEGER NOT NULL, tool TEXT NOT NULL, ev TEXT NOT NULL,
         n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, tid, uid, tool, ev))');
     $pdo->exec('CREATE INDEX IF NOT EXISTS kx_usage_hid ON kx_usage (hid, day)');
+    // Şema 6 (5.10.1): Kura ayrı modül. Taraf için verilmiş aç/kapat ve yetki kararları Kura'ya da kopyalanır; davranış değişmez
+    if ($v >= 1 && $v < 6) {
+        $pdo->exec("INSERT OR IGNORE INTO module_cfg (scope, sid, module, on_) SELECT scope, sid, 'kura', MIN(on_) FROM module_cfg
+            WHERE module = 'taraf' OR (module = 'nobet' AND on_ = 0) GROUP BY scope, sid");
+        $pdo->exec("INSERT OR IGNORE INTO perm_cfg (scope, sid, uid, cls, module, lvl) SELECT scope, sid, uid, cls, 'kura', lvl FROM perm_cfg WHERE module = 'taraf'");
+    }
     $st = $pdo->prepare("INSERT OR IGNORE INTO m_settings (k, v) VALUES ('secret', ?)");
     $st->execute([bin2hex(random_bytes(32))]);
     $pdo->prepare("INSERT OR REPLACE INTO m_settings (k, v) VALUES ('schema', ?)")->execute([(string)NM_MERKEZ_SCHEMA]);

@@ -151,7 +151,7 @@ try {
   const uid = (await A.evaluate((d) => api('admin.user.save', d), { name: `Bağlı Kişi ${stamp}`, email: mail, role: 'member', status: 'active', password: 'GeciciSifre123' })).id;
   const rid2 = (await A.evaluate(() => api('rosters.save', { name: 'NöbetMatik bağlı' }))).id;
   await A.goto(BASE + '#/nobet/' + rid2);
-  await A.locator('#rsInfo').waitFor();
+  await A.waitForFunction((id) => RS.active === id && document.querySelector('#rsInfo'), rid2); // önceki (silinen) listenin sayfası değil
   await A.click('[data-act=rs-menu]');
   await A.click('.menu [data-mi=nmx]');
   await A.locator('[data-nmx-new]').click();

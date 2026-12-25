@@ -4,13 +4,16 @@
 const AD = { tab: 'onaylar', users: null, userFilter: 'all', userQ: '' };
 
 function renderAdmin(view, tab) {
-  if (!isAdmin() && tab !== 'onaylar' && tab !== 'raporlar' && !(tab === 'duyuru' && (isPublisherBase() || canPublishPost()))) { location.hash = '#/yonetim/onaylar'; return; }
+  if (tab === 'nobet' && isAdmin()) { location.replace('#/yonetim/ayarlar/nobet'); return; }
+  if (tab === 'ayarlar' && !isAdmin() && canRosterAdmin()) { location.replace('#/yonetim/nobet'); return; } // eski bağlantılar
+  if (!isAdmin() && tab !== 'onaylar' && tab !== 'raporlar' && !(tab === 'nobet' && canRosterAdmin()) && !(tab === 'duyuru' && (isPublisherBase() || canPublishPost()))) { location.hash = '#/yonetim/onaylar'; return; }
   AD.tab = tab;
   if (tab === 'kullanicilar') AD.users = null;
   const c = S.counts;
   const tabs = [['onaylar', 'Onay bekleyenler', c.pending_posts]];
   if (isAdmin()) tabs.push(['kullanicilar', 'Kullanıcılar', c.pending_users], ['yapi', 'Bölüm ve birimler', 0]);
   if (isPublisherBase() || canPublishPost()) tabs.push(['duyuru', 'Duyuru bandı', 0]);
+  if (!isAdmin() && canRosterAdmin()) tabs.push(['nobet', 'Nöbet ayarları', 0]);
   tabs.push(['raporlar', 'Okuma raporu', 0]);
   if (isAdmin()) tabs.push(['gunluk', 'İşlem günlüğü', 0], ['ayarlar', 'Ayarlar', 0]);
   setHTML(view, html`
@@ -46,6 +49,7 @@ function drawAdminTab() {
   if (AD.tab === 'yapi') return drawStructure(body);
   if (AD.tab === 'duyuru') return drawBannerTab(body);
   if (AD.tab === 'ayarlar') return drawSettings(body);
+  if (AD.tab === 'nobet') return drawRosterSettings(body);
   if (AD.tab === 'raporlar') return drawReports(body);
   if (AD.tab === 'gunluk') return drawAudit(body);
 }
@@ -476,6 +480,46 @@ async function drawSettings(body) {
   NM_EXT.settingsCards.forEach((c) => { if (c.mount && (!c.admin || isAdmin())) { try { c.mount(); } catch (e) { /* */ } } });
   if (typeof ktApplyLocks === 'function') setTimeout(() => ktApplyLocks(body), 400); // kartlar geç çizilir
 }
+/* Sorumlunun nöbet ayarları (5.10.1): Ayarlar › Nöbet kartları, birim yöneticisinin diğer ayarları olmadan */
+async function drawRosterSettings(body) {
+  setHTML(body, html`<div class="card card-pad"><div class="skel" style="height:16px;margin:10px 0"></div></div>`);
+  let A;
+  try { A = (await api('rosters.cfg.get')).admin; } catch (e) { setHTML(body, html`<div class="card card-pad"><p class="small muted">${e.message}</p></div>`); return; }
+  const cards = NM_EXT.settingsCards.filter((c) => c.sec === 'nobet' && !c.admin);
+  setHTML(body, html`<form class="stack set-form" data-form="roster-settings" style="gap:16px">
+    ${shiftCodesCardHtml()}
+    ${cards.map((c) => c.html(A))}
+    ${swapRulesCardHtml(A)}
+    <div class="card card-pad stack">
+      <h3 style="font-size:15px">${icon('sliders', 'sm')} Diğer</h3>
+      ${SW('auto_post_roster', A.auto_post_roster, 'Nöbet listesi güncellenince duyuru yayımla', '')}
+      ${SW('auto_post_required', A.auto_post_required, 'Bu duyuruyu zorunlu okuma yap', '')}
+      ${SW('month_split', A.month_split, 'Ay sınırında 24 saati gece yarısında böl', 'Açıkken 30 Kasım 08-08 nöbetinin 16 saati Kasım’a, 8 saati Aralık’a yazılır.')}
+      ${modOn('taraf') ? SW('side_month_reset', A.side_month_reset, 'Taraf geçiş sayılarını her ayın 1’inde sıfırla', '') : ''}
+      <div class="form-error hidden" data-err></div>
+      <div><button class="btn primary" type="submit">Kaydet</button></div>
+    </div>
+    ${gsyncCardHtml()}
+  </form>`);
+  mountCodesBox();
+  mountGsync();
+  // Her bölüm kapalı bir başlık: uzun sayfada kaydırmak yerine aranan bölüm açılır
+  $$('.set-form > .card', body).forEach((el) => {
+    const h = el.querySelector('h3'); // E-Tablolar kartının içi sonradan gelir
+    if (!h && el.id !== 'gsCard') return;
+    const d = document.createElement('details'); d.className = 'rs-fold';
+    const sm = document.createElement('summary'); sm.innerHTML = h ? h.innerHTML : fmtVal(html`${icon('link', 'sm')} Google E-Tablolar bağlantısı`);
+    el.replaceWith(d); d.append(sm, el);
+  });
+  cards.forEach((c) => { if (c.mount) { try { c.mount(); } catch (e) { /* */ } } });
+  if (typeof ktApplyLocks === 'function') setTimeout(() => ktApplyLocks(body), 400);
+}
+FORMS['roster-settings'] = (f) => submitForm(f, async (d) => {
+  const r = await api('rosters.cfg.save', d);
+  if (typeof saveCodesIfDirty === 'function') await saveCodesIfDirty();
+  S.settings.month_split = !!r.admin.month_split;
+  toast('Nöbet ayarları kaydedildi');
+});
 FORMS.settings = (f) => submitForm(f, async (d) => {
   const r = await api('settings.save', d);
   if (typeof saveCodesIfDirty === 'function') await saveCodesIfDirty();

@@ -110,6 +110,16 @@ try {
   if (await yp(UU.p, 'rehber') !== 'off') fail('üye genel varsayılanı uygulanmadı');
   step('katmanlar: tüm birimler (yayıncı ilan: Kullanır) → hastane (Kapalı, uç 403) → birim (Yönetir) → kişi (Kullanır); üye genel varsayılanı');
 
+  // Kura ayrı modül (5.10.1): Taraf'tan bağımsız açılıp kapanır
+  const km = async () => { const b = await boot(YY.p); return [b.mods.kura, b.mods.taraf]; };
+  if (!(await call(SA.p, 'sa.modules.get', { kind: 'tenant', id: tid })).modules.some((m) => m.key === 'kura')) fail('modül listesinde Kura yok');
+  await call(SA.p, 'sa.modules.save', { kind: 'tenant', id: tid, modules: { kura: 'off' } });
+  if (JSON.stringify(await km()) !== '[false,true]' || !/^403/.test(await err(YY.p, 'kura.list'))) fail('Kura kapatılamadı: ' + JSON.stringify(await km()));
+  await call(SA.p, 'sa.modules.save', { kind: 'tenant', id: tid, modules: { kura: 'on', taraf: 'off' } });
+  if (JSON.stringify(await km()) !== '[true,false]' || (await err(YY.p, 'kura.list')) !== 'kabul') fail('Taraf kapalıyken Kura açık kalmadı: ' + JSON.stringify(await km()));
+  await call(SA.p, 'sa.modules.save', { kind: 'tenant', id: tid, modules: { kura: 'inherit', taraf: 'inherit' } });
+  step('Kura modülü sistem yöneticisinde ayrı açılıp kapanıyor');
+
   // ---- 3) Yöneticinin modül yetkisi + yayıncı tavanı birim rolünü sınırlar ----
   await call(SA.p, 'sa.perms.save', { scope: 't', id: tid, values: { admin: { taraf: 'use' } } });
   if (await yp(Y.p, 'taraf') !== 'use') fail('yöneticinin modül yetkisi kısılamadı');
@@ -145,8 +155,14 @@ try {
   // Ayarlar kapalı
   await call(SA.p, 'sa.perms.save', { scope: 't', id: tid, values: { admin: { y_rol: 'inherit', y_ayar: 'off' } } });
   if (!/^403/.test(await err(Y.p, 'swap.rules', { max_cont: 24, max_gap: 7 }))) fail('ayarlar kapalıyken kural değişti');
+  if (!/^403/.test(await err(YY.p, 'rosters.cfg.get')) || !/^403/.test(await err(YY.p, 'shiftcodes.save', { codes: [] }))) fail('birim ayarları kapalıyken sorumlu nöbet ayarına girdi');
   if (!/^403/.test(await err(Y.p, 'ui.labels.save', { labels: {} }))) fail('ayarlar kapalıyken sayfa adları değişti');
   await call(SA.p, 'sa.perms.save', { scope: 't', id: tid, values: { admin: { y_ayar: 'inherit' } } });
+  if ((await err(YY.p, 'rosters.cfg.get')) !== 'kabul') fail('birim ayarları açıkken sorumlu nöbet ayarına giremedi');
+  // Sistem › Yetkiler'de yayıncının Nöbet düzeyi “Kullanır”: ayarlar kapanır
+  await call(SA.p, 'sa.perms.save', { scope: 't', id: tid, values: { editor: { nobet: 'use' } } });
+  for (const x of ['rosters.cfg.get', 'shiftcodes.save', 'holidays.save', 'gsync.get']) if (!/^403/.test(await err(YY.p, x))) fail('Nöbet: Kullanır iken sorumluya açık: ' + x);
+  await call(SA.p, 'sa.perms.save', { scope: 't', id: tid, values: { editor: { nobet: 'inherit' } } });
   step('yönetim yetkileri: kişi yönetimi kapalı → ekleme 403 + ekranda not, kişiye özel açık; yetki verme kapalı → rol / yayıncı 403; ayarlar kapalı → 403');
 
   // ---- 5) Sorumlular listesi ve panel ----

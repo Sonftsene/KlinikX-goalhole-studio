@@ -183,3 +183,10 @@ html.fs-lg .sys { min-height: calc(100dvh / 1.12); }
 }
 .acc-hid { margin: 4px 0 0; padding-left: 18px; }
 .acc-hid li { margin: 2px 0; }
+
+/* Nöbet ayarları (sorumlu, 5.10.1): kapalı bölümler */
+.rs-fold > summary { cursor: pointer; padding: 14px 16px; min-height: 48px; display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); list-style: none; }
+.rs-fold > summary::-webkit-details-marker { display: none; }
+.rs-fold > summary::after { content: '›'; margin-left: auto; font-size: 20px; line-height: 1; transition: transform .15s; }
+.rs-fold[open] > summary::after { transform: rotate(90deg); }
+.rs-fold[open] > summary { margin-bottom: 8px; }

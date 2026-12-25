@@ -625,7 +625,7 @@ FORMS['remind-save'] = (f) => submitForm(f, async (d) => {
 const RL = { data: null };
 const SCOPE_LABEL = { all: 'Tümünden', kura: 'Blok kurasından', kaydirma: 'Kaydırmadan', cagri: 'Eksik personel çağrısından' };
 NM_EXT.settingsCards.push({
-  sec: 'nobet', admin: true,
+  sec: 'nobet', roster: true,
   html: () => html`<div class="card card-pad stack" data-sec="nobet" id="rulesCard"><h3 style="font-size:15px">${icon('users', 'sm')} Gereken nöbetçi sayıları</h3><div class="skel" style="height:14px;width:60%"></div></div>
     <div class="card card-pad stack" data-sec="nobet" id="exclCard"><h3 style="font-size:15px">${icon('eyeOff', 'sm')} Nöbet hesaplarına dahil edilmeyenler</h3><div class="skel" style="height:14px;width:50%"></div></div>
     <div class="card card-pad stack" data-sec="nobet" id="exemptCard"><h3 style="font-size:15px">${icon('shield', 'sm')} Muafiyetler</h3><div class="skel" style="height:14px;width:50%"></div></div>
@@ -728,7 +728,7 @@ function syncHolidaysToBoot() {
 /* ---------------- Liste adları ↔ hesaplar (kalıcı bağ; Ayarlar › Nöbet) ---------------- */
 const NLB = { d: null, f: 'free' };
 NM_EXT.settingsCards.push({
-  sec: 'nobet', admin: true,
+  sec: 'nobet', roster: true,
   html: () => html`<div class="card card-pad stack" data-sec="nobet" id="nlCard"><h3 style="font-size:15px">${icon('link', 'sm')} Liste adları ve hesaplar</h3><div class="skel" style="height:14px;width:55%"></div></div>`,
   mount: () => nlLoad(),
 });

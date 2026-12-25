@@ -108,7 +108,7 @@ function swap_days_full(string $key, array $days, string $from, string $to): arr
     foreach (swap_all_days($from, $to)[$key] ?? [] as $d => $x) {
         $cur = $days[$d] ?? null;
         // Boş gün doldurulur; o gün iki listede de nöbet varsa uzun olan sayılır (ör. birinde 08-16, ötekinde 24 saat → ertesi sabaha kadar çalışıyor)
-        if (!$cur || (($cur['kind'] ?? '') === 'shift' && ($x['kind'] ?? '') === 'shift' && (int)($x['hours'] ?? 0) > (int)($cur['hours'] ?? 0))) $days[$d] = $x + ['_ext' => 1];
+        if (!$cur || (($cur['kind'] ?? '') === 'shift' && ($x['kind'] ?? '') === 'shift' && (float)($x['hours'] ?? 0) > (float)($cur['hours'] ?? 0))) $days[$d] = $x + ['_ext' => 1];
     }
     ksort($days);
     return $days;
@@ -120,7 +120,7 @@ function swap_row_wins(array $x, ?array $cur): bool
     if (!$cur) return true;
     $xs = in_array($x['kind'] ?? '', ['shift', 'role'], true); $cs = in_array($cur['kind'] ?? '', ['shift', 'role'], true);
     if ($xs !== $cs) return $xs;
-    return $xs && ($x['kind'] ?? '') === 'shift' && (int)($x['hours'] ?? 0) > (int)($cur['hours'] ?? 0);
+    return $xs && ($x['kind'] ?? '') === 'shift' && (float)($x['hours'] ?? 0) > (float)($cur['hours'] ?? 0);
 }
 
 /** Bir listedeki kişilerin gün gün kayıtları: key => ['name','title','days' => [date => row]] */
@@ -196,11 +196,11 @@ function swap_interval(string $date, array $row): ?array
     $st = $row['start_time'] ?? null;
     $en = $row['end_time'] ?? null;
     if (!$st || !$en) {
-        $h = (int)($row['hours'] ?? 0);
+        $h = (float)($row['hours'] ?? 0);
         // Saati bilinmeyen nöbet kodu (sözlükte yok): kurallar atlanmasın diye en temkinli varsayım 08:00'den 24 saat
         if ($h <= 0) $h = 24;
         $s = strtotime($date . ' 08:00');
-        return [$s, $s + $h * 3600];
+        return [$s, $s + (int)round($h * 3600)];
     }
     if ($st === '24:00') $st = '00:00'; // “24 8”: o günün gece yarısından başlar (4.62.0)
     $s = strtotime($date . ' ' . $st);
@@ -364,14 +364,14 @@ function swap_options(array $me, string $date, string $part = ''): array
             unset($np[$e]);
             $np[$date] = $myRow;
             $err = swap_check($nm, [$e], [$date], $rules, 'Sizin') ?? swap_check($np, [$date], [$e], $rules, $first);
-            if (!$err) $opts[] = ['date' => $e, 'code' => $row['code'], 'label' => $row['label'], 'hours' => $row['hours'] !== null ? (int)$row['hours'] : null];
+            if (!$err) $opts[] = ['date' => $e, 'code' => $row['code'], 'label' => $row['label'], 'hours' => nm_hours($row['hours'])];
         }
         if ($opts) $swap[] = $person + ['options' => $opts];
     }
     usort($give, fn($a, $b) => strcmp((string)$a['name'], (string)$b['name']));
     usort($swap, fn($a, $b) => strcmp((string)$a['name'], (string)$b['name']));
     return [
-        'mine' => ['date' => $date, 'code' => $fullRow['code'], 'label' => $fullRow['label'], 'hours' => $fullRow['hours'] !== null ? (int)$fullRow['hours'] : null,
+        'mine' => ['date' => $date, 'code' => $fullRow['code'], 'label' => $fullRow['label'], 'hours' => nm_hours($fullRow['hours']),
             'start' => $fullRow['start_time'], 'end' => $fullRow['end_time'], 'roster_id' => $rid, 'roster' => $mine['roster_name'], 'name' => $mine['name'],
             'parts' => swap_splittable($fullRow), 'part' => $part, 'part_code' => $part !== '' ? $myRow['code'] : null],
         'give' => $give, 'give_error' => $myGive, 'swap' => $swap, 'blocked' => $blocked, 'rules' => $rules,

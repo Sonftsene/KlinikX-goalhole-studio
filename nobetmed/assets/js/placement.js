@@ -69,7 +69,7 @@ async function renderPlacement(view, r) {
   }
   if (want !== PL.date) plReset();
   PL.date = want;
-  setHTML(view, html`${hubHead('taraf', 'Günlük blok yerleşimi · kim hangi blokta, kim kaç kez karşıya geçti', html`<div class="row wrap" style="gap:6px" id="plActs">${isAdmin() ? html`<button class="btn" data-act="pl-setup">${icon('sliders', 'sm')}<span>Taraflar</span></button>` : ''}</div>`)}
+  setHTML(view, html`${hubHead('taraf', 'Günlük blok yerleşimi · kim hangi blokta, kim kaç kez karşıya geçti', html`<div class="row wrap" style="gap:6px" id="plActs">${canRosterAdmin('taraf') ? html`<button class="btn" data-act="pl-setup">${icon('sliders', 'sm')}<span>Taraflar</span></button>` : ''}</div>`)}
     <div id="plDay" class="pl-root"><div class="card card-pad"><div class="skel" style="height:16px;margin:10px 0"></div><div class="skel" style="height:16px;width:60%"></div></div></div>
     <div id="plMonth" class="pl-root"></div>`);
   await plLoadDay();

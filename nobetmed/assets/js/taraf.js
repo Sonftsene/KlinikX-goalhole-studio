@@ -19,7 +19,7 @@ const shortDate = (d) => { const x = parseDT(d); return x ? `${x.getDate()} ${TR
 /* =================================================================== */
 const GS = { data: null, add: false };
 function gsyncCardHtml() {
-  if (!isAdmin()) return '';
+  if (!canRosterAdmin()) return '';
   return html`<div class="card card-pad stack" data-sec="nobet" id="gsCard"><div class="skel" style="height:16px;width:50%"></div></div>`;
 }
 async function mountGsync() {
@@ -120,7 +120,7 @@ function gsSourceHtml(src, g) {
   return html`<div class="gs-src" data-sid="${src.id}">
     <div class="row between wrap" style="gap:8px"><div style="min-width:0"><div class="lr-t">${src.name} <span class="badge ${src.purpose === 'tablo' ? 'info' : 'brand'}">${src.purpose === 'tablo' ? 'Yalnızca görüntüleme' : 'Nöbet listesi'}</span> <span class="badge ${st}">${src.seen ? (src.status_ok ? 'Bağlı' : 'Sorun var') : 'Veri bekleniyor'}</span></div>
         <div class="tiny faint ellipsis"><a href="${sheetUrl(src.sheet_id)}" target="_blank" rel="noopener">${src.title || 'Tabloyu aç'}</a>${src.seen ? ' · son veri ' + fmtRel(src.seen) : ''}${src.changed ? ' · son değişiklik ' + fmtRel(src.changed) : ''}</div></div>
-      <div class="row" style="gap:4px"><button type="button" class="btn sm" data-act="gs-pull" data-sid="${src.id}" title="${g.mode === 'pull' ? 'Şimdi eşitle' : 'Son veriyi yeniden işle'}">${icon('history', 'sm')}</button><button type="button" class="btn sm ghost" data-act="gs-del" data-sid="${src.id}" aria-label="Kaldır">${icon('trash', 'sm')}</button></div></div>
+      <div class="row" style="gap:4px"><button type="button" class="btn sm" data-act="gs-pull" data-sid="${src.id}" title="${g.mode === 'pull' ? 'Şimdi eşitle' : 'Son veriyi yeniden işle'}">${icon('history', 'sm')}</button>${isAdmin() || src.purpose === 'nobet' ? html`<button type="button" class="btn sm ghost" data-act="gs-del" data-sid="${src.id}" aria-label="Kaldır">${icon('trash', 'sm')}</button>` : ''}</div></div>
     ${src.status ? html`<div class="small ${src.status_ok ? 'muted' : 'err-text'}">${src.status}</div>` : ''}
     ${src.pending && g.mode === 'push' && (g.script_v || 1) < 3 ? html`<div class="gs-wait small">${icon('alert', 'sm')}<span><b>Yeni ad biçimi için tablonun yeniden gelmesi gerekiyor.</b> Google’daki kod eski sürüm olduğu için tablo değişmeden göndermiyor. Aşağıdaki kodu kopyalayıp script.google.com’daki kodun <b>tamamıyla değiştirin</b> ve kaydedin (bir kez; sonra kendiliğinden olur) ya da tabloda herhangi bir hücreyi değiştirip geri alın.</span></div>` : ''}
     ${!src.seen && g.mode === 'push' ? html`<div class="gs-wait small">${icon('info', 'sm')}<span>${!g.tables_at
@@ -138,14 +138,14 @@ function gsSourceHtml(src, g) {
     })}</div></div>${gsTabsRow(src)}` : src.purpose === 'nobet' ? html`<p class="tiny faint">İlk veri gelince tablodaki sekme türleri (ör. 3. BASAMAK, 2. BASAMAK) burada çıkar; her birini bir listeye bağlarsınız.</p>${gsTabsRow(src)}`
       : html`<p class="tiny faint">${icon('table', 'sm')} Uygulamada “${src.name}” adıyla, yalnızca görüntülenen bir liste olarak görünür.</p>
         <div class="gs-mask row wrap"><span class="small">${icon('lock', 'sm')} ${src.mask_mode === 'none' ? html`<b>Adlar kısaltılmıyor</b>` : src.mask_mode === 'bed' ? html`<b>${src.mask_cols.split('\n').join(', ')}</b> sütununda ad yerine yatak numarası: Ayşe Yılmaz → Yatak 1` : html`<b>${src.mask_cols.split('\n').join(', ')}</b> sütunu kısaltılıyor: ${src.mask_mode === 'initials' ? 'Ayşe Yılmaz → A. Y.' : 'Ayşe Yılmaz → Ayşe Y.'} <span class="tiny faint">(önerilen: yatak numarası)</span>`}</span>
-          <button type="button" class="btn sm" data-act="gs-mask" data-sid="${src.id}">Değiştir</button></div>
+          ${isAdmin() ? html`<button type="button" class="btn sm" data-act="gs-mask" data-sid="${src.id}">Değiştir</button>` : ''}</div>
         ${gsTabsRow(src)}`}
   </div>`;
 }
 function gsTabsRow(src) {
   if (!src.tab_names || !src.tab_names.length) return '';
   return html`<div class="gs-mask row wrap"><span class="small">${icon('table', 'sm')} Görünen sekmeler: <b>${src.show_tabs ? src.show_tabs.join(', ') : 'hepsi'}</b>${src.show_tabs ? html` <span class="faint">(${src.tab_names.length} sekmeden ${src.show_tabs.length})</span>` : ''}</span>
-    <button type="button" class="btn sm" data-act="gs-tabs" data-sid="${src.id}">Seç</button></div>`;
+    ${isAdmin() || src.purpose === 'nobet' ? html`<button type="button" class="btn sm" data-act="gs-tabs" data-sid="${src.id}">Seç</button>` : ''}</div>`;
 }
 function drawGsync() {
   const box = $('#gsCard');
@@ -177,7 +177,7 @@ function drawGsync() {
         <li>Bitti. Sonradan eklediğiniz tablolar da kendiliğinden gönderilir; kodu yeniden yapıştırmanız gerekmez.</li>
       </ol>
       <div class="gs-code"><pre id="gsCode">${gsScript(g)}</pre><button type="button" class="btn sm" data-act="gs-copy">${icon('copy', 'sm')}Kodu kopyala</button></div>
-      <p class="tiny faint">Kod, yalnızca sizin sitenize gönderim yapan gizli bir anahtar içerir; başkasıyla paylaşmayın. <a href="#" data-act="gs-token">Anahtarı yenile</a> (sonra kodu yeniden yapıştırın).</p>
+      <p class="tiny faint">Kod, yalnızca sizin sitenize gönderim yapan gizli bir anahtar içerir; başkasıyla paylaşmayın.${isAdmin() ? html` <a href="#" data-act="gs-token">Anahtarı yenile</a> (sonra kodu yeniden yapıştırın).` : ''}</p>
     </div>` : ''}
     ${!g.parser ? html`<div class="small err-text">Sunucuda Excel okuyucu dosyası eksik. Paketi yeniden yükleyin.</div>` : ''}`);
 }
@@ -286,7 +286,7 @@ CHANGE['gs-bind'] = async (el) => {
 
 /* Ayarlar › Nöbet: değişim kuralları */
 function swapRulesCardHtml(A) {
-  if (!isAdmin()) return '';
+  if (!canRosterAdmin('ilan')) return '';
   return html`<div class="card card-pad stack" data-sec="nobet">
     <div><h3 style="font-size:15px">${icon('history', 'sm')} Nöbet kuralları</h3><p class="small muted">Değiş / Devret, nöbet ilanı ve eksik personel çağrısında yalnızca bu kurallara uyan kişiler ve günler çıkar.</p></div>
     <div class="row wrap"><span class="small muted">Üst üste en fazla</span><input class="input" type="number" id="swCont" aria-label="Üst üste en fazla saat" min="8" max="72" value="${A.swap_max_cont || 24}" style="width:80px"><span class="small muted">saat çalışılabilir (24 = 24 saatlik nöbet çıkışına yeni nöbet eklenemez)</span></div>

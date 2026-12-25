@@ -170,7 +170,7 @@ function shift_row_out(array $r): array
     return [
         'roster_id' => (int)$r['roster_id'], 'roster' => $r['roster_name'] ?? null, 'name' => $r['name'], 'title' => $r['title'],
         'date' => $r['date'], 'code' => $r['code'], 'label' => $r['label'], 'kind' => $r['kind'],
-        'hours' => $r['hours'] !== null ? (int)$r['hours'] : null, 'start' => $r['start_time'], 'end' => $r['end_time'],
+        'hours' => nm_hours($r['hours']), 'start' => $r['start_time'], 'end' => $r['end_time'],
     ];
 }
 

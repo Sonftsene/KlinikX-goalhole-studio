@@ -138,6 +138,7 @@ function renderNav() {
         ${navItem('#/yonetim/gunluk', icon('history'), 'İşlem günlüğü', 0, r[0] === 'yonetim' && r[1] === 'gunluk')}
         ${navItem('#/yonetim/ayarlar', icon('sliders'), 'Ayarlar', 0, r[0] === 'yonetim' && r[1] === 'ayarlar')}` : html`
         ${isPublisherBase() || canPublishPost() ? navItem('#/yonetim/duyuru', icon('megaphone'), 'Duyuru bandı', 0, r[0] === 'yonetim' && r[1] === 'duyuru') : ''}
+        ${canRosterAdmin() ? navItem('#/yonetim/nobet', icon('sliders'), 'Nöbet ayarları', 0, r[0] === 'yonetim' && r[1] === 'nobet') : ''}
         ${navItem('#/yonetim/raporlar', icon('chart'), 'Okuma raporu', 0, r[0] === 'yonetim' && r[1] === 'raporlar')}`}` : ''}
     <div class="sidebar-foot">
       <button class="me-card" data-act="me-menu">${avatar(me.name)}<div class="grow"><div class="n ellipsis">${me.name}${typeof proMenuHtml === 'function' ? proMenuHtml() : ''}</div><div class="t ellipsis">${titleName(me.title_id) || ROLE_LABEL[me.role]}${unitName(me.unit_id) ? ' · ' + unitName(me.unit_id) : ''}</div></div>${icon('more', 'sm')}</button>

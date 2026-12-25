@@ -646,7 +646,7 @@ function uiL(key, def, grp) {
 function uiSec(key, def) { const t = uiL(key, def, 'Menü başlıkları'); UI_GRP = def; return t; }
 const isPublisherBase = () => S.me && (S.me.role === 'admin' || S.me.role === 'editor');
 /* Modüller ve yetkiler (4.1): S.mods = birimde açık modüller, S.perm = kişinin modül başına yetkisi (off | use | manage) */
-const ROUTE_MOD = { kura: 'taraf', nobetim: 'nobet', rehber: 'nobet', nobet: 'nobet', taraf: 'taraf', istekler: 'istekler', ilanlar: 'ilan', eksik: 'eksik', gecmis: 'gecmis', telefon: 'rehber', hastane: 'hbelge', mesaj: 'mesaj', cizelge: 'cizelge' };
+const ROUTE_MOD = { kura: 'kura', nobetim: 'nobet', rehber: 'nobet', nobet: 'nobet', taraf: 'taraf', istekler: 'istekler', ilanlar: 'ilan', eksik: 'eksik', gecmis: 'gecmis', telefon: 'rehber', hastane: 'hbelge', mesaj: 'mesaj', cizelge: 'cizelge' };
 function modOn(m) {
   if (!m) return true;
   if (S.mods && S.mods[m] === false) return false;
@@ -665,6 +665,8 @@ const adminCap = (c) => !!S.me && S.me.role === 'admin' && !(S.acaps && S.acaps[
 function routeGone() { const h = location.hash; return () => location.hash !== h; }
 function routeMod() { return ROUTE_MOD[(location.hash || '').replace(/^#\/?/, '').split(/[/?]/)[0]] || null; }
 /** Yayıncı mı? Modül sayfasında o modüldeki yetkiye göre (ör. üyeye “Eksik personel: Yönetir” verilmiş olabilir) */
+/** Nöbet listesinin ayarları (kodlar, kurallar, tatiller, taraflar, E-Tablolar): yönetici ya da sorumlu (5.10.1) */
+const canRosterAdmin = (m = 'nobet') => !!S.me && (S.me.role === 'admin' || (S.me.role === 'editor' && canManage(m)));
 const isPublisher = () => { const m = routeMod(); return m ? canManage(m) : isPublisherBase(); };
 /** İçerik (duyuru) ekleyebilir mi: yönetici / sorumlu ya da rolünde “İçerik ekleme” açık (4.62.0) */
 const canCompose = () => !!S.me && (S.perm && S.perm.icerik ? S.perm.icerik !== 'off' : S.me.role === 'admin');

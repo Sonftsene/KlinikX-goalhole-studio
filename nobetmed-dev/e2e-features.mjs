@@ -718,7 +718,7 @@ const mk4 = await apiCall(a, 'gsync.source.mask', { id: hsId, cols: 'Hastanın A
 if (mk4.result && mk4.result.pending) fail('baş harf → ad+soyad harfi geçişi taze veri bekledi');
 shown = await showRoster();
 if (!/Mehmet Ali K\./.test(shown) || !/Zeynep K\./.test(shown) || /Kaplano|Karakurtlu/.test(shown)) fail('ad + soyadın baş harfi hemen uygulanmadı: ' + shown.slice(0, 200));
-const raw = execFileSync('unzip', ['-p', path.join(SITE, 'data/gs/kaynak-' + hsId + '.xlsx')]).toString('utf8');
+const raw = execFileSync('python3', ['-I', '-c', 'import zipfile,sys;z=zipfile.ZipFile(sys.argv[1]);sys.stdout.buffer.write(b"".join(z.read(n) for n in z.namelist()))', path.join(SITE, 'data/gs/kaynak-' + hsId + '.xlsx')]).toString('utf8');
 if (/Kaplano|Karakurtlu/.test(raw) || !/Mehmet Ali K\./.test(raw)) fail('saklanan kopya ad + soyadın baş harfi biçiminde değil');
 const mk5 = await apiCall(a, 'gsync.source.mask', { id: hsId, cols: 'Hastanın Adı Soyadı', mode: 'bed' });
 if (mk5.result && mk5.result.pending) fail('yatak numarasına geçiş beklememeli');

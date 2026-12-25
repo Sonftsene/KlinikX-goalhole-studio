@@ -12,9 +12,9 @@ foreach (['DB_DRIVER' => 'sqlite', 'DB_HOST' => 'localhost', 'DB_NAME' => '', 'D
 date_default_timezone_set(APP_TIMEZONE);
 mb_internal_encoding('UTF-8');
 
-const NM_VERSION = '5.10.0';
+const NM_VERSION = '5.10.1';
 // Veritabanı şema sürümü: tabloya/sütuna her eklemede ARTIRIN (yoksa güncellenen sitelerde nm_migrate çalışmaz)
-const NM_SCHEMA = 27;
+const NM_SCHEMA = 28;
 const NM_ROOT = __DIR__ . '/..';
 require_once __DIR__ . '/tenant.php';
 
@@ -166,6 +166,14 @@ function sqlite_find_existing(string $except, int $minUsers = 0): ?string
     return $best;
 }
 
+/** Nöbet süresi: boşsa null, tam saatse tam sayı, değilse küsuratlı (6.5) */
+function nm_hours($v)
+{
+    if (!is_numeric($v)) return null;
+    $f = round((float)$v, 2);
+    return floor($f) == $f ? (int)$f : $f;
+}
+
 function q(string $sql, array $params = []): PDOStatement
 {
     $st = db()->prepare($sql);
@@ -280,7 +288,7 @@ function nm_migrate(PDO $pdo): void
             sent_at VARCHAR(19) NULL,
             error VARCHAR(255) NULL
         )$end",
-        "CREATE TABLE IF NOT EXISTS roster_shifts (id $pk, roster_id INT NOT NULL, file_id INT NOT NULL, name VARCHAR(120) NOT NULL, title VARCHAR(80) NULL, date VARCHAR(10) NOT NULL, code VARCHAR(20) NOT NULL, label VARCHAR(60) NULL, kind VARCHAR(10) NOT NULL DEFAULT 'shift', hours INT NULL, start_time VARCHAR(5) NULL, end_time VARCHAR(5) NULL)$end",
+        "CREATE TABLE IF NOT EXISTS roster_shifts (id $pk, roster_id INT NOT NULL, file_id INT NOT NULL, name VARCHAR(120) NOT NULL, title VARCHAR(80) NULL, date VARCHAR(10) NOT NULL, code VARCHAR(20) NOT NULL, label VARCHAR(60) NULL, kind VARCHAR(10) NOT NULL DEFAULT 'shift', hours DOUBLE NULL, start_time VARCHAR(5) NULL, end_time VARCHAR(5) NULL)$end",
         "CREATE TABLE IF NOT EXISTS audit_log (id $pk, user_id INT NULL, user_name VARCHAR(120) NULL, action VARCHAR(40) NOT NULL, target VARCHAR(200) NULL, detail VARCHAR(255) NULL, ip VARCHAR(45) NULL, at VARCHAR(19) NOT NULL)$end",
         "CREATE TABLE IF NOT EXISTS notifications (id $pk, user_id INT NOT NULL, title VARCHAR(200) NOT NULL, body VARCHAR(400) NULL, url VARCHAR(200) NULL, kind VARCHAR(30) NOT NULL DEFAULT '', created_at VARCHAR(19) NOT NULL, read_at VARCHAR(19) NULL)$end",
         "CREATE TABLE IF NOT EXISTS push_subscriptions (id $pk, user_id INT NOT NULL, endpoint TEXT NOT NULL, endpoint_hash VARCHAR(64) NOT NULL, p256dh VARCHAR(255) NULL, auth VARCHAR(100) NULL, created_at VARCHAR(19) NOT NULL, last_ok VARCHAR(19) NULL)$end",
@@ -433,6 +441,11 @@ function nm_migrate(PDO $pdo): void
                 error_log('[dupcii] göç: ' . $t . ' ' . $def . ': ' . $e->getMessage());
             }
         }
+    }
+    // Sürüm 28: yarım saatli nöbetler (08:00-14:30 = 6,5 saat). SQLite sütunu küsuratı zaten saklar
+    if ($my && $version >= 1 && $version < 28) {
+        try { $pdo->exec('ALTER TABLE roster_shifts MODIFY hours DOUBLE NULL'); }
+        catch (Throwable $e) { $incomplete = true; error_log('[dupcii] göç: roster_shifts.hours: ' . $e->getMessage()); }
     }
     if ($version < 4) {
         try { $pdo->exec("UPDATE users SET notify_mode = 'off' WHERE email_notify = 0"); } catch (Throwable $e) { /* */ }

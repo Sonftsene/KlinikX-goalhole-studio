@@ -28,7 +28,7 @@ const lvEditable = () => LV.canEdit && LV.kind !== 'past';
 const lvLive = () => LV.root && document.body.contains(LV.root);
 
 /* Vardiya sözlüğü (Ayarlar › Nöbet › Nöbet kodları); “07:30-19:30” gibi yazılan her saat aralığı saatiyle sayılır */
-function lvRangeHours(v) { const m = String(v).trim().match(/^(\d{1,2})(?:[:.](\d\d))?\s*-\s*(\d{1,2})(?:[:.](\d\d))?$/); if (!m) return 0; const s = +m[1] + (+m[2] || 0) / 60; let e = +m[3] + (+m[4] || 0) / 60; if (e <= s) e += 24; return Math.round((e - s) * 10) / 10; }
+function lvRangeHours(v) { const m = String(v).trim().match(/^(\d{1,2})(?:[:.](\d\d))?\s*-\s*(\d{1,2})(?:[:.](\d\d))?$/); if (!m) return 0; const s = +m[1] + (+m[2] || 0) / 60; let e = +m[3] + (+m[4] || 0) / 60; if (e <= s) e += 24; const h = e - s; return h > 8 ? Math.floor(h + 1e-6) : Math.round(h * 100) / 100; }
 function lvRangeSE(v) { const m = String(v).trim().match(/^(\d{1,2})(?:[:.](\d\d))?\s*-\s*(\d{1,2})(?:[:.](\d\d))?$/); return m ? [`${m[1]}:${m[2] || '00'}`, `${m[3]}:${m[4] || '00'}`] : null; }
 /** Saat yazımı: 08, gece yarısı 24, dakikalı 07.30 */
 function lvHm(t) { const [h, mi] = String(t).split(':').map(Number); const hh = h % 24 === 0 ? 24 : h; return String(hh).padStart(2, '0') + (mi ? '.' + String(mi).padStart(2, '0') : ''); }

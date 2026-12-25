@@ -174,6 +174,8 @@ $routes = [
     'rosters.upload' => 'a_rosters_upload',
     'rosters.versions' => 'a_rosters_versions',
     'rosters.restore' => 'a_rosters_restore',
+    'rosters.cfg.get' => 'a_rosters_cfg_get',
+    'rosters.cfg.save' => 'a_rosters_cfg_save',
     'admin.users' => 'a_admin_users',
     'admin.user.save' => 'a_admin_user_save',
     'admin.user.resetpw' => 'a_admin_user_resetpw',
@@ -387,6 +389,26 @@ function need_admin(): array
     // Modüle bağlı yönetici işlemi: sistem yöneticisi bu modülde yönetiminizi kısıtladıysa (4.64.0)
     $m = $GLOBALS['NM_MOD'] ?? null;
     if ($m !== null && function_exists('user_perm') && user_perm($u, $m) !== 'manage') fail('“' . (NM_MODULES[$m][0] ?? $m) . '” bölümünü yönetme yetkiniz sistem yöneticisince kapatıldı.', 403);
+    return $u;
+}
+
+/**
+ * Nöbet listesini yöneten: birim yöneticisi ya da sorumlu (yayıncı). Nöbet kodları, kurallar, tatiller, taraflar, E-Tablolar bağlantısı,
+ * liste adı ↔ hesap (5.10.1). Sistem yöneticisi birimde “Birim ayarları” yetkisini kapattıysa sorumlu da değiştiremez.
+ */
+function can_roster_admin(?array $u): bool
+{
+    if (!$u) return false;
+    if (is_admin($u)) return true;
+    if (($u['role'] ?? '') !== 'editor' || !is_publisher($u)) return false;
+    return !function_exists('nm_perm_default') || nm_perm_default('admin', 'y_ayar') !== 'off';
+}
+
+function need_roster_admin(): array
+{
+    $u = need_user();
+    if (is_admin($u)) return need_admin();
+    if (!can_roster_admin($u)) fail('Bu işlem için sorumlu yetkisi gerekir. Gerekirse birim yöneticinize başvurun.', 403);
     return $u;
 }
 
@@ -2210,6 +2232,26 @@ function banner_out(array $me): ?array
     return ['text' => $c['text'], 'tone' => in_array($c['tone'], banner_tones(), true) ? $c['tone'] : 'danger', 'close' => $c['close'],
         'btn_text' => $c['btn_text'], 'btn_url' => $c['btn_url'] !== '' && banner_url_ok($c['btn_url']) ? $c['btn_url'] : '',
         'ver' => substr(sha1($c['text'] . '|' . $c['tone'] . '|' . $c['btn_text'] . '|' . $c['btn_url']), 0, 10)];
+}
+
+/** Sorumlunun da değiştirebildiği nöbet ayarları (genel Ayarlar sayfası yalnız yöneticide) — 5.10.1 */
+function roster_setting_keys(): array { return ['auto_post_roster', 'auto_post_required', 'month_split', 'side_month_reset']; }
+
+function a_rosters_cfg_get(): void
+{
+    need_roster_admin();
+    $r = swap_rules();
+    out(['admin' => array_intersect_key(admin_settings(), array_flip(roster_setting_keys()))
+        + ['swap_max_cont' => $r['max_cont'], 'swap_max_gap' => $r['max_gap'], 'swap_rest' => $r['rest'], 'swap_leave_wknd' => $r['leave_wknd']]]);
+}
+
+function a_rosters_cfg_save(): void
+{
+    global $IN;
+    $me = need_roster_admin();
+    foreach (roster_setting_keys() as $k) if (array_key_exists($k, $IN)) set_setting($k, b($k) ? '1' : '0');
+    audit($me, 'settings.save', 'Nöbet ayarları');
+    a_rosters_cfg_get();
 }
 
 function a_settings_get(): void

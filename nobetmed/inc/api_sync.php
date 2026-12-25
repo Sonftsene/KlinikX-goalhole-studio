@@ -40,16 +40,23 @@ function gs_admin_out(): array
     ];
 }
 
+/** Yalnız görüntülenen tablolar (hasta listesi olabilir) yöneticinindir: sorumlu düzenleyemez, silip kısaltmasız ekleyemez (5.10.1) */
+function gs_own_guard(array $me, array $src): void
+{
+    if (!is_admin($me) && $src['purpose'] !== 'nobet') fail('Bu tabloyu yalnız birim yöneticisi değiştirebilir.', 403);
+}
+
 function a_gsync_get(): void
 {
-    need_admin();
+    need_roster_admin();
     out(['gs' => gs_admin_out()]);
 }
 
 /** Genel ayarlar: yöntem ve anahtar */
 function a_gsync_save(): void
 {
-    $me = need_admin();
+    $me = need_roster_admin();
+    if (b('new_token') && !is_admin($me)) fail('Bağlantı anahtarını yalnız birim yöneticisi yenileyebilir.', 403);
     $mode = s('mode', 10);
     if (in_array($mode, ['push', 'pull'], true)) set_setting('gs_mode', $mode);
     if (setting('gs_token') === '' || b('new_token')) set_setting('gs_token', bin2hex(random_bytes(20)));
@@ -61,7 +68,7 @@ function a_gsync_save(): void
 /** Tablo ekle / düzenle. purpose: nobet (kişi başı nöbetler okunur) | tablo (yalnızca görüntülenir) */
 function a_gsync_source_save(): void
 {
-    $me = need_admin();
+    $me = need_roster_admin();
     $id = (int)i('id');
     $name = s('name', 120);
     $sheet = gs_sheet_id(s('sheet', 300));
@@ -73,6 +80,7 @@ function a_gsync_source_save(): void
     set_setting('gs_owner', (string)$me['id']);
     if ($id) {
         $src = gs_source($id) ?? fail('Tablo bulunamadı.', 404);
+        gs_own_guard($me, $src);
         gs_src_set($id, ['name' => $name, 'sheet_id' => $sheet] + ($sheet !== $src['sheet_id'] ? ['hash' => null] : []));
         q("UPDATE rosters SET name = ? WHERE src_source = ? AND kind = 'tablo'", [$name, $id]);
         audit($me, 'settings.save', 'Google tablosu: ' . $name);
@@ -122,8 +130,9 @@ function a_gsync_source_mask(): void
 /** Yalnızca görüntülenen tablo: hangi sekmeler görünsün (boş = gizli olmayan hepsi) */
 function a_gsync_source_tabs(): void
 {
-    $me = need_admin();
+    $me = need_roster_admin();
     $src = gs_source((int)i('id')) ?? fail('Tablo bulunamadı.', 404);
+    gs_own_guard($me, $src);
     $all = array_map(fn($t) => (string)$t['name'], json_decode((string)($src['tabs'] ?? '[]'), true) ?: []);
     $want = array_values(array_intersect($all, array_map('strval', arr('tabs'))));
     // Nöbet tablosu: çıkarılanlar saklanır (yeni ay sekmeleri kendiliğinden gelsin); diğerleri: seçilenler
@@ -141,8 +150,9 @@ function a_gsync_source_tabs(): void
 
 function a_gsync_source_delete(): void
 {
-    $me = need_admin();
+    $me = need_roster_admin();
     $src = gs_source((int)i('id')) ?? fail('Tablo bulunamadı.', 404);
+    gs_own_guard($me, $src);
     q('UPDATE rosters SET src_on = 0, src_source = NULL WHERE src_source = ?', [$src['id']]);
     q('DELETE FROM gs_sources WHERE id = ?', [$src['id']]);
     @unlink(gs_raw_path((int)$src['id']));
@@ -153,7 +163,7 @@ function a_gsync_source_delete(): void
 
 function a_gsync_pull(): void
 {
-    need_admin();
+    need_roster_admin();
     $ids = i('source_id') ? [(int)i('source_id')] : array_map('intval', array_column(gs_sources(), 'id'));
     $res = [];
     foreach ($ids as $sid) {
@@ -168,7 +178,7 @@ function a_gsync_pull(): void
 
 function a_gsync_bind(): void
 {
-    $me = need_admin();
+    $me = need_roster_admin();
     $rid = (int)i('roster_id');
     $r = one('SELECT * FROM rosters WHERE id = ?', [$rid]) ?? fail('Liste bulunamadı.', 404);
     global $IN;
@@ -191,7 +201,7 @@ function a_gsync_bind(): void
 /** Bir sekme türü için liste oluşturup bağlar */
 function a_gsync_create(): void
 {
-    $me = need_admin();
+    $me = need_roster_admin();
     $name = s('name', 120);
     if (mb_strlen($name) < 2) fail('Liste adı en az 2 karakter olmalı.');
     q('INSERT INTO rosters (name, sort, created_at) VALUES (?, ?, ?)', [$name, (int)val('SELECT COALESCE(MAX(sort), 0) + 1 FROM rosters'), now()]);
@@ -277,7 +287,7 @@ function a_side_get(): void
         $people = [];
         foreach (side_people($sd, $from, $to) as $k => $p) {
             $days = [];
-            foreach ($p['days'] as $d => $row) $days[(int)substr($d, 8, 2)] = ['code' => $row['code'], 'kind' => $row['kind'], 'night' => shift_is_night($row), 'hours' => $row['hours'] !== null ? (int)$row['hours'] : null];
+            foreach ($p['days'] as $d => $row) $days[(int)substr($d, 8, 2)] = ['code' => $row['code'], 'kind' => $row['kind'], 'night' => shift_is_night($row), 'hours' => nm_hours($row['hours'])];
             $u = swap_user_for((string)$p['name'], $users);
             $people[] = ['name' => $p['name'], 'title' => $p['title'], 'user_id' => $u ? (int)$u['id'] : null, 'days' => (object)$days,
                 'month' => $counts[$k]['month'] ?? 0, 'total' => $counts[$k]['total'] ?? 0];
@@ -285,8 +295,8 @@ function a_side_get(): void
         $outSides[] = $sd + ['people' => $people];
     }
     out(['month' => $ym, 'days' => (int)date('t', strtotime($from)), 'sides' => $outSides, 'since' => setting('side_since') ?: null, 'month_reset' => setting('side_month_reset', '0') === '1',
-        'moves' => array_map(fn($m) => side_move_out($m, $me), $moves), 'can_admin' => is_admin($me), 'can_record' => is_publisher($me) || side_on_duty($me, date('Y-m-d')) !== null,
-        'rosters' => is_admin($me) ? array_map(fn($r) => ['id' => (int)$r['id'], 'name' => $r['name']], all("SELECT id, name FROM rosters WHERE kind <> 'tablo' ORDER BY sort, id")) : []]);
+        'moves' => array_map(fn($m) => side_move_out($m, $me), $moves), 'can_admin' => can_roster_admin($me), 'can_record' => is_publisher($me) || side_on_duty($me, date('Y-m-d')) !== null,
+        'rosters' => can_roster_admin($me) ? array_map(fn($r) => ['id' => (int)$r['id'], 'name' => $r['name']], all("SELECT id, name FROM rosters WHERE kind <> 'tablo' ORDER BY sort, id")) : []]);
 }
 
 /** Kişi o gün bir tarafın listesinde nöbetçi mi (kayıt yetkisi için) */
@@ -317,7 +327,7 @@ function side_day_data(string $date): array
             if (!$row || $row['kind'] !== 'shift') continue;
             // Önceki günün gece yarısına kadar süren nöbetinin devamı (00-08): ayrı aday değil (4.62.4)
             if (function_exists('pl_is_tail') && pl_is_tail($row) && (pl_is_head($p['days'][$prev] ?? null) || pl_is_continuation($k, $date, $row))) continue;
-            $list[] = ['name' => $p['name'], 'title' => $p['title'], 'code' => $row['code'], 'label' => $row['label'], 'hours' => $row['hours'] !== null ? (int)$row['hours'] : null,
+            $list[] = ['name' => $p['name'], 'title' => $p['title'], 'code' => $row['code'], 'label' => $row['label'], 'hours' => nm_hours($row['hours']),
                 'night' => shift_is_night($row), 'total' => $counts[$k]['total'] ?? 0, 'month' => $counts[$k]['month'] ?? 0,
                 'moved' => isset($moved[$k]) ? ['id' => (int)$moved[$k]['id'], 'unit' => $moved[$k]['unit'], 'to' => $moved[$k]['to_side']] : null];
         }
@@ -431,7 +441,7 @@ function a_side_delete(): void
 
 function a_side_settings(): void
 {
-    $me = need_admin();
+    $me = need_roster_admin();
     $list = [];
     $keys = [];
     foreach (array_slice(arr('sides'), 0, 6) as $i => $sd) {
@@ -670,7 +680,7 @@ function a_swap_delete(): void
 
 function a_swap_rules(): void
 {
-    $me = need_admin();
+    $me = need_roster_admin();
     set_setting('swap_max_cont', (string)max(8, min(72, (int)i('max_cont'))));
     set_setting('swap_max_gap', (string)max(1, min(30, (int)i('max_gap'))));
     if (i('rest') !== null) set_setting('rule_rest', (string)max(0, min(48, (int)i('rest'))));

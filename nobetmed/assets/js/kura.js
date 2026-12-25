@@ -5,7 +5,7 @@
 'use strict';
 
 NM_EXT.routes.kura = (view, r) => kuraPage(view, r);
-NM_EXT.nav.push({ sec: 'genel', mod: 'taraf', href: '#/kura', icon: 'dice', label: 'Kura', match: (r) => r[0] === 'kura' });
+NM_EXT.nav.push({ sec: 'genel', mod: 'kura', href: '#/kura', icon: 'dice', label: 'Kura', match: (r) => r[0] === 'kura' });
 Object.assign(NM_EXT.audit, { 'kura.start': 'Kura başlattı', 'kura.finish': 'Kurayı bitirdi', 'kura.delete': 'Kura kaydını sildi', 'kura.tpl': 'Kura şablonu kaydetti', 'kura.tpl.delete': 'Kura şablonunu sildi' });
 
 const KR = { d: null, items: '', title: '', tplId: null, opts: null, draw: null, ov: null, busy: false, setOpen: false };

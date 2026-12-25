@@ -26,25 +26,28 @@ const SHIFT_CODES_DEFAULT = [
   { code: 'N', label: 'Gece', start: '16:00', end: '08:00', hours: 16, kind: 'shift', nextDay: true, aliases: ['Gece'] },
   { code: '8', label: 'Gündüz (8 saat)', start: '08:00', end: '16:00', hours: 8, kind: 'shift' },
   { code: '16', label: 'Gece (16 saat)', start: '16:00', end: '08:00', hours: 16, kind: 'shift', nextDay: true },
-  { code: 'Yİ', label: 'Yıllık izin', start: null, end: null, hours: 0, kind: 'leave', aliases: ['Yıllık izin'] },
+  { code: 'Yİ', label: 'Yıllık izin', start: null, end: null, hours: 0, kind: 'leave', aliases: ['Yıllık izin', 'Yİ(5)'] },
   { code: 'Y', label: 'Yıllık izin', start: null, end: null, hours: 0, kind: 'leave' },
-  { code: 'Rp', label: 'Raporlu', start: null, end: null, hours: 0, kind: 'leave', aliases: ['RP', 'R', 'Rapor', 'Raporlu'] },
+  { code: 'Rp', label: 'Raporlu', start: null, end: null, hours: 0, kind: 'leave', aliases: ['RP', 'R', 'Rapor', 'Raporlu', 'RP(5ST)', 'Hastalık izni'] },
   { code: 'Nİ', label: 'Nöbet izni', start: null, end: null, hours: 0, kind: 'leave', aliases: ['Nöbet izni'] },
-  { code: 'İ', label: 'İdari izin', start: null, end: null, hours: 0, kind: 'leave', aliases: ['İzin', 'İdari izin', 'İ.İ'] },
+  { code: 'İ', label: 'İdari izin', start: null, end: null, hours: 0, kind: 'leave', aliases: ['İzin', 'İdari izin', 'İ.İ', 'İ.İZN', 'İ.İZN(5ST)'] },
   { code: 'EV.İ', label: 'Evlilik izni', start: null, end: null, hours: 0, kind: 'leave', aliases: ['EV', 'Evlilik izni'] },
   { code: 'RF', label: 'Refakat izni', start: null, end: null, hours: 0, kind: 'leave', aliases: ['Rİ', 'Refakat'] },
   { code: 'Gbl.İ', label: 'Gebelik izni', start: null, end: null, hours: 0, kind: 'leave', aliases: ['Gebelik izni'] },
-  { code: 'Dgml', label: 'Doğum izni', start: null, end: null, hours: 0, kind: 'leave', aliases: ['Doğum izni', 'Dğml'] },
+  { code: 'Dgml', label: 'Doğum izni', start: null, end: null, hours: 0, kind: 'leave', aliases: ['Doğum izni', 'Dğml', 'Dgm.İ'] },
   { code: 'S', label: 'Sevkli', start: null, end: null, hours: 0, kind: 'off', aliases: ['Sevk', 'Sevkli'] },
   { code: 'GGr', label: 'Geçici görev', start: null, end: null, hours: 0, kind: 'off', aliases: ['GG', 'Geçici görev'] },
   // Sağlık Bakanlığı KY.LS.20 çalışma listesi açıklamasındaki kodlar (4.66.8; NöbetMatik “dupcii'ye aktar” da bunları yazar)
-  { code: 'Ö', label: 'Ölüm izni', start: null, end: null, hours: 0, kind: 'leave', aliases: ['Öİ', 'Ölüm izni'] },
+  { code: 'Ö', label: 'Ölüm izni', start: null, end: null, hours: 0, kind: 'leave', aliases: ['Öİ', 'Ölüm izni', 'Ölm.İ'] },
   { code: 'SÜ', label: 'Süt izni', start: null, end: null, hours: 0, kind: 'leave', aliases: ['SÜ1', 'SÜ2', 'Süt izni'] },
   { code: 'DÖ', label: 'Doğum öncesi izni', start: null, end: null, hours: 0, kind: 'leave', aliases: ['Doğum öncesi'] },
   { code: 'DS', label: 'Doğum sonrası izni', start: null, end: null, hours: 0, kind: 'leave', aliases: ['Doğum sonrası'] },
   { code: 'Sİ', label: 'Sendika izni', start: null, end: null, hours: 0, kind: 'leave', aliases: ['Sendika izni'] },
-  { code: 'ÜS', label: 'Ücretsiz izin', start: null, end: null, hours: 0, kind: 'leave', aliases: ['Ücretsiz izin'] },
+  { code: 'ÜS', label: 'Ücretsiz izin', start: null, end: null, hours: 0, kind: 'leave', aliases: ['Ücretsiz izin', 'ÜCR.İ'] },
   { code: 'HY', label: 'Hastaneye yatış', start: null, end: null, hours: 0, kind: 'leave', aliases: ['Hastaneye yatış'] },
+  { code: 'EĞ.İ', label: 'Eğitim izni', start: null, end: null, hours: 0, kind: 'leave', aliases: ['EĞ.İZ', 'Eğitim izni'] },
+  { code: 'Mİ', label: 'Mazeret izni', start: null, end: null, hours: 0, kind: 'leave', aliases: ['Mazeret izni'] },
+  { code: 'Ba.İz', label: 'Babalık izni', start: null, end: null, hours: 0, kind: 'leave', aliases: ['Ba.İ', 'Babalık izni'] },
   { code: 'İG', label: 'İdari görev', start: null, end: null, hours: 0, kind: 'off', aliases: ['İdari görev'] },
   { code: 'E', label: 'Eğitim', start: null, end: null, hours: 0, kind: 'off', aliases: ['Eğitim'] },
   { code: 'RT', label: 'Resmî tatil', start: null, end: null, hours: 0, kind: 'off', aliases: ['Resmi tatil', 'Resmî tatil'] },
@@ -112,8 +115,9 @@ function classifyCode(text, dict = SHIFT_CODES_DEFAULT) {
   const m = /^(\d{1,2})(?::(\d\d))? (\d{1,2})(?::(\d\d))?$/.exec(codeKey(raw));
   if (m && +m[1] <= 24 && +m[3] <= 24) {
     const a = +m[1] * 60 + +(m[2] || 0), b = +m[3] * 60 + +(m[4] || 0);
-    // Süre tam saate aşağı yuvarlanır (08:00-16:30 = 8 saat; yarım saat genelde moladır; veritabanında saat tam sayıdır)
-    const h = Math.floor((b > a ? b - a : 1440 - a + b) / 60);
+    // 8 saatten uzun nöbette yarım saat moladır, aşağı yuvarlanır (08:00-16:30 = 8 saat); kısa nöbet tam sayılır (08:00-14:30 = 6,5) — 5.10.1
+    const mn = b > a ? b - a : 1440 - a + b;
+    const h = mn < 480 && mn % 60 ? Math.round(mn / 60 * 100) / 100 : Math.floor(mn / 60);
     if (h > 0 && h <= 24) {
       const f = (x) => String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0');
       const l = (x) => ((a % 60 || b % 60) ? f(x) : String(x / 60).padStart(2, '0'));
@@ -123,6 +127,9 @@ function classifyCode(text, dict = SHIFT_CODES_DEFAULT) {
       return out;
     }
   }
+  // “8 16İ”, “8 13İ”: sonuna İ eklenmiş saat aralığı, aynı saatle sayılır (5.10.1)
+  const mi = /^(\d.*\d) ?İ$/.exec(raw);
+  if (mi) { const k = classifyCode(mi[1], dict); if (k && k.kind === 'shift' && k.hours && k.start) return Object.assign({}, k, { code: raw, label: k.label + ' (İ)', raw }); }
   return { code: raw, label: raw, start: null, end: null, hours: null, kind: 'shift', raw };
 }
 
@@ -453,7 +460,8 @@ function spDateRows(V, dict) {
 /* ------------------------------------------------------------------ */
 /* Ay/yıl tespiti                                                      */
 /* ------------------------------------------------------------------ */
-function spDetectFromSheet(V, skipRows) {
+/** hdrRow / upY: başlığın altında tek başına duran 20xx sayısı (toplam saat gibi) ancak yükleme yılına yakınsa yıldır (5.10.1) */
+function spDetectFromSheet(V, skipRows, hdrRow = -1, upY = 0) {
   const found = { monthYear: null, yearCell: null, monthName: null, yearText: 0, mmYYYY: null };
   const keys = [];
   V.sh.cells.forEach((x, k) => { if (x && spClean(x.text)) keys.push(k); });
@@ -464,6 +472,7 @@ function spDetectFromSheet(V, skipRows) {
     const t = V.txt(r, c);
     const mo = spFindMonth(t);
     const y = spFindYear(t);
+    if (hdrRow >= 0 && r > hdrRow && /^20[2-9]\d$/.test(t) && Math.abs(+t - upY) > 1) continue;
     if (mo && y && !found.monthYear) found.monthYear = { y, mo };
     if (mo && !found.monthName) found.monthName = mo;
     if (/^20[2-9]\d$/.test(t) && !found.yearCell) {
@@ -529,6 +538,17 @@ function spYearNear(mo, up) {
   return up.y;
 }
 
+/** Yıl yazmıyorsa: 08-16 gibi gündüz nöbetleri beklenen yılda hafta sonuna, komşu yılda hafta içine denk geliyorsa komşu yıl; değilse 0 (5.10.1) */
+function spYearByWeekends(res, mo, base) {
+  if (res.layout !== 'grid') return 0;
+  const days = res.entries.filter((e) => e.kind === 'shift' && e.hours && e.hours <= 10 && e.start >= '06:00' && e.end > e.start && e.end <= '18:30').map((e) => e.day);
+  if (days.length < 15) return 0;
+  const we = (y) => days.filter((d) => { const w = spDow(y, mo, d); return w === 0 || w === 6; }).length / days.length;
+  const b = we(base);
+  if (b < 0.15) return 0;
+  return [base - 1, base + 1].find((y) => we(y) <= 0.1 && we(y) * 3 <= b) || 0;
+}
+
 function spResolvePeriod(V, res, opts, sheetName) {
   const warnings = [];
   const up = spParseUploaded(opts.uploadedAt);
@@ -541,7 +561,7 @@ function spResolvePeriod(V, res, opts, sheetName) {
   if (opts.year) { year = +opts.year; ysrc = 'opts'; }
   if (res.layout === 'grid' && res.hdr.mo) set(res.hdr.y, res.hdr.mo, 'header-dates');
   if (res.layout === 'daterows' && res.mo) set(res.y, res.mo, 'dates');
-  const f = spDetectFromSheet(V, res.dataRows || new Set());
+  const f = spDetectFromSheet(V, res.dataRows || new Set(), res.layout === 'grid' ? res.hdr.r : -1, up.y);
   if (f.monthYear) set(f.monthYear.y, f.monthYear.mo, 'title');
   if (f.yearCell && f.yearCell.mo) set(f.yearCell.y, f.yearCell.mo, 'period-cells');
   if (f.monthName) set(0, f.monthName, 'month-name');
@@ -579,6 +599,7 @@ function spResolvePeriod(V, res, opts, sheetName) {
       const base = spYearNear(month, up);
       for (const y of [base, base + 1, base - 1, base + 2, base - 2]) if (fits(y, month)) { year = y; ysrc = 'weekdays'; break; }
     }
+    if (!year) { const wy = spYearByWeekends(res, month, spYearNear(month, up)); if (wy) { year = wy; ysrc = 'weekends'; warnings.push('Yıl bilgisi dosyadan bulunamadı, gündüz nöbetlerinin hafta içine gelmesine göre ' + year + ' kabul edildi'); } }
     if (!year) { year = spYearNear(month, up); ysrc = 'uploadedAt'; warnings.push('Yıl bilgisi dosyadan bulunamadı, yükleme tarihine göre ' + year + ' kabul edildi'); }
   } else if (wd && !fits(year, month) && ysrc !== 'opts') {
     warnings.push(`Gün adları ${TR_MONTHS[month - 1]} ${year} takvimiyle uyuşmuyor; listeyi kontrol edin`);

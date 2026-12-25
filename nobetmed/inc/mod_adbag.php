@@ -169,9 +169,11 @@ function a_names_list(): void
 /** Yönetici: liste adını hesaba bağla (hesap adı liste adına güncellenir) */
 function a_names_link(): void
 {
-    $me = need_admin();
+    $me = need_roster_admin();
     $uid = (int)i('user_id');
     $u = one("SELECT id, name FROM users WHERE id = ? AND status IN ('active', 'pending')", [$uid]) ?? fail('Kullanıcı bulunamadı.', 404);
+    // Bağlama hesabın adını da değiştirir: sorumlu, yöneticinin hesabına dokunamaz
+    if (!is_admin($me) && (string)val('SELECT role FROM users WHERE id = ?', [$uid]) === 'admin') fail('Birim yöneticisinin hesabını yalnız yönetici bağlayabilir.', 403);
     $name = s('name', 160);
     nl_link($uid, $name, 'admin', !array_key_exists('sync', $GLOBALS['IN']) || b('sync'), (int)$me['id'], b('move'));
     audit($me, 'user.edit', $u['name'], 'Liste adına bağlandı: ' . $name);
@@ -180,9 +182,10 @@ function a_names_link(): void
 
 function a_names_unlink(): void
 {
-    $me = need_admin();
+    $me = need_roster_admin();
     nl_ensure();
     $l = one('SELECT * FROM name_links WHERE id = ?', [(int)i('id')]) ?? fail('Bağ bulunamadı.', 404);
+    if (!is_admin($me) && (string)val('SELECT role FROM users WHERE id = ?', [(int)$l['user_id']]) === 'admin') fail('Birim yöneticisinin hesabını yalnız yönetici değiştirebilir.', 403);
     q('DELETE FROM name_links WHERE id = ?', [(int)$l['id']]);
     nl_map(true);
     audit($me, 'user.edit', (string)val('SELECT name FROM users WHERE id = ?', [(int)$l['user_id']]), 'Liste adı bağı kaldırıldı: ' . $l['name']);

@@ -276,7 +276,7 @@ function tk_item(array $p, array $row, string $date, int $rid): array
 {
     $u = mk_user_for((string)$p['name']);
     return ['name' => $p['name'], 'display' => $u ? $u['name'] : $p['name'], 'user_id' => $u ? (int)$u['id'] : null, 'title' => $p['title'], 'roster_id' => $rid,
-        'code' => $row['code'], 'label' => $row['label'], 'hours' => $row['hours'] !== null ? (int)$row['hours'] : null, 'start' => $row['start_time'], 'end' => $row['end_time'],
+        'code' => $row['code'], 'label' => $row['label'], 'hours' => nm_hours($row['hours']), 'start' => $row['start_time'], 'end' => $row['end_time'],
         'shift' => count(shift_periods($row)) > 1 ? '24' : (shift_periods($row)[0] ?? 'day')];
 }
 
