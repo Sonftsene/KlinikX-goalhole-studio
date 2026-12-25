@@ -54,6 +54,47 @@ function gs_tab_info(string $name): array
     return ['mo' => $mo, 'y' => $y, 'kind' => $f];
 }
 
+/* ---- E-Tablolar'a bağlı listede NöbetMatik'ten gelen aylar (5.12.3) ----
+ * NöbetMatik'ten gönderilen ay artık NöbetMatik'ten yönetilir: tablo eşitlemesi o aya dokunmaz, diğer aylar tablodan gelmeye devam eder.
+ * Ayar nmx_months: {liste: {YYYY-AA: {at}}}. Sorumlu ayı “E-Tablolar'a geri dön” ile tabloya geri verir (rosters.nmx.release). */
+
+/** Dönen: [YYYY-AA => ['at' => …]]; uzun süren eşitleme güncel durumu görsün diye önbellekten değil veritabanından okunur */
+function nmx_months(int $rid): array
+{
+    $j = json_decode((string)(val("SELECT v FROM settings WHERE k = 'nmx_months'") ?? ''), true);
+    $m = is_array($j) ? ($j[(string)$rid] ?? []) : [];
+    return is_array($m) ? $m : [];
+}
+function nmx_months_set(int $rid, array $m): void
+{
+    $j = json_decode((string)(val("SELECT v FROM settings WHERE k = 'nmx_months'") ?? ''), true);
+    $j = is_array($j) ? $j : [];
+    if (!$m && !isset($j[(string)$rid])) return;
+    if ($m) $j[(string)$rid] = $m; else unset($j[(string)$rid]);
+    set_setting('nmx_months', json_encode((object)$j, JSON_UNESCAPED_UNICODE));
+}
+/** Bağlı listede NöbetMatik aylarına ait dosya satırları (roster_files.id); tablo sürümleri budanırken / silinirken korunur */
+function nmx_file_ids(int $rid): array
+{
+    $m = array_keys(nmx_months($rid));
+    if (!$m) return [];
+    return array_map('intval', array_column(all('SELECT id FROM roster_files WHERE roster_id = ? AND ym IN (' . implode(',', array_fill(0, count($m), '?')) . ')', array_merge([$rid], $m)), 'id'));
+}
+/** Liste E-Tablolar'dan ayrılırken: NöbetMatik ayı varsa tablodan gelen aylar da son tablo dosyasıyla ay olarak kalır (yoksa yalnız NöbetMatik ayı görünürdü) */
+function nmx_before_unlink(int $rid): void
+{
+    $nm = nmx_months($rid);
+    if (!$nm) return;
+    $keep = nmx_file_ids($rid);
+    $f = null;
+    foreach (all('SELECT * FROM roster_files WHERE roster_id = ? ORDER BY id DESC', [$rid]) as $x) if (!in_array((int)$x['id'], $keep, true)) { $f = $x; break; }
+    if ($f) foreach (array_column(all('SELECT DISTINCT SUBSTR(date, 1, 7) AS ym FROM roster_shifts WHERE roster_id = ?', [$rid]), 'ym') as $ym) {
+        if (isset($nm[$ym])) continue;
+        q('INSERT INTO roster_files (roster_id, attachment_id, user_id, created_at, ym, parsed) VALUES (?, ?, ?, ?, ?, 1)', [$rid, (int)$f['attachment_id'], (int)$f['user_id'], $f['created_at'], $ym]);
+    }
+    nmx_months_set($rid, []);
+}
+
 /**
  * Bağlı nöbet listesinin ay sekmeleri, güncel ay ve sıra (4.62.0) — her istekte bugüne göre hesaplanır, eşitleme beklenmez:
  * ay dönünce (Excel değişmese de) yeni ayın sekmesi kendiliğinden güncel olur. Yönetici bir ayı elle güncel yapabilir
@@ -62,9 +103,11 @@ function gs_tab_info(string $name): array
  */
 function gs_linked_months(array $r): ?array
 {
-    if (empty($r['src_on']) || empty($r['src_tabs']) || ($r['kind'] ?? 'nobet') === 'tablo' || (string)($r['src_tab'] ?? '') === '*') return null;
-    $names = json_decode((string)$r['src_tabs'], true);
-    if (!is_array($names) || !$names) return null;
+    if (empty($r['src_on']) || ($r['kind'] ?? 'nobet') === 'tablo' || (string)($r['src_tab'] ?? '') === '*') return null;
+    $names = json_decode((string)($r['src_tabs'] ?? ''), true);
+    $names = is_array($names) ? $names : [];
+    $nm = array_keys(nmx_months((int)$r['id']));
+    if (!$names && !$nm) return null;
     $cur = date('Y-m');
     [$cy, $cm] = array_map('intval', explode('-', $cur));
     $tm = [];
@@ -80,6 +123,7 @@ function gs_linked_months(array $r): ?array
         $ym = sprintf('%04d-%02d', $y, $t['mo']);
         if (!isset($tm[$ym])) $tm[$ym] = $n;
     }
+    foreach ($nm as $ym) $tm[$ym] = ''; // bu ay NöbetMatik'ten: tablodaki sekmesi gösterilmez
     if (!$tm) return null;
     ksort($tm);
     $yms = array_keys($tm);
@@ -90,7 +134,8 @@ function gs_linked_months(array $r): ?array
     $after = array_values(array_filter($yms, fn($x) => $x > $now));
     $before = array_reverse(array_values(array_filter($yms, fn($x) => $x < $now)));
     $order = array_merge([$now], $after, $before);
-    return ['period' => $now, 'tab' => $tm[$now], 'tabs' => array_map(fn($x) => $tm[$x], $order),
+    $tabs = array_values(array_filter(array_map(fn($x) => $tm[$x], $order), fn($t) => $t !== '')) ?: array_map('strval', $names);
+    return ['period' => $now, 'tab' => $tm[$now] !== '' ? $tm[$now] : ($tabs[0] ?? null), 'tabs' => $tabs,
         'months' => array_map(fn($x) => ['ym' => $x, 'tab' => $tm[$x]], $order), 'pinned' => $pin !== '' && $now === $pin && $pin > $cur];
 }
 
@@ -284,7 +329,8 @@ function gs_apply_roster(array $r, array $model, array $tabs, int $attId, int $o
     $last = one('SELECT attachment_id FROM roster_files WHERE roster_id = ? ORDER BY id DESC LIMIT 1', [$rid]);
     if (!$last || (int)$last['attachment_id'] !== $attId) {
         q('INSERT INTO roster_files (roster_id, attachment_id, user_id, created_at) VALUES (?, ?, ?, ?)', [$rid, $attId, $owner, now()]);
-        foreach (all('SELECT id, attachment_id FROM roster_files WHERE roster_id = ? ORDER BY id DESC LIMIT 1000 OFFSET ' . GS_KEEP_VERSIONS, [$rid]) as $o) {
+        $nmF = nmx_file_ids($rid);
+        foreach (all('SELECT id, attachment_id FROM roster_files WHERE roster_id = ?' . ($nmF ? ' AND id NOT IN (' . implode(',', $nmF) . ')' : '') . ' ORDER BY id DESC LIMIT 1000 OFFSET ' . GS_KEEP_VERSIONS, [$rid]) as $o) {
             q('DELETE FROM roster_files WHERE id = ?', [$o['id']]);
             gs_delete_attachment_if_unused((int)$o['attachment_id']);
         }
@@ -335,11 +381,16 @@ function gs_apply_roster(array $r, array $model, array $tabs, int $attId, int $o
         q('UPDATE roster_shifts SET file_id = ? WHERE roster_id = ?', [$attId, $rid]);
         return ['id' => $rid, 'name' => $r['name'], 'status' => $st, 'changed' => 0];
     }
-    $old = all('SELECT name, title, date, code, kind, hours, start_time, end_time FROM roster_shifts WHERE roster_id = ?', [$rid]);
+    // NöbetMatik'ten gelen aylar tablodan ezilmez (5.12.3)
+    $nm = array_keys(nmx_months($rid));
+    $mine = fn($x) => !in_array(substr((string)$x['date'], 0, 7), $nm, true);
+    if ($nm) $entries = array_values(array_filter($entries, $mine));
+    $old = array_values(array_filter(all('SELECT name, title, date, code, kind, hours, start_time, end_time FROM roster_shifts WHERE roster_id = ?', [$rid]), $mine));
     $hadData = (bool)$old;
     db()->beginTransaction();
     try {
-        q('DELETE FROM roster_shifts WHERE roster_id = ?', [$rid]);
+        q('DELETE FROM roster_shifts WHERE roster_id = ?' . str_repeat(' AND date NOT LIKE ?', count($nm)), array_merge([$rid], array_map(fn($ym) => $ym . '-%', $nm)));
+        if ($nm) q('UPDATE roster_shifts SET file_id = ? WHERE roster_id = ?', [$attId, $rid]);
         $st = db()->prepare('INSERT INTO roster_shifts (roster_id, file_id, name, title, date, code, label, kind, hours, start_time, end_time) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
         $hm = fn($v) => is_string($v) && preg_match('/^\d{2}:\d{2}$/', $v) ? $v : null;
         foreach ($entries as $e) {
@@ -349,9 +400,9 @@ function gs_apply_roster(array $r, array $model, array $tabs, int $attId, int $o
                 nm_hours($e['hours'] ?? null), ($hm($e['start'] ?? null) === '24:00' ? '00:00' : $hm($e['start'] ?? null)), $hm($e['end'] ?? null)]); // “24 8”: o günün 00:00’ı
         }
         $cur = substr($today, 0, 7);
-        $period = isset($months[$cur]) ? $cur : (string)array_key_last($months);
-        $ml = implode(', ', array_map(fn($ym) => GS_MONTH_NAMES[(int)substr($ym, 5, 2) - 1] . ' ' . substr($ym, 0, 4), array_keys($months)));
-        $status = $ml . ' · ' . count($entries) . ' kayıt' . ($warn ? ' · ' . $warn[0] : '');
+        $period = isset($months[$cur]) || in_array($cur, $nm, true) ? $cur : (string)array_key_last($months);
+        $lbl = fn(array $yms) => implode(', ', array_map(fn($ym) => GS_MONTH_NAMES[(int)substr($ym, 5, 2) - 1] . ' ' . substr($ym, 0, 4), $yms));
+        $status = ($lbl(array_values(array_diff(array_keys($months), $nm))) ?: 'Tablodan ay alınmadı') . ' · ' . count($entries) . ' kayıt' . ($nm ? ' · NöbetMatik’ten: ' . $lbl($nm) : '') . ($warn ? ' · ' . $warn[0] : '');
         q('UPDATE rosters SET period = ?, parsed_file_id = ?, src_sync_at = ?, src_status = ?, src_tabname = ?, src_tabs = ? WHERE id = ?', [$period, $attId, now(), mb_substr($status, 0, 250), $tabNow, $tabList, $rid]);
         db()->commit();
         if (function_exists('nl_autobind')) { try { nl_autobind(); } catch (Throwable $e2) { error_log('[dupcii] ad bağı: ' . $e2->getMessage()); } }

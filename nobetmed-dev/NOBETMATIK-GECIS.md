@@ -24,7 +24,7 @@ NöbetMatik PHP değilse `gecis.php`'yi aynı davranışla kendi diline çevir; 
 2. **Yetki taşınmaz.** `manager` yalnız bilgidir. NöbetMatik'te kimseye yeni yetki ya da servis erişimi vermez.
 3. **Birim ada bakılarak eşlenmez.** Eşlemeyi dupcii tutar, `peer_units` ile bildirir. Yalnız kişinin zaten erişebildiği servis seçilir.
 4. **Bağ, iki taraf da aynı bağı söylüyorsa geçerlidir:** gelen `peer_sub`, sizdeki `sub` ile aynı olmalı. Değilse bağlama ekranı açılır.
-5. Kodlar tek kullanımlıktır, veritabanında yalnız SHA-256 özeti durur, 60 saniyede biter.
+5. Kodlar tek kullanımlıktır, veritabanında yalnız SHA-256 özeti durur, 60 saniyede biter. İstisna: geçiş kodu (`code`) ilk kullanımından sonra en çok 30 saniye aynı yanıtı verir, çünkü telefon aynı adresi hem tarayıcıda hem yüklü uygulamada açabiliyor. `link` anahtarı kesin tek kullanımlıktır.
 6. **`state` olmadan gelen kod hesap bağlatamaz.** Yalnız zaten bağlı hesabı, ekranda onayla açar.
 7. Şifreyle giriş olduğu gibi kalır. iframe kullanılmaz; geçiş hep sayfa yönlendirmesidir.
 8. T.C. kimlik no, telefon, şifre, nöbet ve hasta bilgisi bu yolla gönderilmez.

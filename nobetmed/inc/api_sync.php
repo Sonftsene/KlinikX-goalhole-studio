@@ -97,6 +97,14 @@ function a_gsync_source_save(): void
     out(['id' => $id, 'gs' => gs_admin_out()]);
 }
 
+/** Bu tablodan gelen liste dosyaları (NöbetMatik'ten gönderilen ayların dosyaları hariç) */
+function gs_sheet_files(int $sid): array
+{
+    $keep = [];
+    foreach (all('SELECT id FROM rosters WHERE src_source = ? AND src_on = 1', [$sid]) as $r) $keep = array_merge($keep, nmx_file_ids((int)$r['id']));
+    return array_values(array_filter(all('SELECT f.id, f.attachment_id FROM roster_files f JOIN rosters r ON r.id = f.roster_id WHERE r.src_source = ?', [$sid]), fn($f) => !in_array((int)$f['id'], $keep, true)));
+}
+
 /** Ad kısaltma ayarı. Daha sıkı hâle gelirse eski (kısaltılmamış) sürümler silinir ve son veri yeniden işlenir. */
 function a_gsync_source_mask(): void
 {
@@ -116,7 +124,7 @@ function a_gsync_source_mask(): void
     if ($from !== '' && gs_mask_compat($from, $mode)) {
         // Önceki sürümlerde daha açık adlar olabilir: bu tablonun eski sürümlerini sil, son veriyi yeni ayarla yeniden işle
         $old = [];
-        foreach (all('SELECT f.id, f.attachment_id FROM roster_files f JOIN rosters r ON r.id = f.roster_id WHERE r.src_source = ?', [$sid]) as $f) { $old[] = (int)$f['attachment_id']; q('DELETE FROM roster_files WHERE id = ?', [$f['id']]); }
+        foreach (gs_sheet_files($sid) as $f) { $old[] = (int)$f['attachment_id']; q('DELETE FROM roster_files WHERE id = ?', [$f['id']]); }
         $res = gs_reprocess($nsrc);
         foreach (array_unique($old) as $a) gs_delete_attachment_if_unused($a);
     } else {
@@ -141,7 +149,7 @@ function a_gsync_source_tabs(): void
     gs_src_set((int)$src['id'], ['show_tabs' => $store, 'hash' => null]);
     // Eski sürümlerde artık görünmemesi gereken sekmeler olabilir: sil, son veriyi yeni seçimle yeniden işle
     $old = [];
-    foreach (all('SELECT f.id, f.attachment_id FROM roster_files f JOIN rosters r ON r.id = f.roster_id WHERE r.src_source = ?', [$src['id']]) as $f) { $old[] = (int)$f['attachment_id']; q('DELETE FROM roster_files WHERE id = ?', [$f['id']]); }
+    foreach (gs_sheet_files((int)$src['id']) as $f) { $old[] = (int)$f['attachment_id']; q('DELETE FROM roster_files WHERE id = ?', [$f['id']]); }
     $res = gs_reprocess(gs_source((int)$src['id']));
     foreach (array_unique($old) as $a) gs_delete_attachment_if_unused($a);
     audit($me, 'settings.save', 'Görünen sekmeler: ' . $src['name'], $want ? implode(', ', $want) : 'hepsi');
@@ -153,6 +161,7 @@ function a_gsync_source_delete(): void
     $me = need_roster_admin();
     $src = gs_source((int)i('id')) ?? fail('Tablo bulunamadı.', 404);
     gs_own_guard($me, $src);
+    foreach (all('SELECT id FROM rosters WHERE src_source = ? AND src_on = 1', [$src['id']]) as $r) nmx_before_unlink((int)$r['id']);
     q('UPDATE rosters SET src_on = 0, src_source = NULL WHERE src_source = ?', [$src['id']]);
     q('DELETE FROM gs_sources WHERE id = ?', [$src['id']]);
     @unlink(gs_raw_path((int)$src['id']));
@@ -184,6 +193,7 @@ function a_gsync_bind(): void
     global $IN;
     $kind = $IN['kind'] ?? null;
     if (b('unlink') || $kind === null) {
+        nmx_before_unlink($rid);
         q('UPDATE rosters SET src_on = 0 WHERE id = ?', [$rid]);
         audit($me, 'roster.unlink', $r['name']);
         out(['gs' => gs_admin_out()]);

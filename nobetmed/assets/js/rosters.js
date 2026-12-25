@@ -4,9 +4,10 @@
 const RS = { active: null, stage: null, views: new Map(), busy: false, vm: {} };
 const rosterById = (id) => S.rosters.find((r) => r.id === id) || null;
 /* ---- Listede aylar (4.48.0): her ayın kendi dosyası; güncel ay (r.period) öne çıkar, sıradakiler yanında, geçmiş aylar menüde ---- */
-const rmMonths = (r) => (r && !r.linked && Array.isArray(r.months) ? r.months : []);
+// Google’a bağlı listede yalnız NöbetMatik’ten gönderilen aylar ayrı dosyadır (5.12.3); diğer aylar tablonun sekmeleri
+const rmMonths = (r) => { const m = r && (r.linked ? r.nmx_months : r.months); return Array.isArray(m) ? m : []; };
 /** Görüntülenen ay: seçilen ya da güncel ay */
-function rmViewYm(r) { const ms = rmMonths(r); const v = RS.vm[r.id]; if (v && ms.some((m) => m.ym === v)) return v; return r.period && ms.some((m) => m.ym === r.period) ? r.period : (ms[0] ? ms[0].ym : null); }
+function rmViewYm(r) { const ms = rmMonths(r); const v = RS.vm[r.id]; if (v && ms.some((m) => m.ym === v)) return v; if (r.linked) return v !== 'gs' && ms.some((m) => m.ym === r.period) ? r.period : r.file || !ms[0] ? null : ms[0].ym; return r.period && ms.some((m) => m.ym === r.period) ? r.period : (ms[0] ? ms[0].ym : null); }
 function rmView(r) { const ym = rmViewYm(r); return rmMonths(r).find((m) => m.ym === ym) || null; }
 /** Görüntülenen dosya: seçili ayın son dosyası; ay bilgisi yoksa listenin dosyası */
 function rmFile(r) { const mo = rmView(r); return mo ? mo.file : r.file; }
@@ -119,16 +120,23 @@ function drawRosterInfo() {
     ${suggest ? html`<div class="tiny rs-suggest">${icon('calendar', 'sm')}<span><b>${periodLabel(nowYm)}</b> başladı; liste hâlâ ${periodLabel(prim)} ayını güncel gösteriyor.</span><button type="button" class="btn sm" data-act="rs-primary" data-ym="${nowYm}">Güncel ay yap: ${periodLabel(nowYm)}</button></div>` : ''}
     ${mo && !isPrim ? html`<div class="tiny rs-notcur">${icon(prim && mo.ym < prim ? 'history' : 'clock', 'sm')}<span>${prim && mo.ym < prim ? html`<b>Geçmiş ay</b> · arşivden görüntüleniyor` : html`<b>Sıradaki ay</b> · nöbetler takvimde yine görünür`}</span>
       ${isPublisher() ? html`<button type="button" class="btn sm" data-act="rs-primary" data-ym="${mo.ym}">${icon('star', 'sm')}Güncel ay yap</button>` : ''}<a href="#" data-act="rs-mo" data-ym="${prim}">Güncel aya dön</a></div>` : ''}` : '';
+  // Bağlı liste + NöbetMatik’ten gelen ay(lar): tablo ile NöbetMatik ayı arasında geçiş
+  const gsMs = r.linked && ms.length ? (r.tab_months || []).filter((m) => m.tab) : [];
+  const nmBar = r.linked && ms.length ? html`<div class="rs-months" role="tablist" aria-label="Aylar">
+      ${ms.slice().sort((a, b) => a.ym.localeCompare(b.ym)).map((m) => html`<button type="button" role="tab" class="chip-btn rs-mo ${mo && mo.ym === m.ym ? 'on' : ''}" data-act="rs-mo" data-ym="${m.ym}" aria-selected="${mo && mo.ym === m.ym ? 'true' : 'false'}">${m.ym === prim ? icon('star', 'sm') : ''}${periodLabel(m.ym)}<span class="tiny faint">NöbetMatik</span></button>`)}
+      ${gsMs.length ? html`<button type="button" role="tab" class="chip-btn rs-mo ${mo ? '' : 'on'}" data-act="rs-mo" data-ym="gs" aria-selected="${mo ? 'false' : 'true'}">${gsMs.length === 1 ? periodLabel(gsMs[0].ym) : 'Diğer aylar'}<span class="tiny faint">E-Tablolar</span></button>` : ''}
+    </div>
+    ${mo && isPublisher() ? html`<div class="tiny rs-notcur" data-nmx-note>${icon('link', 'sm')}<span><b>${periodLabel(mo.ym)} NöbetMatik’ten geliyor</b> · Google E-Tablolar’daki aynı ay kullanılmaz, diğer aylar tablodan güncellenir</span><button type="button" class="btn sm" data-act="rs-nmx-back" data-ym="${mo.ym}">Bu ayı E-Tablolar’dan al</button></div>` : ''}` : '';
   setHTML(box, html`
     <div class="grow" style="min-width:0">
       <h1 class="rs-title ellipsis">${r.name}${mo ? html` <span class="rs-title-mo">· ${periodLabel(mo.ym)}</span>` : ''}</h1>
-      ${monthBar}
-      <div class="small muted rs-meta">${f ? html`${icon('clock', 'sm')}<span>${fmtRel(f.updated_at)} güncellendi${r.linked ? ' · Google E-Tablolar' : f.user_name ? ' · ' + f.user_name : ''}</span>${isPublisher() ? html`<span class="faint ellipsis rs-file">· ${f.name}</span>` : ''}` : 'Henüz dosya yüklenmedi'}</div>
+      ${monthBar}${nmBar}
+      <div class="small muted rs-meta">${f ? html`${icon('clock', 'sm')}<span>${fmtRel(f.updated_at)} güncellendi${r.linked && mo ? ' · NöbetMatik' : r.linked ? ' · Google E-Tablolar' : f.user_name ? ' · ' + f.user_name : ''}</span>${isPublisher() ? html`<span class="faint ellipsis rs-file">· ${f.name}</span>` : ''}` : 'Henüz dosya yüklenmedi'}</div>
       ${r.linked && r.tab_months && r.tab_months.length ? (() => {
         // Google’a bağlı liste: Excel’deki ay sekmeleri. Güncel ay ilk sekmede açılır; ay dönünce kendiliğinden geçer, sorumlu öne alabilir
         const cur = r.tab_months[0], nowYm = ymNow();
         const next = r.tab_months.filter((m) => m.ym > cur.ym).slice(0, 2);
-        return html`<div class="tiny rs-linkcur">${icon('star', 'sm')}<span>Güncel ay: <b>${periodLabel(cur.ym)}</b> · sekme “${cur.tab}”${r.tab_pinned ? ' (elle seçildi)' : ''}</span>
+        return html`<div class="tiny rs-linkcur">${icon('star', 'sm')}<span>Güncel ay: <b>${periodLabel(cur.ym)}</b> · ${cur.tab ? `sekme “${cur.tab}”` : 'NöbetMatik’ten'}${r.tab_pinned ? ' (elle seçildi)' : ''}</span>
           ${isPublisher() ? html`${next.map((m) => html`<button type="button" class="btn sm" data-act="rs-primary" data-ym="${m.ym}">${icon('star', 'sm')}Güncel ay yap: ${periodLabel(m.ym)}</button>`)}${r.tab_pinned && r.tab_months.some((m) => m.ym === nowYm) ? html`<button type="button" class="btn sm ghost" data-act="rs-primary" data-ym="${nowYm}">Bu aya dön (${periodLabel(nowYm)})</button>` : ''}` : ''}</div>`;
       })() : ''}
       ${r.linked ? html`${isPublisher() ? html`<div class="tiny rs-linked">${icon('link', 'sm')}<span><b>Google E-Tablolar’a bağlı</b> · tablo değişince kendiliğinden güncellenir${r.sync_at ? ' · son kontrol ' + fmtRel(r.sync_at) : ''}${r.tab ? ' · sekme: ' + r.tab : ''}</span></div>` : ''}
@@ -182,7 +190,7 @@ function showRoster(id) {
     v = { el, fileId };
     RS.views.set(id, v);
     if (file) {
-      mountPreview(el, file, Object.assign(r.linked ? { sheetName: r.tab || undefined, sheets: r.tabs || undefined } : {}, { ym: mo ? mo.ym : (r.period || '') })).then(() => {
+      mountPreview(el, file, Object.assign(r.linked && !mo ? { sheetName: r.tab || undefined, sheets: r.tabs || undefined } : {}, { ym: mo ? mo.ym : (r.period || '') })).then(() => {
         prefetchRosters();
         // Yayıncı listeyi (ayı) ilk kez görünce kişi başı nöbetler okunur (Nöbetlerim, hatırlatmalar, kim nöbette)
         const need = mo ? !mo.parsed : r.parsed_file_id !== file.id;
@@ -216,7 +224,7 @@ ACT['rs-full'] = () => {
   const r = rosterById(RS.active); const f0 = r && rmFile(r); if (!r || !f0) return;
   // Sayfada açık olan sekme ile aç (tam ekranda da aynı ay, aynı sabit sütunlar)
   const v = RS.views.get(r.id);
-  const opts = r.linked ? { sheetName: r.tab || undefined, sheets: r.tabs || undefined } : {};
+  const opts = r.linked && !rmView(r) ? { sheetName: r.tab || undefined, sheets: r.tabs || undefined } : {};
   if (v && v.el.dataset.sheet) opts.sheetName = v.el.dataset.sheet;
   const mo = rmView(r);
   opts.ym = mo ? mo.ym : (r.period || '');
@@ -296,7 +304,7 @@ ACT['rs-menu'] = (el) => {
     { id: 'n', icon: 'edit', label: 'Yeniden adlandır', run: () => renameRoster(r) },
     { id: 'v', icon: 'history', label: `Önceki sürümler (${rmView(r) ? rmView(r).versions : r.versions})`, run: () => rosterVersions(r) },
     ...(rmView(r) && !r.linked ? [{ id: 'mx', icon: 'trash', label: `${periodLabel(rmView(r).ym)} ayını listeden kaldır`, danger: true, run: () => rmDeleteMonth(r, rmView(r).ym) }] : []),
-    ...(!r.linked && r.kind !== 'tablo' ? [{ id: 'nmx', icon: 'link', label: 'NöbetMatik bağlantısı', run: () => nmxOpen(r) }] : []),
+    ...(r.kind !== 'tablo' ? [{ id: 'nmx', icon: 'link', label: 'NöbetMatik bağlantısı', run: () => nmxOpen(r) }] : []),
     ...(S.nmg && r.kind !== 'tablo' ? [{ id: 'nmg', icon: 'link', label: 'NöbetMatik’e geç', run: () => nmgGo('liste') }] : []),
     '-',
     { id: 'd', icon: 'trash', label: 'Listeyi sil', danger: true, run: () => deleteRoster(r) },
@@ -356,6 +364,20 @@ async function rosterVersions(r) {
 
 /* ---------------- Aylar: ay seç, ay ekle, güncel ay yap, ayı kaldır ---------------- */
 ACT['rs-mo'] = (el, ev) => { if (ev) ev.preventDefault(); const r = rosterById(RS.active); if (!r || !el.dataset.ym) return; RS.vm[r.id] = el.dataset.ym; showRoster(r.id); };
+/** Bağlı listede NöbetMatik’ten gelen ayı yeniden tablodan al (5.12.3) */
+ACT['rs-nmx-back'] = async (el) => {
+  const r = rosterById(RS.active); const ym = el.dataset.ym; if (!r || !ym) return;
+  if (!(await confirmDialog({ title: `${periodLabel(ym)} E-Tablolar’dan alınsın mı?`, text: `NöbetMatik’ten gelen ${periodLabel(ym)} listesi kaldırılır; bu ay yeniden Google E-Tablolar’daki sekmeden okunur. NöbetMatik’ten tekrar gönderilirse ay yine NöbetMatik’e geçer.`, ok: 'E-Tablolar’dan al' }))) return;
+  await busy(el, async () => {
+    try {
+      const res = await api('rosters.nmx.release', { id: r.id, ym });
+      const cur = rosterById(r.id) || r;
+      Object.assign(cur, res.roster); delete RS.vm[r.id];
+      toast(res.done ? `${periodLabel(ym)} yeniden E-Tablolar’dan geliyor` : `${periodLabel(ym)} tablodan gelecek ilk veriyle güncellenecek`);
+      showRoster(r.id); if (typeof MY !== 'undefined') MY.at = 0;
+    } catch (e) { toast(e.message, 'err'); }
+  });
+};
 ACT['rs-past'] = (el) => {
   const r = rosterById(RS.active); if (!r) return;
   const past = rmMonths(r).filter((m) => r.period && m.ym < r.period);
@@ -447,6 +469,7 @@ async function nmxOpen(r) {
     const L = d.link;
     setHTML(box(), html`
       <p class="small muted">NöbetMatik PRO’da hazırlanan liste, oradaki <b>“⇪ dupcii'ye aktar”</b> düğmesiyle doğrudan bu listeye gelir: listenin o ayının yeni sürümü olur, nöbetler okunur, duyuru ve bildirimler elle yüklemedeki gibi çıkar.</p>
+      ${r.linked ? html`<div class="mk-box small" data-nmx-gs>${icon('table', 'sm')}<span>Bu liste <b>Google E-Tablolar’a bağlı</b>. NöbetMatik’ten gönderdiğiniz ay bundan sonra NöbetMatik’ten gelir ve tablodaki aynı ay kullanılmaz; göndermediğiniz aylar tablodan gelmeye devam eder. İstediğiniz an listede “Bu ayı E-Tablolar’dan al” ile geri dönersiniz.</span></div>` : ''}
       ${L ? html`
         ${copyRow('dupcii adresi', d.url, 'nmxUrl')}
         ${token ? html`${copyRow('dupcii anahtarı', token, 'nmxTok')}<div class="mk-box warn small">${icon('alert', 'sm')}<span>Anahtar yalnız şimdi görünür; kopyalayıp NöbetMatik’e girin. Kaybederseniz “Anahtarı yenile” ile yenisini alırsınız (eskisi geçersiz olur).</span></div>`

@@ -1993,3 +1993,15 @@ Birimin sorumlusu (yayıncı) artık birim yöneticisi beklemeden ekibini kurabi
 - **Üyelik başvuruları:** Bekleyen kayıtlar kartta listelenir; **Onayla** deyince kişiye "Üyeliğiniz onaylandı" e-postası gider, **Reddet** deyince bekleyen kayıt silinir (kişi isterse yeniden kayıt olur). Yeni başvuru sorumluya da bildirilir.
 
 Sınırlar: sorumlu yalnız **üye** ekler. Kullanıcılar sayfasına giremez, kimseye yetki ya da rol veremez, var olan hesapları düzenleyemez veya silemez; bunlar birim yöneticisinindir. Birim yöneticisini sistem yöneticisi atar.
+
+## 140. E-Tablolar'a bağlı listede NöbetMatik bağlantısı (5.12.3)
+
+Google E-Tablolar'a bağlı nöbet listelerinde de listenin ⋯ menüsünde **NöbetMatik bağlantısı** çıkar. Kurulumu diğer listelerle aynıdır: bağlantıyı oluşturun, adresi ve anahtarı NöbetMatik'teki servise girin.
+
+- **Göndermediğiniz sürece hiçbir şey değişmez:** Bağlantı kurmak listeyi etkilemez, bütün aylar tablodan gelmeye devam eder. Geri bildirim (kabul edilen değişimler ve onaylanan istekler) hemen kullanılabilir.
+- **Bir ayı NöbetMatik'ten gönderince** o ay NöbetMatik'ten gelir. Tablodaki aynı ay kullanılmaz ve sekmesi gösterilmez; diğer aylar tablodan güncellenir.
+- Listenin üstünde ayların nereden geldiği yazar (**NöbetMatik** / **E-Tablolar**).
+- **Geri dönüş:** Ayı açıp **Bu ayı E-Tablolar'dan al** deyin. NöbetMatik'ten gelen dosya kalkar, ay tablodan yeniden okunur.
+- Liste E-Tablolar'dan ayrılırsa hem tablodan hem NöbetMatik'ten gelen aylar listede kalır.
+
+**Uygulamalar arası geçiş (telefon):** Ana ekrana eklenmiş uygulamalarda aynı geçiş adresi iki kez açılınca “Kod geçersiz, kullanılmış ya da süresi dolmuş” uyarısı çıkabiliyordu. Aynı kod artık 30 saniye içinde yinelenirse geçiş sürer; NöbetMatik'ten dönüşte eski adres yeniden açılırsa geçiş kendiliğinden yenilenir.

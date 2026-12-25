@@ -106,16 +106,29 @@ try {
   ok((await nmMe(P)).id === 'm1', 'NöbetMatik oturumu kapalıyken şifresiz giriş, liste sayfası');
   ok((await call(Y, 'audit.list', {})).items.some((x) => /NöbetMatik hesabıyla giriş/.test(JSON.stringify(x))), 'giriş işlem günlüğünde');
 
+  const tfm = (x) => execFileSync('php', ['-r', `require '${path.join(SITE, 'inc/bootstrap.php').replace(/\\/g, '/')}'; ${x}`], { encoding: 'utf8', env: { ...process.env, NM_TENANT: tn.key } });
   // ---- 4) Kod tek kullanımlık; durum anahtarı olmadan bağlama yok ----
   await P.goto(BASE); await inApp(P);
   const tk = new URL((await call(P, 'nmg.go', { app: true })).url);
   const kod = tk.searchParams.get('code');
   const t1 = await post(D + '&op=token', key, { code: kod }); const t2 = await post(D + '&op=token', key, { code: kod });
-  ok(t1[0] === 200 && t2[0] === 400, 'kod ikinci kez kullanılamadı');
+  ok(t1[0] === 200 && t2[0] === 200 && t1[1].kimlik.sub === t2[1].kimlik.sub, 'aynı kod birkaç saniye içinde yinelenince aynı yanıt (telefon adresi iki kez açabiliyor)');
+  tfm(`m_q("UPDATE nmg_code SET exp = ? WHERE kind = 'code2'", [time() - 1]);`);
+  ok((await post(D + '&op=token', key, { code: kod }))[0] === 400, 'süre geçince aynı kod reddediliyor');
   ok(!/password|hash|"role"/.test(JSON.stringify(t1[1])) && t1[1].kimlik.sub.startsWith('d_'), 'kimlikte şifre, yetki, hesap no’su yok');
   const X = await ctx('telefon', true); await X.goto((await call(P, 'nmg.go', { app: true })).url);
   ok(/olarak devam edin/.test(await X.textContent('h1')) && !(await X.locator('#ben').count()), 'telefon uygulaması: karşıda tek onay');
   await X.click('button'); await X.locator('#ben').waitFor(); ok((await nmMe(X)).id === 'm1', 'telefon uygulamasından geçiş');
+  // Aynı adres iki kez açılır (yüklü uygulama + tarayıcı) ve eski adres sonradan yeniden açılır: hata ekranı yok
+  { const u2 = (await call(P, 'nmg.go', { app: true })).url;
+    const X2 = await ctx('telefon2', true); await X2.goto(u2); await X2.goto(u2); await X2.click('button'); await X2.locator('#ben').waitFor(); ok((await nmMe(X2)).id === 'm1', 'geçiş adresi iki kez açılınca da girildi');
+    tfm(`m_q("DELETE FROM nmg_code WHERE kind = 'code2'");`);
+    await X2.goto(u2); await X2.locator('#ben').waitFor(); step('eski geçiş adresi yeniden açılınca NöbetMatik ana sayfası');
+    await P.context().clearCookies({ name: 'nm_deneme' }); await P.goto(u2); await P.locator('#ben').waitFor(); ok((await nmMe(P)).id === 'm1', 'eski kodla gelen, oturumu olmayan kişi için geçiş kendiliğinden yenilendi');
+    // Ters yön: NöbetMatik → dupcii aynı dönüş adresi iki kez
+    let don = ''; const h = (r) => { if (/op=don&code=/.test(r.url()) && r.url().startsWith(BASE)) don = r.url(); }; P.on('request', h);
+    await P.context().clearCookies({ name: 'nm_sid' }); await P.goto(NM); await P.click('#gec'); await inApp(P); P.off('request', h);
+    ok(!!don, 'dönüş adresi görüldü'); await P.goto(don); await inApp(P); ok(await P.evaluate(() => S.me.email) === 'sema@test.com', 'dupcii dönüş adresi iki kez açılınca hata yok'); }
   const K = await ctx('kurban'); await dLogin(K, T.link, 'ufuk@test.com', 'GeciciSifre123', 'UfukSifre123');
   await K.goto(D + '&op=don&code=' + 'b'.repeat(64) + '&state=' + 'c'.repeat(48)); await K.getByText('Geçişin süresi doldu').waitFor();
   step('başka tarayıcının durum anahtarı reddedildi');

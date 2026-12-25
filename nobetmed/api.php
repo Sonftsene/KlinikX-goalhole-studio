@@ -1649,21 +1649,29 @@ function roster_out(array $r): array
     }
     // Liste birden çok ay tutar (inc/mod_listeay.php): görünen dosya güncel ayın son dosyası; ay bilgisi yoksa son yüklenen
     $months = empty($r['src_on']) && function_exists('rm_months') ? rm_months((int)$r['id']) : [];
+    // E-Tablolar'a bağlı listede NöbetMatik'ten gönderilen aylar kendi dosyalarıyla ayrı durur (5.12.3)
+    $nmM = []; $nmF = [];
+    if (!empty($r['src_on']) && function_exists('rm_months') && ($nmY = nmx_months((int)$r['id']))) {
+        $nmM = array_values(array_filter(rm_months((int)$r['id']), fn($mo) => isset($nmY[$mo['ym']])));
+        $nmF = nmx_file_ids((int)$r['id']);
+    }
+    $notNm = $nmF ? ' AND id NOT IN (' . implode(',', $nmF) . ')' : '';
     $pm = null;
     foreach ($months as $mo) if ($mo['ym'] === ($r['period'] ?? null)) $pm = $mo;
     $cur = $pm ? null : one('SELECT f.id AS fid, f.created_at, u.name AS user_name, a.id, a.orig_name, a.mime, a.size
         FROM roster_files f JOIN attachments a ON a.id = f.attachment_id LEFT JOIN users u ON u.id = f.user_id
-        WHERE f.roster_id = ? ORDER BY f.id DESC LIMIT 1', [$r['id']]);
+        WHERE f.roster_id = ?' . str_replace(' id ', ' f.id ', $notNm) . ' ORDER BY f.id DESC LIMIT 1', [$r['id']]);
     if ($pm) $cur = ['id' => $pm['file']['id'], 'orig_name' => $pm['file']['name'], 'mime' => $pm['file']['mime'], 'size' => $pm['file']['size'], 'created_at' => $pm['file']['updated_at'], 'user_name' => $pm['file']['user_name']];
     return [
         'months' => $months,
+        'nmx_months' => $nmM,
         'id' => (int)$r['id'],
         'name' => $r['name'],
         'file' => $cur ? [
             'id' => (int)$cur['id'], 'name' => $cur['orig_name'], 'mime' => $cur['mime'], 'size' => (int)$cur['size'],
             'url' => 'api.php?action=file&id=' . (int)$cur['id'], 'updated_at' => $cur['created_at'], 'user_name' => $cur['user_name'],
         ] : null,
-        'versions' => (int)val('SELECT COUNT(*) FROM roster_files WHERE roster_id = ?', [$r['id']]),
+        'versions' => (int)val('SELECT COUNT(*) FROM roster_files WHERE roster_id = ?' . $notNm, [$r['id']]),
         'period' => $r['period'] ?? null,
         'parsed_file_id' => isset($r['parsed_file_id']) ? (int)$r['parsed_file_id'] : null,
         'kind' => $r['kind'] ?? 'nobet',
@@ -1729,6 +1737,7 @@ function a_rosters_delete(): void
     $atts = array_column(all('SELECT attachment_id FROM roster_files WHERE roster_id = ?', [$id]), 'attachment_id');
     q('DELETE FROM roster_files WHERE roster_id = ?', [$id]);
     q('DELETE FROM rosters WHERE id = ?', [$id]);
+    nmx_months_set($id, []);
     foreach (array_unique($atts) as $aid) delete_attachment_if_unused((int)$aid);
     out(['rosters' => array_map('roster_out', all('SELECT * FROM rosters ORDER BY sort, id'))]);
 }
@@ -1827,6 +1836,7 @@ function a_rosters_versions(): void
     $rows = all('SELECT f.id AS fid, f.created_at, u.name AS user_name, a.id, a.orig_name, a.mime, a.size' . ($rm ? ', f.ym' : '') . '
         FROM roster_files f JOIN attachments a ON a.id = f.attachment_id LEFT JOIN users u ON u.id = f.user_id
         WHERE f.roster_id = ?' . ($byMonth ? ' AND f.ym = ?' : '') . ' ORDER BY f.id DESC', $byMonth ? [$id, $vym] : [$id]);
+    if (!$byMonth && ($nmF = nmx_file_ids($id))) $rows = array_values(array_filter($rows, fn($x) => !in_array((int)$x['fid'], $nmF, true)));
     out(['versions' => array_map(fn($r) => [
         'version_id' => (int)$r['fid'], 'ym' => $r['ym'] ?? null, 'id' => (int)$r['id'], 'name' => $r['orig_name'], 'mime' => $r['mime'], 'size' => (int)$r['size'],
         'url' => 'api.php?action=file&id=' . (int)$r['id'], 'updated_at' => $r['created_at'], 'user_name' => $r['user_name'],

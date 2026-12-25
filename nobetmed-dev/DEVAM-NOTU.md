@@ -24,6 +24,8 @@ Bu dosya, önceki geliştirme sohbetinin özetidir. Yeni oturumda önce bunu, so
 
 ## Durum
 
+- **5.12.3 (2026-12-25): E-Tablolar'a bağlı listede NöbetMatik bağlantısı.** Gönderilen ay `nmx_months` ayarına yazılır ({liste: {YYYY-AA}}); `gs_apply_roster` o aya dokunmaz, `gs_linked_months` sekmesini gizler, `roster_out.nmx_months` ayın dosyasını verir. Geri dönüş `rosters.nmx.release`. Tablo sürümleri budanırken / silinirken `nmx_file_ids()` korunur; bağ çözülürken `nmx_before_unlink()` ayları korur. Test: e2e-nobetmatik 7. bölüm.
+  - Geçiş: `code` ilk kullanımdan sonra 30 sn aynı yanıtı verir (`code2`), `op=don` aynı adresle yinelenirse sürer, durumsuz eski kodda baştan başlar. Aynı düzeltme karşı tarafın `gecis.php` dosyasında (NöbetMatik'e ayrıca yüklenmeli).
 - **5.12.2 (2026-12-25): yetki denetimi.** Sorumlu, çizelgede liste adı düzeltirken birim yöneticisinin hesap adını değiştiremez (`names.rename`); “Kişi yönetimi” kapatılan birimde sorumlu davet edemez, yönetici de `staff.decide` ile onaylayamaz; duyuru bandı “İçerik ekleme: Yönetir” yetkisine bağlı. Yetki ekranlarında “Yayıncı” yerine “Sorumlu”. Test: `e2e-rol.mjs` (üç rolle yönetici uçları).
 - **5.12.1 (2026-12-25):** Ortak ayarlar › Güvenlik'te takılı kalan “İki adımlı doğrulama” kartı kaldırıldı (tüm birimlerin ayarı Sistem › Site ve yedek'te).
 - **5.12.0 (2026-12-25): yeni yönetim düzeni — her şey merkezden, birime girmeden.**

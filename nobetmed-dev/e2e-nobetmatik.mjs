@@ -312,6 +312,100 @@ try {
     if (!errors.length) step(`geri yön: kabul edilen devir NöbetMatik’e gitti (${acc.kind}, ${acc.period} gün ${acc.fromDay}, ${acc.from.name} → ${acc.to.name}, e-posta ile), bir kez; iptali de gitti; iç ağ / http adresi reddedildi; “Deneme gönder” çalıştı`);
   }
   srv.close();
+
+  // ---- 7) Google E-Tablolar'a bağlı liste (5.12.3): bağlantı kurulur; gönderilen ay NöbetMatik'ten, diğer aylar tablodan ----
+  {
+    const J = new Date(Y, M - 2, 1), jy = J.getFullYear(), jm = J.getMonth() + 1, ymJ = `${jy}-${String(jm).padStart(2, '0')}`; // NöbetMatik ayından önceki ay
+    const SH = '1Nmx' + 'T'.repeat(30) + stamp, KT = `Tablo Kişi${TAG}`.toLocaleUpperCase('tr-TR');
+    const src = (await A.evaluate((d) => api('gsync.source.save', d), { sheet: SH, name: 'NM tablo ' + stamp, purpose: 'nobet' }));
+    const srcId = src.id || src.gs.sources.find((x) => x.name === 'NM tablo ' + stamp).id, token = (await A.evaluate(() => api('gsync.get'))).gs.token;
+    const sheet = async (v) => Buffer.from(await A.evaluate(async ({ v, tabs, KT }) => {
+      await loadVendor('exceljs');
+      const wb = new ExcelJS.Workbook();
+      tabs.forEach(([nm, y, m]) => {
+        const ws = wb.addWorksheet(nm + ' 7.BASAMAK'); const n = new Date(y, m, 0).getDate();
+        ws.getCell(5, 4).value = 'AYLIK NÖBET ÜCRET ÇİZELGESİ'; ws.getCell(7, 20).value = 'AİT OLDUĞU DÖNEM'; ws.getCell(7, 26).value = y; ws.getCell(7, 27).value = m;
+        ws.getCell(9, 2).value = 'PERSONEL LİSTESİ'; ws.getCell(9, 3).value = 'ÜNVANI';
+        for (let d = 1; d <= n; d++) { ws.getCell(9, 3 + d).value = d; ws.getCell(10, 3 + d).value = ['Paz.', 'Pzt.', 'Sal.', 'Çar.', 'Per.', 'Cum.', 'Cmt.'][new Date(y, m - 1, d).getDay()]; }
+        [KT, KT.replace('TABLO', 'İKİNCİ')].forEach((k, i) => { ws.getCell(11 + i, 1).value = i + 1; ws.getCell(11 + i, 2).value = k; ws.getCell(11 + i, 3).value = 'HEMŞİRE'; [3, 6 + i, 9, 14, 10 + (v % 3) * 5].forEach((d) => { ws.getCell(11 + i, 3 + d).value = '8 8'; }); });
+        ws.getCell(20, 1).value = 'sürüm ' + v;
+      });
+      const buf = await wb.xlsx.writeBuffer(); let bin = ''; new Uint8Array(buf).forEach((x) => { bin += String.fromCharCode(x); }); return btoa(bin);
+    }, { v, tabs: [[AYLAR[jm - 1].toLocaleUpperCase('tr-TR'), jy, jm], [AYLAR[M - 1].toLocaleUpperCase('tr-TR'), Y, M]], KT }), 'base64');
+    const gpush = async (v) => {
+      const r = await fetch(BASE + 'api.php?action=gsync.push', { method: 'POST', headers: { 'X-Sync-Token': token, 'X-Sheet': SH, 'Content-Type': 'application/octet-stream', 'X-Title': 'NM' }, body: await sheet(v) });
+      const j = await r.json().catch(() => null);
+      if (r.status !== 200 || !j || !j.changed) fail(`tablo gönderimi ${v}: ` + r.status + ' ' + JSON.stringify(j));
+    };
+    const LN = 'E-Tablolar + NöbetMatik ' + stamp;
+    // Ayın kayıtları: tablo kişisinin günleri, NöbetMatik kişilerinin hücre sayısı
+    const read = (y) => A.evaluate(async ({ y, KT, LN }) => {
+      const [a, b] = y.split('-').map(Number); const o = { t: [], nm: 0 };
+      for (let d = 1; d <= new Date(a, b, 0).getDate(); d++) {
+        const r = await api('shifts.day', { date: `${y}-${String(d).padStart(2, '0')}` });
+        (r.groups || []).forEach((g) => g.people.filter((p) => p.roster === LN).forEach((p) => { if (p.name.toLocaleUpperCase('tr') === KT) o.t.push(d); else if (/^DENEME/i.test(p.name)) o.nm++; }));
+      }
+      return o;
+    }, { y, KT, LN });
+    const get = async () => (await A.evaluate(() => api('rosters.list'))).rosters.find((x) => x.name === LN);
+    await gpush(0);
+    await A.evaluate((d) => api('gsync.create', d), { name: LN, kind: '7basamak', source_id: srcId });
+    let L = await get();
+    if (!L || !L.linked || (L.tab_months || []).length !== 2) fail('tabloya bağlı liste kurulamadı: ' + JSON.stringify(L));
+    const b0 = await read(ym); if (!b0.t.length || b0.nm) fail('başta tablo ayı okunmadı: ' + JSON.stringify(b0));
+    await A.goto(BASE + '#/nobet/' + L.id); await A.reload();
+    await A.waitForFunction((id) => RS.active === id && document.querySelector('#rsInfo [data-act=rs-menu]'), L.id);
+    await A.click('[data-act=rs-menu]');
+    if (!(await A.locator('.menu [data-mi=nmx]').count())) fail('E-Tablolar’a bağlı listede “NöbetMatik bağlantısı” yok');
+    await A.click('.menu [data-mi=nmx]');
+    await A.locator('[data-nmx-gs]').waitFor();
+    await A.click('[data-nmx-new]'); await A.locator('#nmxTok').waitFor();
+    const tk = await A.inputValue('#nmxTok');
+    await A.screenshot({ path: path.join(OUT, 'nobetmatik-etablo-pencere.png') });
+    const s1 = await send({ token: tk });
+    if (s1.status !== 200 || !s1.j.changed || !/E-Tablolar/.test(s1.j.message)) fail('bağlı listeye gönderim: ' + JSON.stringify(s1));
+    let n = await read(ym), j = await read(ymJ);
+    if (n.t.length || n.nm !== nExp || !j.t.length || j.nm) fail('gönderimden sonra aylar karıştı: ' + JSON.stringify([n, nExp, j]));
+    // Tablo değişir: önceki ay güncellenir, NöbetMatik ayı aynı kalır (15'ten çok sürümde dosyası da silinmez)
+    const j0 = j.t.join();
+    for (let v = 1; v <= 17; v++) await gpush(v);
+    n = await read(ym); j = await read(ymJ); L = await get();
+    if (n.t.length || n.nm !== nExp) fail('tablo eşitlemesi NöbetMatik ayını ezdi: ' + JSON.stringify(n));
+    if (j.t.join() === j0 || !j.t.length) fail('tablo ayı güncellenmedi: ' + j0 + ' / ' + j.t.join());
+    if ((L.nmx_months || []).length !== 1 || L.nmx_months[0].ym !== ym || L.nmx_months[0].count !== nExp || L.file.id === L.nmx_months[0].file.id || !/NöbetMatik/.test(L.sync_status)) fail('liste bilgisi: ' + JSON.stringify([L.nmx_months, L.file, L.sync_status]));
+    if (L.tabs.length !== 1) fail('NöbetMatik ayının tablo sekmesi hâlâ gösteriliyor: ' + L.tabs.join());
+    await A.evaluate((id) => api('gsync.source.tabs', { id, tabs: [] }), srcId); // eski tablo sürümlerini siler
+    L = await get(); n = await read(ym);
+    if ((L.nmx_months || []).length !== 1 || n.nm !== nExp) fail('sekme ayarı NöbetMatik dosyasını sildi');
+    if ((await fetch(BASE + L.nmx_months[0].file.url)).status === 500) fail('NöbetMatik dosyası açılmıyor');
+    step(`E-Tablolar’a bağlı liste: bağlantı kuruldu, ${ym} NöbetMatik’ten geldi; 17 tablo güncellemesinden sonra da korundu, ${ymJ} tablodan güncellendi`);
+    // Ekran: aylar arasında geçiş, geri dönüş
+    await A.reload(); await A.locator(`#rsInfo [data-act=rs-mo][data-ym="${ym}"]`).waitFor();
+    await A.click(`#rsInfo [data-act=rs-mo][data-ym="${ym}"]`);
+    await A.locator('[data-nmx-note]').waitFor();
+    await A.locator('.rs-view:not(.hidden)', { hasText: exp[0].name }).waitFor({ timeout: 15000 }).catch(() => fail('NöbetMatik dosyası görüntülenmedi'));
+    await A.waitForTimeout(500);
+    await A.screenshot({ path: path.join(OUT, 'nobetmatik-etablo-ay.png') });
+    await A.click('#rsInfo [data-act=rs-mo][data-ym=gs]');
+    await A.locator('.rs-view:not(.hidden)', { hasText: KT }).waitFor({ timeout: 15000 }).catch(() => fail('tablo ayı görüntülenmedi'));
+    await A.screenshot({ path: path.join(OUT, 'nobetmatik-etablo-tablo.png') });
+    await A.click(`#rsInfo [data-act=rs-mo][data-ym="${ym}"]`);
+    await A.click('[data-act=rs-nmx-back]');
+    await A.locator('.modal [data-ok]').last().click();
+    await A.getByText('yeniden E-Tablolar’dan geliyor').first().waitFor({ timeout: 15000 }).catch(() => fail('ay tabloya geri verilmedi'));
+    n = await read(ym); L = await get();
+    if (!n.t.length || n.nm || (L.nmx_months || []).length || L.tabs.length !== 2) fail('geri dönüşten sonra: ' + JSON.stringify([n, L.nmx_months, L.tabs]));
+    step('listede NöbetMatik ayı ile tablo arasında geçildi; “Bu ayı E-Tablolar’dan al” ile ay tabloya döndü');
+    // Yeniden gönderim, ardından tablodan ayrılma: iki ay da kalır
+    const s2 = await send({ token: tk });
+    if (s2.status !== 200 || !s2.j.changed) fail('geri dönüşten sonra yeniden gönderim: ' + JSON.stringify(s2));
+    await A.evaluate((id) => api('gsync.bind', { roster_id: id, unlink: true }), L.id);
+    L = await get(); n = await read(ym); j = await read(ymJ);
+    if (L.linked || (L.months || []).map((x) => x.ym).sort().join() !== [ymJ, ym].join() || n.nm !== nExp || !j.t.length) fail('tablodan ayrılınca aylar kayboldu: ' + JSON.stringify([L.months, n, j]));
+    step('yeniden gönderim alındı; liste E-Tablolar’dan ayrılınca iki ay da listede kaldı');
+    await A.evaluate((id) => api('rosters.delete', { id }), L.id);
+    await A.evaluate((id) => api('gsync.source.delete', { id }), srcId);
+  }
   await A.evaluate((id) => api('rosters.delete', { id }), rid2).catch(() => {});
   await A.evaluate((id) => api('admin.user.delete', { id }), uid).catch(() => {});
 } catch (e) {

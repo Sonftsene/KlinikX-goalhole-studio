@@ -35,12 +35,11 @@ function nmx_link_out(array $x): array
             'last_ok' => isset($x['bk_last_ok']) ? (bool)$x['bk_last_ok'] : null, 'last_msg' => $x['bk_last_msg'] ?? null] : null, 'back_default' => NMX_BACK_DEFAULT];
 }
 
-/** Bağlantı kurulabilecek liste: nöbet listesi, Google'a bağlı değil */
+/** Bağlantı kurulabilecek liste: nöbet listesi (Google E-Tablolar'a bağlı olabilir, 5.12.3: gönderilen ay NöbetMatik'ten yönetilir) */
 function nmx_roster(int $rid): array
 {
     $r = one('SELECT * FROM rosters WHERE id = ?', [$rid]) ?? fail('Liste bulunamadı.', 404);
     if (($r['kind'] ?? 'nobet') === 'tablo') fail('Bu bir tablo; NöbetMatik bağlantısı yalnız nöbet listelerine kurulur.');
-    roster_not_linked($rid);
     return $r;
 }
 
@@ -51,6 +50,28 @@ function a_nmx_get(): void
     nmx_roster($rid);
     $x = nmx_links()[(string)$rid] ?? null;
     out(['url' => nmx_url(), 'link' => $x ? nmx_link_out($x) : null]);
+}
+
+/** E-Tablolar'a bağlı listede NöbetMatik'ten gelen ayı yeniden tablodan al: o ayın NöbetMatik dosyaları kalkar, son tablo verisi yeniden işlenir */
+function a_nmx_release(): void
+{
+    $me = need_publisher();
+    $rid = (int)i('id');
+    $ym = s('ym', 7);
+    $r = nmx_roster($rid);
+    $m = nmx_months($rid);
+    if ((int)$r['src_on'] !== 1 || !isset($m[$ym])) fail('Bu ay NöbetMatik’ten gelmiyor.', 404);
+    $files = all('SELECT id, attachment_id FROM roster_files WHERE roster_id = ? AND ym = ?', [$rid, $ym]);
+    unset($m[$ym]);
+    nmx_months_set($rid, $m);
+    foreach ($files as $f) { q('DELETE FROM roster_files WHERE id = ?', [(int)$f['id']]); delete_attachment_if_unused((int)$f['attachment_id']); }
+    audit($me, 'settings.save', 'NöbetMatik ayı', $r['name'] . ' · ' . rm_label($ym) . ' yeniden E-Tablolar’dan');
+    $res = null;
+    if ($src = gs_source((int)$r['src_source'])) {
+        gs_src_set((int)$src['id'], ['hash' => null]); // tablo değişmemiş olsa da sıradaki veri işlensin
+        try { $res = gs_reprocess(gs_source((int)$src['id']), $rid); } catch (Throwable $e) { error_log('[dupcii] NöbetMatik ayı geri: ' . $e->getMessage()); }
+    }
+    out(['roster' => roster_out(one('SELECT * FROM rosters WHERE id = ?', [$rid])), 'done' => !empty($res['changed'])]);
 }
 
 /** Bağlantı oluştur ya da anahtarı yenile: yeni anahtar yalnız bu yanıtta görünür */
@@ -118,7 +139,8 @@ function a_nmx_push(): void
     try {
         $r = one('SELECT * FROM rosters WHERE id = ?', [$rid]);
         if (!$r) $err(404, 'dupcii’deki liste silinmiş. Yeni listede “NöbetMatik bağlantısı”nı kurup anahtarı güncelleyin.');
-        if ((int)$r['src_on'] === 1) $err(409, 'Bu dupcii listesi Google E-Tablolar’a bağlı; NöbetMatik gönderimi kabul edilmez.');
+        if (($r['kind'] ?? 'nobet') === 'tablo') $err(409, 'Bu dupcii listesi yalnız görüntülenen bir tablo; NöbetMatik gönderimi kabul edilmez.');
+        $gs = (int)$r['src_on'] === 1; // E-Tablolar'a bağlı: gönderilen ay bundan sonra NöbetMatik'ten yönetilir, diğer aylar tablodan gelir
         $me = one('SELECT * FROM users WHERE id = ?', [(int)($link['by'] ?? 0)]);
         if (!$me || ($me['status'] ?? 'active') !== 'active') $err(409, 'Bağlantıyı kuran dupcii hesabı artık etkin değil. Listenin sorumlusu bağlantıyı yeniden oluşturmalı.');
         $period = trim((string)($_POST['period'] ?? ''));
@@ -156,6 +178,12 @@ function a_nmx_push(): void
         if (empty($px['ok']) || empty($px['entries'])) { @unlink($tmp); $err(422, 'Dosyada nöbet listesi bulunamadı' . (!empty($px['warnings'][0]) ? ': ' . $px['warnings'][0] : '.')); }
         if ($fym !== '' && $fym !== $period) { @unlink($tmp); $err(422, 'Dosyadaki ay (' . rm_label($fym) . ') gönderilen dönemle (' . rm_label($period) . ') tutmuyor.'); }
 
+        // Bağlı listede komşu ayın günleri (ör. Aralık dosyasındaki 30 Kasım) tablodan gelir; yalnız gönderilen ay yazılır
+        if ($gs) {
+            $px['entries'] = array_values(array_filter($px['entries'], fn($e) => substr((string)($e['date'] ?? ''), 0, 7) === $period));
+            if (!$px['entries']) { @unlink($tmp); $err(422, 'Dosyada ' . rm_label($period) . ' için nöbet bulunamadı.'); }
+        }
+
         // Kalıcı ek (elle yüklenen dosya gibi)
         $stored = date('Ym') . '_' . bin2hex(random_bytes(10)) . '.bin';
         $dir = nm_upload_dir();
@@ -166,7 +194,10 @@ function a_nmx_push(): void
         $attId = insert_id();
         // Güncel ay: listenin ayı yoksa, gönderilen ay bu takvim ayıysa ya da listenin ayı geçmişte kaldıysa ve daha yeni bir ay geldiyse
         $per = (string)($r['period'] ?? ''); $cur = date('Y-m');
-        $primary = $per === '' || $period === $cur || ($per < $cur && $period > $per);
+        $primary = !$gs && ($per === '' || $period === $cur || ($per < $cur && $period > $per)); // bağlı listede güncel ayı gs_linked_months belirler
+        $nmM = $gs ? nmx_months($rid) : [];
+        // Bağlanmadan önce elle yüklenmiş aynı ayın eski dosyaları NöbetMatik sürümü sayılmaz
+        if ($gs && !isset($nmM[$period])) q('UPDATE roster_files SET ym = NULL, parsed = 0 WHERE roster_id = ? AND ym = ?', [$rid, $period]);
         $up = roster_upload_apply($rid, $attId, $me, $period, $primary);
         $people = count(array_unique(array_map(fn($e) => (string)$e['name'], $px['entries'])));
         if (!empty($up['dup'])) {
@@ -175,9 +206,10 @@ function a_nmx_push(): void
             $res(200, ['ok' => true, 'message' => $msg, 'changed' => false]);
         }
         $n = roster_shifts_apply($rid, $attId, $period, $px['entries'], $primary, $me);
+        if ($gs) { $nmM = nmx_months($rid); $nmM[$period] = ['at' => now()]; ksort($nmM); nmx_months_set($rid, $nmM); }
         // Kişi eşleşmesi: NöbetMatik e-posta gönderdiyse, aynı e-postalı hesap listedeki adına bağlanır (bağsız ad ve hesapsa)
         $bound = nmx_bind_emails($_POST['people'] ?? '', (int)$me['id']);
-        $msg = rm_label($period) . ' listesi dupcii’ye aktarıldı: ' . $people . ' kişi, ' . $n . ' nöbet kaydı (“' . $r['name'] . '”' . ($primary ? '' : ', sıradaki ay') . ').' . ($bound ? ' ' . $bound . ' kişi e-postasıyla hesabına bağlandı.' : '');
+        $msg = rm_label($period) . ' listesi dupcii’ye aktarıldı: ' . $people . ' kişi, ' . $n . ' nöbet kaydı (“' . $r['name'] . '”' . ($primary || $gs ? '' : ', sıradaki ay') . ').' . ($gs ? ' Bu ay artık NöbetMatik’ten geliyor; Google E-Tablolar’daki aynı ay kullanılmaz.' : '') . ($bound ? ' ' . $bound . ' kişi e-postasıyla hesabına bağlandı.' : '');
         foreach (array_slice((array)($px['warnings'] ?? []), 0, 2) as $w) if (!preg_match('/sayfa adından/u', (string)$w)) $msg .= ' Not: ' . $w;
         // NöbetMatik e-posta gönderiyorsa (kişi eşleşmesi açık) geri bildirimlerde de e-posta gider
         $em = (bool)preg_match('/"email"\s*:\s*"[^"]+@/', (string)($_POST['people'] ?? ''));
@@ -470,6 +502,7 @@ if (preg_match('/^(swap\.|extra\.|market\.|listing\.|callout\.|req\.|rosters\.(s
 return [
     'rosters.nmx.get' => 'a_nmx_get',
     'rosters.nmx.create' => 'a_nmx_create',
+    'rosters.nmx.release' => 'a_nmx_release',
     'rosters.nmx.delete' => 'a_nmx_delete',
     'rosters.nmx.back' => 'a_nmx_back_save',
     'rosters.nmx.test' => 'a_nmx_back_test',

@@ -16,6 +16,7 @@ declare(strict_types=1);
 
 const NMG_V = 1;
 const NMG_CODE_TTL = 60;        // geçiş kodu (sn)
+const NMG_CODE_AGAIN = 30;      // kullanılmış kod bu süre içinde yinelenirse aynı yanıt (telefon adresi hem tarayıcıda hem yüklü uygulamada açabiliyor; 5.12.3)
 const NMG_LINK_TTL = 1800;      // bağlama ekranı ve bağ anahtarı (sn)
 const NMG_STATE_TTL = 900;      // karşı sitede giriş yapmak için süre (sn)
 const NMG_PEER_DEFAULT = 'https://uzmanhemsire.com.tr/api.php?action=gecis';
@@ -102,6 +103,10 @@ function nmg_code_take(string $kind, string $code): ?array
     nmg_ensure();
     $h = hash('sha256', $code);
     $r = m_one('SELECT * FROM nmg_code WHERE h = ? AND kind = ? AND exp >= ?', [$h, $kind, time()]);
+    if ($kind === 'code') { // yalnız ortak anahtarı olan karşı sunucu sorabilir; ömrü 60 sn'yi hiç aşmaz
+        if ($r) m_q("UPDATE nmg_code SET kind = 'code2', exp = ? WHERE h = ? AND kind = 'code'", [min((int)$r['exp'], time() + NMG_CODE_AGAIN), $h]);
+        return $r ?: m_one("SELECT * FROM nmg_code WHERE h = ? AND kind = 'code2' AND exp >= ?", [$h, time()]);
+    }
     if (!$r || m_q('DELETE FROM nmg_code WHERE h = ?', [$h])->rowCount() !== 1) return null; // aynı anda iki istek: yalnız biri
     return $r;
 }
@@ -173,6 +178,9 @@ function a_gecis(): void
         $go('./#/nmgecis/izin');
     }
     if ($op === 'don') {
+        // Aynı dönüş adresi bu oturumda ikinci kez açıldı (yüklü uygulama + tarayıcı, uygulamanın yeniden açılması): kaldığı yerden sürer
+        $ch = $g('code') !== '' ? hash('sha256', $g('code')) : '';
+        if ($ch !== '' && hash_equals((string)($_SESSION['nmg_done'] ?? ''), $ch)) $go(isset($_SESSION['nmg_in']) ? './#/nmgecis/gir' : './');
         $s = $_SESSION['nmg_st'] ?? null; unset($_SESSION['nmg_st'], $_SESSION['nmg_in']);
         $st = $g('state');
         // Durum anahtarı varsa bu tarayıcının başlattığı olmalı. Hiç yoksa (telefon uygulamasından açılış) geçiş ekranda onaylanır.
@@ -180,8 +188,11 @@ function a_gecis(): void
         if ($g('hata') !== '') $go('./#/nmgecis/hata/' . (in_array($g('hata'), ['vazgecti', 'yetki', 'kapali'], true) ? $g('hata') : 'genel'));
         [$r, $e] = nmg_call('token', ['code' => mb_substr($g('code'), 0, 200)]);
         $c = $r ? nmg_claims($r['kimlik'] ?? null) : null;
+        // Uygulamadan gelen eski / kullanılmış kod: girişliyse ana sayfa, değilse geçiş bu tarayıcıda kendiliğinden baştan başlar
+        if (!$r && $st === '') $go(!empty($_SESSION['uid']) ? './' : 'api.php?action=gecis&op=basla');
         if (!$c) { error_log('[dupcii] NöbetMatik geçişi: ' . ($e ?: 'kimlik yanıtı eksik')); $go('./#/nmgecis/hata/' . ($r ? 'genel' : 'kod')); }
         if ($st !== '' && ($s['to'] ?? 'ana') !== 'ana') $c['to'] = $s['to'];
+        $_SESSION['nmg_done'] = $ch;
         $_SESSION['nmg_in'] = ['c' => $c, 't' => time(), 'ask' => $st === ''];
         $go('./#/nmgecis/gir');
     }

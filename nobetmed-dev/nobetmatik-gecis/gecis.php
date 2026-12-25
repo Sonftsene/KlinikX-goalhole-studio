@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 const GC_V = 1;
 const GC_KOD_SN = 60;      // geçiş kodu
+const GC_KOD_TEKRAR_SN = 30; // kullanılmış kod bu süre içinde yinelenirse aynı yanıt (telefon adresi iki kez açabiliyor)
 const GC_BAG_SN = 1800;    // bağlama ekranı ve bağ anahtarı
 const GC_DURUM_SN = 900;   // karşı sitede giriş yapma süresi
 
@@ -61,6 +62,10 @@ function gc_kod_al(string $tur, string $k): ?array
     if (!preg_match('/^[a-f0-9]{64}$/', $k)) return null;
     $h = hash('sha256', $k);
     $r = gc_bir('SELECT * FROM gecis_kod WHERE h = ? AND tur = ? AND bitis >= ?', [$h, $tur, time()]);
+    if ($tur === 'code') { // yalnız ortak anahtarı olan karşı sunucu sorabilir; ömrü 60 sn'yi hiç aşmaz
+        if ($r) gc_q("UPDATE gecis_kod SET tur = 'code2', bitis = ? WHERE h = ? AND tur = 'code'", [min((int)$r['bitis'], time() + GC_KOD_TEKRAR_SN), $h]);
+        return $r ?: gc_bir("SELECT * FROM gecis_kod WHERE h = ? AND tur = 'code2' AND bitis >= ?", [$h, time()]);
+    }
     return $r && gc_q('DELETE FROM gecis_kod WHERE h = ?', [$h])->rowCount() === 1 ? $r : null; // tek kullanımlık
 }
 
@@ -161,14 +166,20 @@ function gecis_calistir(): void
         gc_git(gc_karsi('don', ['code' => gc_kimlik_kodu($u, $a, 'ana'), 'state' => $st]));
     }
     if ($op === 'don') { // dupcii'den dönüş
+        // Aynı dönüş adresi bu oturumda ikinci kez açıldı (yüklü uygulama + tarayıcı, uygulamanın yeniden açılması): kaldığı yerden sürer
+        $kh = $g('code') !== '' ? hash('sha256', $g('code')) : '';
+        if ($kh !== '' && hash_equals((string)($_SESSION['gc_bitti'] ?? ''), $kh)) gc_git(isset($_SESSION['gc_gelen']) ? gc_bizim('gir') : gc_ana_adres('ana'));
         $d = $_SESSION['gc_durum'] ?? null; unset($_SESSION['gc_durum'], $_SESSION['gc_gelen']);
         $st = $g('state');
         if ($st !== '' && (!is_array($d) || $d['t'] < time() - GC_DURUM_SN || !hash_equals($d['s'], $st))) gc_hata('Geçişin süresi doldu. Yeniden deneyin.');
         if ($g('hata') !== '') gc_hata(['vazgecti' => 'Geçişten vazgeçtiniz.', 'yetki' => 'dupcii’deki hesabınız bu geçişi kullanamıyor.', 'kapali' => 'dupcii’de geçiş kapalı.'][$g('hata')] ?? 'Geçiş tamamlanamadı.');
         [$r, $e] = gc_iste('token', ['code' => $g('code')]);
+        // Uygulamadan gelen eski / kullanılmış kod: girişliyse ana sayfa, değilse geçiş bu tarayıcıda kendiliğinden baştan başlar
+        if (!$r && $st === '') gc_git(gc_kullanici() ? gc_ana_adres('ana') : gc_bizim('basla'));
         $k = $r['kimlik'] ?? null;
         if (!is_array($k) || (int)($k['v'] ?? 0) !== GC_V || ($k['iss'] ?? '') !== 'dupcii' || !preg_match('/^[A-Za-z0-9_.:-]{8,100}$/', (string)($k['sub'] ?? ''))) gc_hata($e ?: 'dupcii kimlik yanıtı eksik.');
         if ($st !== '' && $d['to'] !== 'ana') $k['to'] = $d['to'];
+        $_SESSION['gc_bitti'] = $kh;
         $_SESSION['gc_gelen'] = ['k' => $k, 't' => time(), 'sor' => $st === ''];
         gc_git(gc_bizim('gir'));
     }
@@ -194,7 +205,9 @@ function gc_gir(bool $post): void
         // Açılacak servis: dupcii birimine eşlenmiş VE kişinin NöbetMatik'te zaten erişebildiği servis. Erişim asla genişletilmez.
         $servis = null;
         foreach ((array)($k['peer_units'] ?? []) as $s) if (is_string($s) && in_array($s, gc_servisleri((string)$u['id']), true)) { $servis = $s; break; }
+        $kh = $_SESSION['gc_bitti'] ?? null;
         gc_oturum_ac((string)$u['id'], $servis);
+        if ($kh !== null) $_SESSION['gc_bitti'] = $kh; // oturum açılırken temizlenmiş olabilir
         gc_git(gc_ana_adres($hedef));
     };
     // Bağ ancak iki taraf da aynı bağı söylüyorsa geçerlidir
