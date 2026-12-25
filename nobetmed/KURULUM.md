@@ -2005,3 +2005,21 @@ Google E-Tablolar'a bağlı nöbet listelerinde de listenin ⋯ menüsünde **N�
 - Liste E-Tablolar'dan ayrılırsa hem tablodan hem NöbetMatik'ten gelen aylar listede kalır.
 
 **Uygulamalar arası geçiş (telefon):** Ana ekrana eklenmiş uygulamalarda aynı geçiş adresi iki kez açılınca “Kod geçersiz, kullanılmış ya da süresi dolmuş” uyarısı çıkabiliyordu. Aynı kod artık 30 saniye içinde yinelenirse geçiş sürer; NöbetMatik'ten dönüşte eski adres yeniden açılırsa geçiş kendiliğinden yenilenir.
+
+## 141. NöbetMatik ile ortak çalışma (5.13.0)
+
+NöbetMatik'e bir kez ek kurulum yapılır (`NOBETMATIK-ORTAK.md`). Sonradan açılan birimler için orada kurulum gerekmez. Adres ve anahtar hesapla geçişinkiyle aynıdır.
+
+**Liste gönderimi (sorumlu):** Listenin ⋯ menüsü › **NöbetMatik bağlantısı** › **NöbetMatik'e göndermeye başla**.
+- Bu ay ve sonraki aylar her değişiklikten sonra kendiliğinden gider (aynı ay en erken dakikada bir). E-Tablolar, Excel ya da canlı tablo fark etmez; dosyanıza dokunulmaz. Kabul edilen nöbet değişimleri de giden listededir.
+- Ay NöbetMatik'te salt okunurdur. NöbetMatik'ten gelen ay geri gönderilmez; dupcii'den giden ay NöbetMatik'ten kabul edilmez.
+- NöbetMatik'te o ay için hazırlanmış çizelge varsa üstüne yazılmaz, size sorulur. Ay boş okunursa ya da kişi sayısı yarıdan fazla azalırsa gönderim bekler, orada son sağlam liste durur.
+- Gönderimi kapatınca aylar NöbetMatik'te serbest kalır.
+
+**NöbetMatik birimleri (sistem yöneticisi):** Sistem › Site ve yedek. İki uygulamadaki birimler karşılaştırılır; hastane ve birim adı aynı olan tek tıkla bağlanır, eksik olan karşıda tek tıkla açılır. Birimin sorumlusu orada da **sorumlu** olur (birim yöneticisi yapılmaz).
+- Benzer adlar, çift kayıtlar ve başka birimde hesabı olan sorumlular kendiliğinden işlenmez; bu bölümde görünür ve sistem yöneticilerine bir kez e-posta gider.
+- **Yeni birimleri otomatik bağla ve aç** (varsayılan kapalı): yalnız açıldıktan sonra eklenen, sorumlusu belli birimlerde çalışır. Zamanlanmış görev (`cron.php`) gerekir; yaklaşık 10 dakikada bir denetler.
+
+**Aynı e-posta:** Geçişte karşıda aynı e-postayla hesap varsa şifre girmeden bağlanır. Kişi o oturumda Google ile doğrulanmışsa tek tık yeter; değilse e-postasına 6 haneli kod gider. Sorumlunun hesabı yoksa, eşlenmiş birimde aynı bilgilerle açılır.
+
+Aydınlatma metninize, sorumluların ad ve e-postası ile listedeki ad, unvan ve nöbet bilgisinin NöbetMatik'le paylaşıldığını ekleyin.

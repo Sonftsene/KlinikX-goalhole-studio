@@ -1011,6 +1011,7 @@ function a_google(): void
     }
     if ($u['status'] === 'pending') out(['pending' => true]);
     if ($u['status'] !== 'active' && !($u['status'] === 'waiting' && nm_multi())) fail('Hesabınız devre dışı bırakılmış.', 403);
+    $_SESSION['g_mail'] = $email; // bu oturumda Google'ın doğruladığı adres (NöbetMatik'e “e-posta kanıtlı” bilgisi; 5.13.0)
     if (function_exists('tfa_login_gate')) tfa_login_gate($u, 'google');
     login_user($u);
     out(['pending' => false]);

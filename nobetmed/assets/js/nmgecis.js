@@ -53,9 +53,13 @@ async function nmgGir(ok) {
       <p class="small" style="margin-top:14px;text-align:center"><a href="#" data-act="nmg-home">Vazgeç</a></p>`);
     return true;
   }
+  const f = r.fast;
   nmgBox(html`<h1>dupcii’ye hoş geldiniz</h1><p class="sub">NöbetMatik hesabınız henüz bir dupcii hesabına bağlı değil.</p>
     <div class="stack">${who}<div class="form-error hidden" data-err></div>
-      <button class="btn primary block" data-act="nmg-login">dupcii hesabım var, giriş yapıp bağla</button>
+      ${f ? html`<div class="stack" data-nmg-fast data-proof="${f.proof ? 1 : ''}"><p class="small" style="margin:0">${f.kind === 'link' ? html`Bu e-postayla <b>${f.unit}</b> biriminde bir dupcii hesabınız var.` : html`<b>${f.unit}</b> biriminin sorumlusu olarak hesabınız aynı bilgilerle açılır.`}</p>
+        <button class="btn primary block" data-act="nmg-fast">${f.kind === 'link' ? 'Hesabımı bağla ve devam et' : 'Hesabımı aç ve devam et'}</button>
+        ${f.kind === 'lead' && S.legal && S.legal.on ? html`<p class="tiny faint" style="margin:0">Devam ederek <a href="yasal.php?s=kvkk" target="_blank" rel="noopener">aydınlatma metnini</a> okuduğunuzu ve <a href="yasal.php?s=kosullar" target="_blank" rel="noopener">kullanım koşullarını</a> kabul ettiğinizi belirtirsiniz.</p>` : ''}</div>` : ''}
+      <button class="btn ${f ? '' : 'primary'} block" data-act="nmg-login">dupcii hesabım var, giriş yapıp bağla</button>
       ${r.join ? html`<button class="btn block" data-act="nmg-join">${icon('users', 'sm')}<span>Hesabım yok, üyelik isteği gönder</span></button>
         <p class="tiny faint" style="margin:0"><b>${nmgUnit(r.unit)}</b> birimine ad, e-posta ve unvanınızla istek gider; yönetici onaylayınca girersiniz.${S.legal && S.legal.on ? html` Göndererek <a href="yasal.php?s=kvkk" target="_blank" rel="noopener">aydınlatma metnini</a> okuduğunuzu ve <a href="yasal.php?s=kosullar" target="_blank" rel="noopener">kullanım koşullarını</a> kabul ettiğinizi belirtirsiniz.` : ''}</p>`
     : r.unit ? html`<p class="small muted" style="margin:0"><b>${nmgUnit(r.unit)}</b> birimine katılmak için birim yöneticinizden davet isteyin.</p>`
@@ -72,6 +76,17 @@ function nmgDone(r) {
 const nmgErr = (e) => { const b = $('[data-nmg] [data-err]'); if (b) { b.textContent = e.message; b.classList.remove('hidden'); } else toast(e.message, 'err'); };
 ACT['nmg-ok'] = (el) => busy(el, () => nmgGir(true));
 ACT['nmg-link'] = (el) => busy(el, async () => { try { const r = await api('nmg.link'); toast('Hesaplarınız bağlandı'); nmgDone(r); } catch (e) { nmgErr(e); } });
+/** Aynı e-posta: tek tık; e-posta kanıtlı değilse kutuya gelen kodla */
+ACT['nmg-fast'] = (el) => busy(el, async () => {
+  const b = el.closest('[data-nmg-fast]');
+  try {
+    if (b.dataset.proof) { const r = await api('nmg.fast'); if (r.totp) { nmgHome(); renderTotp(); } else nmgDone(r); return; }
+    await api('nmg.mail');
+    setHTML(b, html`<form class="stack" data-form="nmg-fast"><div class="field"><label for="nmgKod">E-postanıza gelen 6 haneli kod</label><input class="input" id="nmgKod" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></div><div class="form-error hidden" data-err></div><button class="btn primary block" type="submit">Doğrula ve devam et</button></form>`);
+    $('#nmgKod').focus();
+  } catch (e) { nmgErr(e); }
+});
+FORMS['nmg-fast'] = (f) => submitForm(f, async (d) => { const r = await api('nmg.fast', d); if (r.totp) { nmgHome(); renderTotp(); } else nmgDone(r); });
 ACT['nmg-join'] = (el) => busy(el, async () => { try { await api('nmg.join'); nmgHome(); renderAuth('pending'); } catch (e) { nmgErr(e); } });
 /** Giriş yapınca start() yeniden çalışır ve adres hâlâ #/nmgecis/… olduğu için kaldığı yerden sürer */
 ACT['nmg-login'] = () => renderAuth('login');
@@ -154,8 +169,8 @@ async function nmgSaDraw(d = {}) {
     <label class="switch"><input type="checkbox" name="on" ${r.on ? raw('checked') : ''}><span class="track"></span><span class="s-text"><b>Geçiş açık</b><span>Birim birim kapatmak için Yetkiler › “NöbetMatik geçişi”.</span></span></label>
     ${r.test ? html`<div class="mk-box ${r.test.ok ? 'info' : 'warn'}" data-nmg-test>${icon(r.test.ok ? 'checkCircle' : 'alert', 'sm')}<span>${r.test.message}</span></div>` : ''}
     <div class="form-error hidden" data-err></div>
-    <div class="row wrap" style="gap:8px"><button class="btn primary" type="submit">Kaydet</button>${r.has_key ? html`<button type="button" class="btn" data-act="nmg-test">Bağlantıyı dene</button>` : ''}</div>
-    ${r.units.length ? html`<details><summary class="small"><b>Eşlenen birimler</b> (${r.units.length})</summary><div class="list">${r.units.map((u) => html`<div class="list-row"><div class="grow"><div class="lr-t">${nmgUnit({ hospital: u.peer_hospital, name: u.peer_name })} → ${u.unit ? nmgUnit({ hospital: u.hospital, name: u.unit }) : 'silinmiş birim'}</div><div class="lr-s">${u.by_name} · ${fmtDate(u.at)}</div></div><button type="button" class="btn sm ghost" data-act="nmg-unit-del" data-id="${u.id}" aria-label="Eşlemeyi sil">${icon('trash', 'sm')}</button></div>`)}</div></details>` : ''}</form>`);
+    <div class="row wrap" style="gap:8px"><button class="btn primary" type="submit">Kaydet</button>${r.has_key ? html`<button type="button" class="btn" data-act="nmg-test">Bağlantıyı dene</button>` : ''}</div></form>`);
+  nmbDraw();
 }
 FORMS['nmg-sa'] = (f) => submitForm(f, async (d) => { await api('sa.nmg', { do: 'save', ...d }); toast('Kaydedildi'); nmgSaDraw(); });
 ACT['nmg-key'] = async (el) => {
@@ -163,5 +178,60 @@ ACT['nmg-key'] = async (el) => {
   nmgSaDraw({ do: 'key' });
 };
 ACT['nmg-test'] = (el) => busy(el, () => nmgSaDraw({ do: 'test' }));
-ACT['nmg-unit-del'] = async (el) => { if (await confirmDialog({ title: 'Eşleme silinsin mi?', text: 'Hesaplar ve bağlar değişmez.', ok: 'Sil', danger: true })) nmgSaDraw({ do: 'unit.del', id: el.dataset.id }); };
 ACT['nmg-copy'] = async (el) => { if (await copyText($('#' + el.dataset.id).value)) toast('Kopyalandı'); };
+
+/* ---------- Sistem yöneticisi › NöbetMatik birimleri (5.13.0; sunucu: inc/mod_nmortak.php) ---------- */
+let NMB = null;
+async function nmbDraw(d) {
+  const box = $('#nmbBox'); if (!box) return null;
+  let r; try { r = await api('sa.nmb', d || {}); } catch (e) { if (d) toast(e.message, 'err'); else box.innerHTML = ''; return null; }
+  NMB = r;
+  if (!r.ready) { box.innerHTML = ''; return r; }
+  const vis = (a) => a.filter((x) => !x.skip);
+  const hid = [...r.peers.filter((x) => x.skip).map((x) => ['p:' + x.id, nmgUnit(x) + ' (NöbetMatik)']), ...r.units.filter((x) => x.skip).map((x) => ['u:' + x.key, nmgUnit(x) + ' (dupcii)']), ...r.roles.filter((x) => x.skip).map((x) => [`r:${x.side}:${x.peer}:${x.email}`, `${x.name} · ${x.unit}`])];
+  const row = (t, s, btns, skip) => html`<div class="list-row nmb-row"><div class="grow" style="min-width:0"><div class="lr-t">${t}</div><div class="lr-s">${s}</div></div><div class="row wrap" style="gap:6px">${btns}${skip ? html`<button type="button" class="btn sm ghost" data-act="nmb-skip" data-k="${skip}">Gizle</button>` : ''}</div></div>`;
+  const P = vis(r.peers), U = vis(r.units).filter((u) => !u.sug), R = vis(r.roles), ex = P.filter((p) => p.exact).length;
+  setHTML(box, html`<div class="card card-pad stack">
+    <div class="row wrap" style="gap:8px;align-items:flex-start"><div class="grow" style="min-width:220px"><h3 style="font-size:15px">${icon('building', 'sm')} NöbetMatik birimleri ${r.open ? html`<span class="badge warn">${r.open} bekliyor</span>` : r.at && !r.err ? html`<span class="badge success">Eşit</span>` : ''}</h3>
+      <p class="small muted" style="margin:0">İki uygulamadaki birimleri bağlayın ya da eksik olanı karşıda tek tıkla açın. Sorumlu iki tarafta da sorumlu olur.</p></div>
+      <button type="button" class="btn sm" data-act="nmb-do" data-do="refresh">${icon('rotR', 'sm')}<span>Yenile</span></button></div>
+    ${r.err ? html`<div class="mk-box warn">${icon('alert', 'sm')}<span>${r.err}</span></div>` : ''}
+    ${r.warn.length ? html`<div class="stack" style="gap:6px" data-nmb-warn>${r.warn.map((w) => html`<div class="mk-box warn">${icon('alert', 'sm')}<span>${w.t}</span></div>`)}</div>` : ''}
+    ${P.length ? html`<div><div class="row wrap" style="gap:8px;justify-content:space-between"><b class="small">NöbetMatik’te var, dupcii’ye bağlı değil (${P.length})</b>${ex > 1 ? html`<button type="button" class="btn sm primary" data-act="nmb-do" data-do="link_all">Adı aynı olan ${ex} birimi bağla</button>` : ''}</div><div class="list">${P.map((p) => row(nmgUnit(p), p.clash || (p.exact ? 'dupcii’de aynı adda birim var' : p.sug.length ? 'dupcii’de benzer: ' + p.sug.map((x) => x.name).join(', ') : p.leads.length ? 'Sorumlu: ' + p.leads.map((l) => l.name).join(', ') : 'Sorumlusu yok'),
+      html`${p.exact ? html`<button type="button" class="btn sm primary" data-act="nmb-do" data-do="link" data-id="${p.id}" data-key="${p.exact}">Bağla</button>` : html`<button type="button" class="btn sm" data-act="nmb-pick" data-id="${p.id}">Birim seç</button>`}${p.exact ? '' : html`<button type="button" class="btn sm ${p.sug.length || p.clash ? '' : 'primary'}" data-act="nmb-here" data-id="${p.id}">dupcii’de aç</button>`}`, 'p:' + p.id))}</div></div>` : ''}
+    ${U.length ? html`<div><b class="small">dupcii’de var, NöbetMatik’te yok (${U.length})</b><div class="list">${U.map((u) => row(nmgUnit(u), u.lead ? 'Sorumlu: ' + u.lead.name : 'Sorumlusu yok', html`<button type="button" class="btn sm primary" data-act="nmb-there" data-key="${u.key}">NöbetMatik’te aç</button>`, 'u:' + u.key))}</div></div>` : ''}
+    ${R.length ? html`<div><b class="small">Sorumluluğu iki tarafta aynı olmayanlar (${R.length})</b><div class="list">${R.map((x) => row(x.name, x.unit + ' · ' + (x.side === 'dupcii' ? 'NöbetMatik’te sorumlu, dupcii’de üye' : 'dupcii’de sorumlu, NöbetMatik’te değil'), html`<button type="button" class="btn sm" data-act="nmb-role" data-id="${x.peer}" data-email="${x.email}" data-side="${x.side}">${x.side === 'dupcii' ? 'dupcii’de' : 'NöbetMatik’te'} sorumlu yap</button>`, `r:${x.side}:${x.peer}:${x.email}`))}</div></div>` : ''}
+    <label class="switch"><input type="checkbox" data-nmb-auto ${r.auto ? raw('checked') : ''}><span class="track"></span><span class="s-text"><b>Yeni birimleri otomatik bağla ve aç</b><span>Yalnız bundan sonra açılan, sorumlusu belli birimler. Benzer ad ya da çakışma varsa beklenir, size e-posta gelir.</span></span></label>
+    ${r.maps.length ? html`<details data-nmb-maps><summary class="small"><b>Bağlı birimler</b> (${r.maps.length})</summary><div class="list">${r.maps.map((u) => row(html`${nmgUnit({ hospital: u.peer_hospital, name: u.peer_name })} → ${u.unit ? nmgUnit({ hospital: u.hospital, name: u.unit }) : 'silinmiş birim'}`, html`${u.by_name} · ${fmtDate(u.at)} · sorumlular ${+u.leads ? 'eşlenir' : 'eşlenmez'}`,
+      html`<button type="button" class="btn sm ghost" data-act="nmb-leads" data-id="${u.id}" data-on="${+u.leads ? '' : 1}">${+u.leads ? 'Sorumluları eşleme' : 'Sorumluları eşle'}</button><button type="button" class="btn sm ghost" data-act="nmb-unlink" data-id="${u.id}" aria-label="Bağı kaldır">${icon('trash', 'sm')}</button>`))}</div></details>` : ''}
+    ${hid.length ? html`<details><summary class="small">Gizlenenler (${hid.length})</summary><div class="list">${hid.map(([k, t]) => row(t, '', html`<button type="button" class="btn sm ghost" data-act="nmb-skip" data-k="${k}" data-off="1">Geri getir</button>`))}</div></details>` : ''}
+    ${r.at ? html`<p class="tiny faint" style="margin:0">Son denetim: ${fmtDateTime(r.at)}</p>` : ''}</div>`);
+  const au = $('[data-nmb-auto]', box); if (au) au.addEventListener('change', () => nmbDraw({ do: 'auto', on: au.checked }));
+  if (r.made) {
+    if (r.made.password) openModal({ title: 'Birim açıldı', size: 'narrow', body: html`<div class="stack"><p class="small" style="margin:0"><b>${r.made.lead}</b> sorumlu olarak eklendi. E-posta gönderilemediği için geçici şifre bir kez gösteriliyor:</p><input class="input mono" readonly value="${r.made.password}"></div>` });
+    else toast(r.made.lead ? `Birim açıldı, ${r.made.lead} sorumlu olarak eklendi` : 'Birim açıldı; sorumlusu henüz yok');
+  }
+  return r;
+}
+ACT['nmb-do'] = (el) => busy(el, () => nmbDraw({ do: el.dataset.do, id: el.dataset.id, key: el.dataset.key }));
+ACT['nmb-skip'] = (el) => busy(el, () => nmbDraw({ do: 'skip', k: el.dataset.k, on: !el.dataset.off }));
+ACT['nmb-leads'] = (el) => busy(el, () => nmbDraw({ do: 'leads', id: el.dataset.id, on: !!el.dataset.on }));
+ACT['nmb-role'] = (el) => busy(el, () => nmbDraw({ do: 'role', id: el.dataset.id, email: el.dataset.email, side: el.dataset.side }));
+ACT['nmb-unlink'] = async (el) => { if (await confirmDialog({ title: 'Birimlerin bağı kaldırılsın mı?', text: 'Bu birimden NöbetMatik’e liste gönderimi durur. Hesaplar ve listeler silinmez.', ok: 'Kaldır', danger: true })) nmbDraw({ do: 'unlink', id: el.dataset.id }); };
+ACT['nmb-here'] = async (el) => {
+  const p = NMB.peers.find((x) => x.id === el.dataset.id); if (!p) return;
+  const l = p.leads[0];
+  if (await confirmDialog({ title: 'dupcii’de açılsın mı?', text: `${nmgUnit(p)} birimi açılır.${l ? ` ${l.name} (${l.email}) sorumlu olur ve giriş bilgileri e-postasına gider.` : ' NöbetMatik’te sorumlusu yok; sonra siz eklersiniz.'}`, ok: 'Aç' })) nmbDraw({ do: 'here', id: p.id });
+};
+ACT['nmb-there'] = async (el) => {
+  const u = NMB.units.find((x) => x.key === el.dataset.key); if (!u) return;
+  if (await confirmDialog({ title: 'NöbetMatik’te açılsın mı?', text: `${nmgUnit(u)} servisi açılır.${u.lead ? ` ${u.lead.name} (${u.lead.email}) sorumlu olur; hesabı yoksa davet edilir.` : ' Sorumlusu yok; sonra eklersiniz.'}`, ok: 'Aç' })) nmbDraw({ do: 'there', key: u.key });
+};
+ACT['nmb-pick'] = async (el) => {
+  const p = NMB.peers.find((x) => x.id === el.dataset.id); if (!p) return;
+  let o; try { o = await api('sa.overview'); } catch (e) { toast(e.message, 'err'); return; }
+  const sug = new Set(p.sug.map((x) => x.key));
+  const all = o.hospitals.flatMap((h) => h.tenants.filter((t) => t.status === 'active').map((t) => ({ key: t.key, n: nmgUnit({ hospital: h.name, name: t.name }) }))).sort((a, b) => sug.has(b.key) - sug.has(a.key));
+  const m = openModal({ title: 'Hangi dupcii birimi?', size: 'narrow', body: html`<div class="stack"><p class="small" style="margin:0">NöbetMatik: <b>${nmgUnit(p)}</b></p><select class="select" data-nmb-sel>${all.map((t) => html`<option value="${t.key}">${t.n}${sug.has(t.key) ? ' (benzer)' : ''}</option>`)}</select></div>`, foot: html`<button class="btn" data-close>Vazgeç</button><button class="btn primary" data-nmb-ok>Bağla</button>` });
+  $('[data-nmb-ok]', m.el).addEventListener('click', async () => { const key = $('[data-nmb-sel]', m.el).value; m.close(); nmbDraw({ do: 'link', id: p.id, key }); });
+};

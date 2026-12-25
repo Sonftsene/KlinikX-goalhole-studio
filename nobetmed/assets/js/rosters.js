@@ -458,16 +458,44 @@ function rmAskYm(r, det, view) {
   });
 }
 
+/* ---------------- dupcii → NöbetMatik: listenin ayları kendiliğinden gider (5.13.0; sunucu: inc/mod_nmortak.php) ---------------- */
+async function nmoDraw(m, r, act, d = {}) {
+  const box = m.body.querySelector('#nmoBox'); if (!box) return;
+  let x; try { x = await api('rosters.nmo.' + (act || 'get'), { id: r.id, ...d }); } catch (e) { if (act) toast(e.message, 'err'); return; }
+  if (!x.multi || (!x.ready && !x.on)) { box.innerHTML = ''; return; }
+  const uName = (p) => [p.hospital, p.name].filter(Boolean).join(' · ');
+  const st = (o) => (o.hold === 'dolu' || o.hold === 'azaldi' || o.hold === 'bos' ? 'warn' : o.fails > 0 ? 'warn' : o.sent_at ? 'ok' : 'wait');
+  setHTML(box, html`<h3 style="font-size:14px;margin:0">dupcii → NöbetMatik ${x.on ? html`<span class="badge success">Açık</span>` : ''}</h3>
+    <p class="small muted" style="margin:0">Bu ay ve sonraki aylar NöbetMatik’e kendiliğinden gider; ${r.linked ? 'E-Tablolar’daki değişiklikler' : 'listedeki değişiklikler'} ve kabul edilen nöbet değişimleri de. Orada salt okunur görünür. ${r.linked ? 'E-Tablolar’daki dosyanıza' : 'Dosyanıza'} dokunulmaz.</p>
+    ${!x.peers.length && !x.on ? html`<div class="mk-box">${icon('info', 'sm')}<span>Biriminiz henüz bir NöbetMatik servisiyle eşlenmemiş. Sistem yöneticisi eşleyince buradan açabilirsiniz.</span></div>`
+    : html`${x.gone ? html`<div class="mk-box warn">${icon('alert', 'sm')}<span>Birimin NöbetMatik eşlemesi kaldırılmış; gönderim durdu.</span></div>` : ''}
+      ${!x.on && x.peers.length > 1 ? html`<div class="field"><label for="nmoPeer">NöbetMatik servisi</label><select class="select" id="nmoPeer">${x.peers.map((p) => html`<option value="${p.id}">${uName(p)}</option>`)}</select></div>` : x.peers.length ? html`<div class="small">Servis: <b>${uName(x.peers.find((p) => p.id === x.peer) || x.peers[0])}</b></div>` : ''}
+      ${x.on && x.months.length ? html`<div class="stack" style="gap:6px" data-nmo-months>${x.months.map((o) => html`<div class="mk-box ${st(o) === 'warn' ? 'warn' : ''}" data-nmo-ym="${o.ym}" data-st="${o.hold || st(o)}">${icon(st(o) === 'ok' ? 'checkCircle' : st(o) === 'warn' ? 'alert' : 'clock', 'sm')}<span class="grow"><b>${periodLabel(o.ym)}</b>${o.sent_at ? html` · ${fmtDateTime(o.sent_at)}` : ''}<br>${o.msg || 'Sırada'}
+          ${o.hold === 'dolu' || o.hold === 'azaldi' ? html`<br><button type="button" class="btn sm" data-nmo-force="${o.ym}" style="margin-top:6px">${o.hold === 'dolu' ? 'dupcii’deki listeyi kullan' : 'Liste doğru, gönder'}</button>` : ''}</span></div>`)}</div>` : x.on ? html`<div class="small muted">Gönderilecek ay yok.</div>` : ''}
+      ${x.from.length ? html`<div class="tiny muted">${x.from.map(periodLabel).join(', ')} NöbetMatik’ten geliyor; geri gönderilmez.</div>` : ''}
+      <div class="row wrap" style="gap:8px">${x.on ? html`<button type="button" class="btn sm" data-nmo-now>Şimdi gönder</button><button type="button" class="btn sm ghost" data-nmo-off>Gönderimi kapat</button>` : html`<button type="button" class="btn primary" data-nmo-on>${icon('link', 'sm')}<span>NöbetMatik’e göndermeye başla</span></button>`}</div>`}
+    <hr style="border:0;border-top:1px solid var(--border);margin:4px 0 0;width:100%">`);
+  const on = (sel, fn) => box.querySelectorAll(sel).forEach((b) => b.addEventListener('click', () => busy(b, () => fn(b))));
+  on('[data-nmo-on]', () => nmoDraw(m, r, 'set', { on: true, peer: box.querySelector('#nmoPeer')?.value || '' }));
+  on('[data-nmo-now]', () => nmoDraw(m, r, 'now'));
+  on('[data-nmo-off]', async () => { if (await confirmDialog({ title: 'Gönderim kapatılsın mı?', text: 'Gönderilen aylar NöbetMatik’ten kalkar ve orada yeniden düzenlenebilir. dupcii’deki liste değişmez.', ok: 'Kapat', danger: true })) await nmoDraw(m, r, 'set', { on: false }); });
+  on('[data-nmo-force]', async (b) => {
+    const dolu = b.closest('[data-st]').dataset.st === 'dolu';
+    if (await confirmDialog({ title: `${periodLabel(b.dataset.nmoForce)} gönderilsin mi?`, text: dolu ? 'NöbetMatik’te o ay için dupcii’deki liste geçerli olur. Oradaki çizelge silinmez, gönderimi kapatınca geri döner.' : 'Kişi sayısı önceki gönderime göre çok azaldı. Liste doğruysa gönderin.', ok: 'Gönder' })) await nmoDraw(m, r, 'now', { ym: b.dataset.nmoForce, force: true });
+  });
+}
+
 /* ---------------- NöbetMatik PRO bağlantısı (4.66.9): liste NöbetMatik'ten “dupcii'ye aktar” ile doğrudan gelir ---------------- */
 async function nmxOpen(r) {
-  const m = openModal({ title: 'NöbetMatik bağlantısı', size: 'narrow', body: html`<div class="stack" id="nmxBox"><span class="spinner"></span></div>` });
+  const m = openModal({ title: 'NöbetMatik bağlantısı', size: 'narrow', body: html`<div class="stack" id="nmoBox"></div><div class="stack" id="nmxBox" style="margin-top:14px"><span class="spinner"></span></div>` });
   let d;
   try { d = await api('rosters.nmx.get', { id: r.id }); } catch (e) { m.setBody(html`<p class="small">${e.message}</p>`); return; }
+  nmoDraw(m, r);
   const box = () => m.body.querySelector('#nmxBox') || m.body;
   const copyRow = (label, val, id) => html`<div class="field"><label>${label}</label><div class="row" style="gap:6px"><input class="input mono" id="${id}" readonly value="${val}" style="font-size:12px"><button type="button" class="btn sm" data-nmx-copy="${id}">${icon('copy', 'sm')}<span>Kopyala</span></button></div></div>`;
   const draw = (token) => {
     const L = d.link;
-    setHTML(box(), html`
+    setHTML(box(), html`<h3 style="font-size:14px;margin:0">NöbetMatik → dupcii</h3>
       <p class="small muted">NöbetMatik PRO’da hazırlanan liste, oradaki <b>“⇪ dupcii'ye aktar”</b> düğmesiyle doğrudan bu listeye gelir: listenin o ayının yeni sürümü olur, nöbetler okunur, duyuru ve bildirimler elle yüklemedeki gibi çıkar.</p>
       ${r.linked ? html`<div class="mk-box small" data-nmx-gs>${icon('table', 'sm')}<span>Bu liste <b>Google E-Tablolar’a bağlı</b>. NöbetMatik’ten gönderdiğiniz ay bundan sonra NöbetMatik’ten gelir ve tablodaki aynı ay kullanılmaz; göndermediğiniz aylar tablodan gelmeye devam eder. İstediğiniz an listede “Bu ayı E-Tablolar’dan al” ile geri dönersiniz.</span></div>` : ''}
       ${L ? html`

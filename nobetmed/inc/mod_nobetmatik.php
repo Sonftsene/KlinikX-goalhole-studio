@@ -146,6 +146,7 @@ function a_nmx_push(): void
         $period = trim((string)($_POST['period'] ?? ''));
         if (function_exists('rm_ensure')) rm_ensure();
         if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $period)) $err(400, 'Dönem (period) YYYY-AA biçiminde olmalı, ör. 2026-12.');
+        if (nm_multi() && nmo_sent($rid, $period)) $err(409, rm_label($period) . ' listesi dupcii’den NöbetMatik’e gönderiliyor; aynı ay iki yerden yönetilemez. Önce dupcii’de “NöbetMatik’e gönder”i kapatın.');
         $service = mb_substr(trim((string)($_POST['service'] ?? '')), 0, 80);
         $f = $_FILES['file'] ?? null;
         if (!is_array($f) || ($f['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file((string)$f['tmp_name'])) {
@@ -206,6 +207,7 @@ function a_nmx_push(): void
             $res(200, ['ok' => true, 'message' => $msg, 'changed' => false]);
         }
         $n = roster_shifts_apply($rid, $attId, $period, $px['entries'], $primary, $me);
+        nmo_mark_from($rid, $period, $attId);
         if ($gs) { $nmM = nmx_months($rid); $nmM[$period] = ['at' => now()]; ksort($nmM); nmx_months_set($rid, $nmM); }
         // Kişi eşleşmesi: NöbetMatik e-posta gönderdiyse, aynı e-postalı hesap listedeki adına bağlanır (bağsız ad ve hesapsa)
         $bound = nmx_bind_emails($_POST['people'] ?? '', (int)$me['id']);
@@ -274,7 +276,9 @@ function nmx_dec(string $v): string
 /** Sitenin kendisi yerel geliştirme adresindeyse (localhost) yerel alıcıya izin verilir; gerçek sitede yalnız https ve dış internet */
 function nmx_dev_site(): bool
 {
-    $h = strtolower((string)parse_url(base_url(), PHP_URL_HOST));
+    // Merkez işlerinde birim veritabanını açma (sonra başka birime geçilebilsin)
+    $b = nm_multi() && empty($GLOBALS['NM_DB_OPEN']) ? (m_setting('site_url') ?: (PHP_SAPI === 'cli' ? 'http://localhost/' : request_base_url())) : base_url();
+    $h = strtolower((string)parse_url($b, PHP_URL_HOST));
     return in_array($h, ['localhost', '127.0.0.1'], true);
 }
 /** Adres denetimi: https (yerelde http), iç ağ adresi yok. Dönen: [hata | null, sabitlenen IP] */
@@ -386,6 +390,7 @@ function nmx_outbox(int $limit = 30): int
             $prev = (string)($sent[$key]['a'] ?? '');
             $want = $q['status'] === 'cancelled' ? ($prev === 'accepted' ? 'cancelled' : '') : 'accepted';
             if ($want === '') continue;
+            if (nm_multi() && nmo_sent((int)$q['roster_id'], substr((string)$q['from_date'], 0, 7))) continue; // değişim, giden listenin içinde
             if (!$send($rid, $L, $key, $want, nmx_swap_body($q, $want, $em), ($want === 'cancelled' ? 'İptal' : 'Değişim') . ' · ' . $q['from_name'] . ' – ' . $q['to_name'])) break 2;
         }
         // 2) Onaylanan nöbet istekleri (Boşluk = nöbet istemiyor, Yıllık izin); onay geri alınır ya da istek silinirse iptali (4.66.11)

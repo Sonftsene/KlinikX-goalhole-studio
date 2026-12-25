@@ -256,6 +256,7 @@ function sysSummaryHtml(d) {
     else if (!bk.last) warn.push(['warn', 'Henüz yedek gönderilmedi', 'İlk yedek seçilen günde gece gider; isterseniz şimdi gönderin.', 'site']);
   }
   if (d.support_open) warn.push(['info', `${d.support_open} destek talebi yanıt bekliyor`, '', 'destek']);
+  if (d.nmb_open) warn.push(['info', `NöbetMatik birimlerinde ${d.nmb_open} kayıt kararınızı bekliyor`, '', 'site']);
   if (d.apply_open) warn.push(['info', `${d.apply_open} birim başvurusu bekliyor`, '', 'basvuru']);
   ts.filter((t) => t.pending).forEach((t) => warn.push(['warn', `${t.h} › ${t.name}: ${t.pending} üyelik onay bekliyor`, t.admins ? 'Birim yöneticisi onaylar.' : 'Birimin yöneticisi yok; siz onaylayın.', 'birim/' + t.id + '/kisiler']));
   const row = ([tone, t, s, tab]) => {

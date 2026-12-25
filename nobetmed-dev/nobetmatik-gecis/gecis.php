@@ -6,6 +6,9 @@
  */
 declare(strict_types=1);
 
+// dupcii ortak işlemleri (birim, liste, e-posta kodu): dosyalar yüklüyse kendiliğinden açılır
+if (is_file(__DIR__ . '/ortak.php') && is_file(__DIR__ . '/ortak-baglanti.php')) { require_once __DIR__ . '/ortak-baglanti.php'; require_once __DIR__ . '/ortak.php'; }
+
 const GC_V = 1;
 const GC_KOD_SN = 60;      // geçiş kodu
 const GC_KOD_TEKRAR_SN = 30; // kullanılmış kod bu süre içinde yinelenirse aynı yanıt (telefon adresi iki kez açabiliyor)
@@ -71,6 +74,7 @@ function gc_kod_al(string $tur, string $k): ?array
 
 /* ---------------- Yardımcılar ---------------- */
 
+function gc_ortak(): bool { return function_exists('ort_sunucu'); }
 function gc_acik(): bool { $c = gc_ayar(); return !empty($c['acik']) && $c['karsi_adres'] !== '' && $c['anahtar'] !== ''; }
 function gc_adres(string $taban, string $op, array $q = []): string { return $taban . (strpos($taban, '?') === false ? '?' : '&') . http_build_query(['op' => $op] + $q); }
 function gc_karsi(string $op, array $q = []): string { return gc_adres((string)gc_ayar()['karsi_adres'], $op, $q); }
@@ -113,7 +117,7 @@ function gc_iste(string $op, array $govde): array
 function gc_kimlik_kodu(array $u, array $a, string $hedef): string
 {
     return gc_kod_ver('code', $a['sub'], ['v' => GC_V, 'iss' => 'nobetmatik', 'sub' => $a['sub'], 'peer_sub' => $a['karsi_sub'], 'name' => (string)$u['name'], 'email' => mb_strtolower((string)$u['email']),
-        'email_verified' => !empty($u['email_verified']), 'title' => (string)($u['title'] ?? ''), 'manager' => !empty($u['manager']), 'unit' => $u['unit'] ?? null, 'peer_units' => [], 'to' => $hedef], GC_KOD_SN);
+        'email_verified' => !empty($u['email_verified']), 'email_kanit' => gc_ortak() && ort_eposta_kanitli((string)$u['id']), 'title' => (string)($u['title'] ?? ''), 'manager' => !empty($u['manager']), 'unit' => $u['unit'] ?? null, 'peer_units' => [], 'to' => $hedef], GC_KOD_SN);
 }
 function gc_onay_metni(array $u): string
 {
@@ -130,7 +134,7 @@ function gecis_calistir(): void
     header('Referrer-Policy: no-referrer');
     $op = is_string($_GET['op'] ?? null) ? $_GET['op'] : '';
     $post = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST';
-    if ($post && in_array($op, ['token', 'bagla', 'coz', 'ping'], true)) { gc_sunucu($op); return; }
+    if ($post && in_array($op, array_merge(['token', 'bagla', 'coz', 'ping'], gc_ortak() ? ORT_OP : []), true)) { gc_sunucu($op); return; }
     if (session_status() !== PHP_SESSION_ACTIVE) session_start();
     if (!gc_acik()) gc_hata('dupcii geçişi şu an kapalı.');
     if ($post) gc_csrf();
@@ -225,9 +229,22 @@ function gc_gir(bool $post): void
     // Durum anahtarı olmadan gelen kod hesap BAĞLATAMAZ: akış bu tarayıcıda baştan başlar
     if ($x['sor']) { unset($_SESSION['gc_gelen']); gc_git(gc_bizim('basla')); }
     $kim = '<p>dupcii: <b>' . gc_e((string)$k['name']) . '</b><br>' . gc_e((string)$k['email']) . '<br>' . gc_e(gc_birim_ad(is_array($k['unit'] ?? null) ? $k['unit'] : null)) . '</p>';
+    // Aynı e-posta: şifre girmeden, tek tıkla. Kutunun bu kişide olduğu kanıtlanmadan bağ kurulmaz
+    $kisa = !$ben && gc_ortak() ? ort_kisa_yol($k) : null;
+    if ($kisa && $post && !empty($_POST['hizli'])) {
+        if (!ort_kod_adimi($k, $post)) return;
+        $uid = $kisa['uid'] ?? ort_sorumlu_ekle((string)$kisa['servis'], (string)$k['name'], mb_strtolower((string)$k['email']), (string)($k['title'] ?? ''), false);
+        $u = gc_kullanici_bul($uid);
+        if (!$u) gc_hata('NöbetMatik hesabı açılamadı.');
+        $a = gc_hesap($u, true);
+        [$r, $e] = gc_iste('bagla', ['link_token' => (string)($k['link_token'] ?? ''), 'sub' => $a['sub'], 'name' => (string)$u['name']]);
+        if (!$r) gc_hata('Bağlantı kurulamadı: ' . $e);
+        gc_bagla($a, (string)$k['sub'], (string)$k['name']);
+        $bitir($u);
+    }
     if (!$ben) {
         $kayit = gc_kayit_adresi(gc_bizim('gir'));
-        gc_sayfa('NöbetMatik’e hoş geldiniz', '<p>dupcii hesabınız henüz bir NöbetMatik hesabına bağlı değil.</p>' . $kim . '<p><a class="birincil" href="' . gc_e(gc_giris_adresi(gc_bizim('gir'))) . '">NöbetMatik hesabım var, giriş yapıp bağla</a></p>'
+        gc_sayfa('NöbetMatik’e hoş geldiniz', '<p>dupcii hesabınız henüz bir NöbetMatik hesabına bağlı değil.</p>' . $kim . ($kisa ? '<p>' . ($kisa['tur'] === 'bagla' ? 'Bu e-postayla bir NöbetMatik hesabınız var.' : 'Biriminizin sorumlusu olarak hesabınız aynı bilgilerle açılır.') . '</p>' . gc_form('gir', $kisa['tur'] === 'bagla' ? 'Hesabımı bağla ve devam et' : 'Hesabımı aç ve devam et', ['hizli' => '1']) : '') . '<p><a class="' . ($kisa ? 'ikincil' : 'birincil') . '" href="' . gc_e(gc_giris_adresi(gc_bizim('gir'))) . '">NöbetMatik hesabım var, giriş yapıp bağla</a></p>'
             . ($kayit ? '<p><a href="' . gc_e($kayit) . '">Hesabım yok, kayıt ol</a></p>' : ''));
         return;
     }
@@ -253,10 +270,13 @@ function gc_sunucu(string $op): void
     $gelen = preg_match('/^\s*Bearer\s+(\S+)\s*$/i', $h, $m) ? $m[1] : '';
     $anahtar = (string)gc_ayar()['anahtar'];
     if ($anahtar === '' || !hash_equals(hash('sha256', $anahtar), hash('sha256', $gelen))) { usleep(400000); $yanit(401, ['ok' => false, 'error' => 'Anahtar geçersiz.']); }
-    $in = json_decode((string)file_get_contents('php://input'), true);
+    $ham = (string)file_get_contents('php://input', false, null, 0, 4 * 1024 * 1024 + 1);
+    if (strlen($ham) > 4 * 1024 * 1024) $yanit(413, ['ok' => false, 'error' => 'İstek çok büyük.']);
+    $in = json_decode($ham, true);
     if (!is_array($in)) $yanit(400, ['ok' => false, 'error' => 'JSON gövde bekleniyor.']);
-    if ($op === 'ping') $yanit(200, ['ok' => true, 'v' => GC_V, 'site' => 'nobetmatik', 'acik' => gc_acik()]);
+    if ($op === 'ping') $yanit(200, ['ok' => true, 'v' => GC_V, 'site' => 'nobetmatik', 'acik' => gc_acik(), 'ozellik' => gc_ortak() ? ORT_OP : []]);
     if (!gc_acik()) $yanit(503, ['ok' => false, 'error' => 'NöbetMatik’te geçiş kapalı.']);
+    if (gc_ortak() && in_array($op, ORT_OP, true)) { ort_sunucu($op, $in, $yanit); return; }
     $s = function (string $k) use ($in): string { return is_string($in[$k] ?? null) ? $in[$k] : ''; };
     if ($op === 'token') {
         $r = gc_kod_al('code', $s('code'));

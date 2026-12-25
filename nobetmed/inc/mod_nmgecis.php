@@ -31,6 +31,8 @@ function nmg_ensure(): void
         peer_name TEXT, consent_at TEXT, linked_at TEXT, PRIMARY KEY (tkey, uid))');
     $p->exec('CREATE TABLE IF NOT EXISTS nmg_code (h TEXT PRIMARY KEY, kind TEXT NOT NULL, sub TEXT NOT NULL, data TEXT NOT NULL, exp INTEGER NOT NULL)');
     $p->exec('CREATE TABLE IF NOT EXISTS nmg_unit (peer_unit TEXT PRIMARY KEY, tkey TEXT NOT NULL, peer_name TEXT NOT NULL, peer_hospital TEXT NOT NULL, by_name TEXT NOT NULL, at TEXT NOT NULL)');
+    // leads: sistem yöneticisi onayladı, sorumluluk iki tarafta eşlenir (5.13.0)
+    if (!in_array('leads', array_column($p->query('PRAGMA table_info(nmg_unit)')->fetchAll(PDO::FETCH_ASSOC), 'name'), true)) { try { $p->exec('ALTER TABLE nmg_unit ADD COLUMN leads INTEGER NOT NULL DEFAULT 0'); } catch (Throwable $e) { /* aynı anda eklendi */ } }
 }
 
 /* ---------------- Ayar (sistem yöneticisi) ---------------- */
@@ -117,7 +119,8 @@ function nmg_issue(array $me, array $a, string $to): string
     $t = nm_tenant();
     $title = !empty($me['title_id']) ? (string)(val('SELECT name FROM titles WHERE id = ?', [(int)$me['title_id']]) ?? '') : '';
     $d = ['v' => NMG_V, 'iss' => 'dupcii', 'sub' => $a['sub'], 'peer_sub' => $a['peer_sub'], 'name' => (string)$me['name'], 'email' => mb_strtolower((string)$me['email']),
-        'email_verified' => empty($me['ev_hash']) || !empty($me['ev_email']), 'title' => $title, 'manager' => nmg_is_manager($me),
+        'email_verified' => empty($me['ev_hash']) || !empty($me['ev_email']), 'email_kanit' => (string)($_SESSION['g_mail'] ?? '') !== '' && $_SESSION['g_mail'] === mb_strtolower((string)$me['email']), 'title' => $title, 'manager' => nmg_is_manager($me),
+        'lead_units' => in_array($me['role'], ['admin', 'editor'], true) ? array_column(m_all('SELECT peer_unit FROM nmg_unit WHERE tkey = ? AND leads = 1 ORDER BY at', [(string)$t['tkey']]), 'peer_unit') : [],
         'unit' => ['id' => (string)$t['tkey'], 'name' => (string)$t['name'], 'hospital' => (string)($t['hospital_name'] ?? '')],
         'peer_units' => array_column(m_all('SELECT peer_unit FROM nmg_unit WHERE tkey = ? ORDER BY at', [(string)$t['tkey']]), 'peer_unit'), 'to' => $to];
     return nmg_code_put('code', (string)$a['sub'], $d, NMG_CODE_TTL);
@@ -129,6 +132,7 @@ function nmg_to(string $to): string { return in_array($to, ['ana', 'liste'], tru
 /** Dönen: [yanıt dizisi | null, hata iletisi] */
 function nmg_call(string $op, array $body): array
 {
+    $GLOBALS['NMG_LAST'] = ['code' => 0, 'kod' => ''];
     $c = nmg_cfg(); $key = nmx_dec((string)$c['key']);
     if ($c['url'] === '' || $key === '') return [null, 'NöbetMatik geçiş ayarı eksik.'];
     if (!function_exists('curl_init')) return [null, 'Sunucuda bağlantı modülü (cURL) yok.'];
@@ -147,6 +151,7 @@ function nmg_call(string $op, array $body): array
     curl_close($ch);
     if ($raw === false) return [null, 'NöbetMatik’e şu an ulaşılamıyor. Biraz sonra yeniden deneyin.'];
     $j = json_decode((string)$raw, true);
+    $GLOBALS['NMG_LAST'] = ['code' => $code, 'kod' => is_array($j) && is_string($j['kod'] ?? null) ? $j['kod'] : ''];
     if ($code === 200 && is_array($j) && !empty($j['ok'])) return [$j, ''];
     if ($code === 401) return [null, 'NöbetMatik ortak anahtarı kabul etmedi.'];
     return [null, is_array($j) && is_string($j['error'] ?? null) ? mb_substr($j['error'], 0, 200) : 'NöbetMatik beklenmeyen yanıt verdi (' . $code . ').'];
@@ -207,7 +212,7 @@ function nmg_claims($k): ?array
     $id = fn($v): string => is_string($v) && preg_match('/^[A-Za-z0-9_.:-]{1,100}$/', $v) ? $v : '';
     $lt = is_string($k['link_token'] ?? null) && strlen($k['link_token']) <= 200 ? $k['link_token'] : '';
     $o = ['sub' => $id($k['sub'] ?? null), 'peer_sub' => $id($k['peer_sub'] ?? null), 'name' => $str($k['name'] ?? '', 120), 'email' => mb_strtolower($str($k['email'] ?? '', 190)),
-        'email_verified' => ($k['email_verified'] ?? false) === true, 'manager' => ($k['manager'] ?? false) === true, 'title' => $str($k['title'] ?? '', 80),
+        'email_verified' => ($k['email_verified'] ?? false) === true, 'email_kanit' => ($k['email_kanit'] ?? false) === true, 'manager' => ($k['manager'] ?? false) === true, 'title' => $str($k['title'] ?? '', 80),
         'unit' => null, 'to' => nmg_to($str($k['to'] ?? '', 20)), 'link_token' => $lt];
     if (is_array($k['unit'] ?? null) && ($x = $id($k['unit']['id'] ?? null)) !== '') $o['unit'] = ['id' => $x, 'name' => $str($k['unit']['name'] ?? '', 120), 'hospital' => $str($k['unit']['hospital'] ?? '', 160)];
     return strlen($o['sub']) >= 8 && $o['name'] !== '' ? $o : null;
@@ -283,6 +288,7 @@ function nmg_route(string $action): ?array
     $x = $_SESSION['nmg_in'] ?? null;
     if (!is_array($x)) return null;
     if ($action === 'nmg.join') return nmg_unit_of($x['c']);
+    if ($action === 'nmg.fast') { $f = nmg_fast($x['c']); return $f ? nm_tenant_by_key($f['tkey']) : null; }
     $a = nmg_linked($x['c']);
     return $a ? nm_tenant_by_key((string)$a['tkey']) : null;
 }
@@ -319,10 +325,77 @@ function a_nmg_in(): void
     $me = current_user();
     $real = $me && empty($me['sa_virtual']) && empty($me['view_as']);
     $m = nmg_unit_of($c);
-    out(['state' => 'link', 'peer' => ['name' => $c['name'], 'email' => $c['email'], 'unit' => $c['unit']],
+    $f = $me ? null : nmg_fast($c);
+    out(['state' => 'link', 'fast' => $f ? ['kind' => $f['kind'], 'unit' => $f['unit'], 'proof' => $c['email_kanit']] : null, 'peer' => ['name' => $c['name'], 'email' => $c['email'], 'unit' => $c['unit']],
         'me' => $real ? ['name' => $me['name'], 'email' => $me['email'], 'unit' => (string)nm_tenant()['name']] : null, 'blocked' => $me && !$real,
         'unit' => $m ? ['name' => $m['name'], 'hospital' => (string)($m['hospital_name'] ?? '')] : null,
         'join' => !$me && $m && $c['email_verified'] && filter_var($c['email'], FILTER_VALIDATE_EMAIL) && ($c['manager'] || nmg_cfg()['who'] === 'herkes'), 'apply' => function_exists('ap_open') && ap_open()]);
+}
+
+/**
+ * Aynı e-postayla kısa yol (5.13.0): dupcii hesabı varsa bağlama, yoksa (sistem yöneticisinin onayladığı eşlemede) sorumlu hesabı açma.
+ * Tek başına e-posta eşitliği yetmez: kutunun bu kişide olduğu kanıtlanır (NöbetMatik'in kesin kanıtı ya da e-postaya giden kod).
+ */
+function nmg_fast(array $c): ?array
+{
+    if (!filter_var($c['email'], FILTER_VALIDATE_EMAIL) || !($c['manager'] || nmg_cfg()['who'] === 'herkes')) return null;
+    if ($t = nm_dir_find($c['email'])) {
+        if (nm_tenant_frozen($t) || !($p = nm_tenant_peek($t))) return null;
+        $st = $p->prepare('SELECT id, status FROM users WHERE email = ?'); $st->execute([$c['email']]); $u = $st->fetch();
+        if (!$u || $u['status'] !== 'active') return null;
+        $o = m_val('SELECT peer_sub FROM nmg_acc WHERE tkey = ? AND uid = ?', [(string)$t['tkey'], (int)$u['id']]);
+        return $o && $o !== $c['sub'] ? null : ['kind' => 'link', 'tkey' => (string)$t['tkey'], 'unit' => (string)$t['name']];
+    }
+    $m = $c['manager'] ? nmg_unit_of($c) : null;
+    return $m && !nm_tenant_frozen($m) && (int)m_val('SELECT leads FROM nmg_unit WHERE peer_unit = ?', [$c['unit']['id']]) ? ['kind' => 'lead', 'tkey' => (string)$m['tkey'], 'unit' => (string)$m['name']] : null;
+}
+/** Kutuya 6 haneli kod */
+function a_nmg_mail(): void
+{
+    $x = nmg_in(); $c = $x['c'];
+    if (!empty($x['ask']) || !nmg_fast($c)) fail('Bu geçişte kısa yol kullanılamaz.', 409);
+    ap_ensure();
+    ap_hit('nmg:' . hash('sha256', $c['email']), 5, 3600, 'Bu e-postaya çok fazla kod gönderildi. Bir saat sonra yeniden deneyin.');
+    $kod = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+    if (!ap_mail([['name' => $c['name'], 'email' => $c['email']]], 'dupcii doğrulama kodunuz', 'Doğrulama kodunuz: ' . $kod, ['NöbetMatik hesabınızı dupcii hesabınıza bağlamak için bu kodu girin. Kod 10 dakika geçerlidir.', 'Siz istemediyseniz bu e-postayı dikkate almayın.'])) fail('Doğrulama e-postası gönderilemedi. dupcii’ye şifrenizle girip bağlayın.', 503);
+    $_SESSION['nmg_kod'] = ['e' => $c['email'], 'h' => hash('sha256', $c['email'] . '|' . $kod), 't' => time(), 'n' => 0];
+    out(['sent' => true]);
+}
+function a_nmg_fast(): void
+{
+    $x = nmg_in(); $c = $x['c'];
+    if (!empty($x['ask'])) fail('Geçişi NöbetMatik’ten yeniden başlatın.', 409);
+    if (!empty($_SESSION['uid']) || !empty($_SESSION['sa_in'])) fail('Bu tarayıcıda açık bir dupcii hesabı var. Onu bağlayabilirsiniz.', 409);
+    $f = nmg_fast($c);
+    if (!$f || $f['tkey'] !== (string)nm_tenant()['tkey']) fail('Bu geçişte kısa yol kullanılamaz. dupcii’ye giriş yapıp bağlayın.', 409);
+    if (!nm_mod_on('nmgecis')) fail('NöbetMatik geçişi bu birimde kapalı.', 403);
+    if (!$c['email_kanit']) {
+        $k = $_SESSION['nmg_kod'] ?? null;
+        if (!is_array($k) || $k['e'] !== $c['email'] || $k['t'] < time() - 600 || $k['n'] >= 5) fail('Kodun süresi doldu. Yeni kod isteyin.', 410);
+        if (!hash_equals($k['h'], hash('sha256', $c['email'] . '|' . preg_replace('/\D/', '', s('code', 12))))) { $_SESSION['nmg_kod']['n']++; fail('Kod hatalı.', 400); }
+    }
+    if ($f['kind'] === 'link') {
+        $u = one("SELECT * FROM users WHERE email = ? AND status = 'active'", [$c['email']]) ?? fail('Hesap bulunamadı.', 404);
+        if (user_perm($u, 'nmgecis') === 'off') fail('NöbetMatik geçişi biriminizde kapalı.', 403);
+    } else {
+        if (nm_dir_find($c['email']) || one('SELECT id FROM users WHERE email = ?', [$c['email']])) fail('Bu e-postayla bir dupcii hesabı zaten var.', 409);
+        $tid = null;
+        foreach (all('SELECT id, name FROM titles') as $t) if ($c['title'] !== '' && tr_lower((string)$t['name']) === tr_lower($c['title'])) { $tid = (int)$t['id']; break; }
+        q('INSERT INTO users (name, email, title_id, role, status, created_at, notify_mode) VALUES (?, ?, ?, ?, ?, ?, ?)', [$c['name'], $c['email'], $tid, 'editor', 'active', now(), setting('default_notify_mode', 'instant')]);
+        $u = one('SELECT * FROM users WHERE id = ?', [insert_id()]);
+        nm_dir_put($c['email']);
+        audit(['id' => null, 'name' => 'Sistem'], 'user.create', $u['name'], 'Sorumlu (sistem yöneticisinin onayladığı NöbetMatik eşlemesinden)');
+    }
+    $a = nmg_acc($u, true);
+    [$r, $e] = nmg_call('bagla', ['link_token' => $c['link_token'], 'sub' => $a['sub'], 'name' => (string)$u['name']]);
+    if (!$r) fail('Bağlantı kurulamadı: ' . $e, 502);
+    nmg_bind($a, $c['sub'], $c['name']);
+    audit($u, 'settings.save', 'NöbetMatik hesabı', 'bağlandı: ' . $c['name'] . ($c['email_kanit'] ? '' : ' (e-posta koduyla)'));
+    unset($_SESSION['nmg_in'], $_SESSION['nmg_kod']);
+    if (function_exists('tfa_login_gate')) tfa_login_gate($u, 'NöbetMatik');
+    login_user($u, ['via' => 'NöbetMatik']);
+    audit($u, 'login', 'NöbetMatik hesabıyla giriş');
+    out(['state' => 'in', 'to' => $c['to'], 'map' => null]);
 }
 
 /** Servis ↔ birim eşlemesi önerilsin mi: iki tarafta da yönetici / sorumlu ve servis henüz eşlenmemiş */
@@ -486,6 +559,8 @@ return [
     'nmg.in' => 'a_nmg_in',
     'nmg.link' => 'a_nmg_link',
     'nmg.join' => 'a_nmg_join',
+    'nmg.mail' => 'a_nmg_mail',
+    'nmg.fast' => 'a_nmg_fast',
     'nmg.map' => 'a_nmg_map',
     'nmg.go' => 'a_nmg_go',
     'nmg.izin' => 'a_nmg_izin',

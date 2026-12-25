@@ -20,6 +20,18 @@ $force = in_array('--force', $argv ?? [], true);
 $one = '';
 foreach ($argv ?? [] as $a) if (strncmp((string)$a, '--tenant=', 9) === 0) $one = substr((string)$a, 9);
 
+// Merkez işi: NöbetMatik birim eşlemesi (hiçbir birimin veritabanı açık değilken; 5.13.0)
+// Ayrı süreçte: orada çıkan hata birimlerin görevlerini durdurmasın
+if (in_array('--ortak', $argv ?? [], true)) {
+    cron_load();
+    try { nmb_cron($force); } catch (Throwable $e) { error_log('[dupcii] birim eşleme: ' . $e->getMessage()); }
+    exit(0);
+}
+if (nm_multi() && $one === '' && function_exists('proc_open') && json_decode(m_setting('nmg_cfg'), true)) {
+    $p = @proc_open(array_merge([PHP_BINARY ?: 'php', __FILE__, '--ortak'], $force ? ['--force'] : []), [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, __DIR__);
+    if (is_resource($p)) { $o = trim((string)stream_get_contents($pipes[1]) . (string)stream_get_contents($pipes[2])); fclose($pipes[1]); fclose($pipes[2]); proc_close($p); if ($o !== '') echo '[ortak] ' . substr($o, 0, 300) . "\n"; }
+}
+
 if (nm_multi() && $one === '' && count(nm_tenants()) > 1) {
     // Ana süreç: her etkin birim için çocuk süreç
     $php = PHP_BINARY ?: 'php';
@@ -57,12 +69,17 @@ function passthru_tenant_inline(array $t, bool $force): void
     cron_run_tenant($force);
 }
 
-function cron_run_tenant(bool $force): void
+function cron_load(): void
 {
     require_once __DIR__ . '/inc/mail.php';
     require_once __DIR__ . '/inc/notify.php';
     foreach (['push.php', 'webauthn.php', 'gsync.php', 'swaps.php', 'rules.php'] as $f) if (is_file(__DIR__ . '/inc/' . $f)) require_once __DIR__ . '/inc/' . $f;
     foreach (glob(__DIR__ . '/inc/mod_*.php') ?: [] as $f) require_once $f;
+}
+
+function cron_run_tenant(bool $force): void
+{
+    cron_load();
     if (nm_multi() && nm_tenant_frozen()) { echo "dondurulmuş birim\n"; return; }
     set_setting('cron_last', (string)time());
     $done = run_jobs($force);

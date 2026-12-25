@@ -1,5 +1,7 @@
 # dupcii ↔ NöbetMatik PRO: hesapla geçiş kurulumu (sözleşme v1)
 
+> **5.13.0:** Geçiş kuruluysa bu belgeyi yeniden uygulama; ek kurulum `NOBETMATIK-ORTAK.md` dosyasındadır.
+
 Bu dosya **NöbetMatik PRO tarafında çalışan Claude** içindir. dupcii tarafı hazır (sürüm 5.11.0) ve buradaki dosyalarla uçtan uca denendi. Senin işin NöbetMatik tarafını kurmak.
 
 Birlikte verilen dosyalar:
@@ -20,8 +22,8 @@ NöbetMatik PHP değilse `gecis.php`'yi aynı davranışla kendi diline çevir; 
 - Başlangıçta yalnız yönetici ve sorumlular kullanır (`kim = yonetim`).
 
 ### Değişmez kurallar
-1. **E-posta aynı diye hesap birleştirilmez, oturum açılmaz.** Bağ, kişi iki tarafta da girişliyken kurulur.
-2. **Yetki taşınmaz.** `manager` yalnız bilgidir. NöbetMatik'te kimseye yeni yetki ya da servis erişimi vermez.
+1. **E-posta aynı diye hesap birleştirilmez, oturum açılmaz.** Bağ, kişi iki tarafta da girişliyken ya da (ortak çalışma dosyaları kuruluysa) e-posta kutusunun kendisinde olduğunu 6 haneli kodla kanıtlayınca kurulur.
+2. **Yetki taşınmaz.** `manager` yalnız bilgidir. NöbetMatik'te kimseye yeni yetki ya da servis erişimi vermez. Tek istisna: sistem yöneticisinin dupcii'de onayladığı birim eşlemesi (`lead_units`) ve `sorumlu` işlemi.
 3. **Birim ada bakılarak eşlenmez.** Eşlemeyi dupcii tutar, `peer_units` ile bildirir. Yalnız kişinin zaten erişebildiği servis seçilir.
 4. **Bağ, iki taraf da aynı bağı söylüyorsa geçerlidir:** gelen `peer_sub`, sizdeki `sub` ile aynı olmalı. Değilse bağlama ekranı açılır.
 5. Kodlar tek kullanımlıktır, veritabanında yalnız SHA-256 özeti durur, 60 saniyede biter. İstisna: geçiş kodu (`code`) ilk kullanımından sonra en çok 30 saniye aynı yanıtı verir, çünkü telefon aynı adresi hem tarayıcıda hem yüklü uygulamada açabiliyor. `link` anahtarı kesin tek kullanımlıktır.
