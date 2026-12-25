@@ -62,6 +62,7 @@ try {
     const vis = await p.evaluate(() => [...document.querySelectorAll('.adm-main .card, #isSaBox .card')].filter((c) => c.offsetParent).length);
     if (!vis) fail('ortak/' + s + ': boş sayfa');
     if (await over(p) > 1) fail('ortak/' + s + ': yatay taşma');
+    await p.waitForFunction(() => !/Yükleniyor…/.test(document.querySelector('.sys-main').innerText), null, { timeout: 8000 }).catch(() => fail('ortak/' + s + ': “Yükleniyor…” takılı kaldı'));
     if (await p.locator('.toast.err').count()) fail('ortak/' + s + ': hata bildirimi: ' + await toasts(p));
     if (await p.locator('.settings-save.show').count()) fail('ortak/' + s + ': dokunmadan kaydet çubuğu çıktı');
     await p.screenshot({ path: path.join(OUT, `yn-3-ortak-${s}.png`), fullPage: true });

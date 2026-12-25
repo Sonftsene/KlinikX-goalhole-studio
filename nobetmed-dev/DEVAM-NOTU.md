@@ -24,6 +24,7 @@ Bu dosya, önceki geliştirme sohbetinin özetidir. Yeni oturumda önce bunu, so
 
 ## Durum
 
+- **5.12.1 (2026-12-25):** Ortak ayarlar › Güvenlik'te takılı kalan “İki adımlı doğrulama” kartı kaldırıldı (tüm birimlerin ayarı Sistem › Site ve yedek'te).
 - **5.12.0 (2026-12-25): yeni yönetim düzeni — her şey merkezden, birime girmeden.**
   - Sistem yöneticisi menüsü 8 başlık: Genel bakış, Hastaneler ve birimler, Kişiler, Ortak ayarlar, Talepler, Klinik içerik, Abonelik, Sistem. Adresler `#/sistem/…` (`birim/<id>/<ozet|kisiler|yetki|ayarlar|gunluk>`, `ortak/<bölüm>`, `site`, `saglik`, `kullanim`, `gunluk`). Panel birimi arka planda bağlar: `sa.enter {key, panel:true}` + `sysUse()`; “Birime gir” ayrıca durur.
   - **Ortak ayarlar canlıdır** (`inc/katman_canli.php`): şablonda (`zzsg` tüm birimler, `zzsh<id>` hastane) yapılan her yazma isteği `nm_cfg_watch()` / `nm_cfg_flush()` ile izlenir, yalnız DEĞİŞEN anahtarlar birimlere yazılır; birimin kendi özel değeri korunur (yanıtta `ortak: {units, pending, kept}`; `sa.cfg.force` ile yine de uygulanır). Hata olursa `nm_cfg_abort()` şablonu geri alır. Bölüm, servis, unvan, rol ve tatiller ada / tarihe göre eşlenir. Yeni birim `nm_cfg_lists_seed()` ile ortak listelerle açılır.

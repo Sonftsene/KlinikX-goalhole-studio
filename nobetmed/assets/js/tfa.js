@@ -93,7 +93,8 @@ ACT['tfa-off'] = () => {
 /* ---------- Ayarlar › Güvenlik: zorunluluk ---------- */
 NM_EXT.settingsCards.push({
   sec: 'guvenlik', admin: true,
-  html: () => S.me && S.me.tfa_mode === 'off' ? '' : html`<div class="card card-pad stack" data-sec="guvenlik"><h3 style="font-size:15px">${icon('shield', 'sm')} İki adımlı doğrulama</h3>
+  // Ortak ayarlarda gösterilmez: tüm birimlerin ayarı Sistem › Site ve yedek'te
+  html: () => (S.me && S.me.tfa_mode === 'off') || (typeof sysPanel === 'function' && sysPanel() && SYS.pscope[0] !== 't') ? '' : html`<div class="card card-pad stack" data-sec="guvenlik"><h3 style="font-size:15px">${icon('shield', 'sm')} İki adımlı doğrulama</h3>
     <p class="small muted" style="margin:0">Açıkken yönetici ve sorumlular girişte şifreden sonra telefonlarındaki uygulamanın kodunu da girer. Kurmamış olan, bir sonraki girişinde kurmadan devam edemez. Üyeler isterse kendi hesabında açabilir.</p>
     <label class="switch"><input type="checkbox" id="tfaPol" data-change="tfa-pol"><span class="track"></span><span class="s-text"><b>Yönetici ve sorumlularda zorunlu</b><span id="tfaPolInfo">Yükleniyor…</span></span></label></div>`,
   mount: async () => { try { tfaPolShow(await api('tfa.policy')); } catch (e) { /* */ } },
