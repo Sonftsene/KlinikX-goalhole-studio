@@ -24,6 +24,11 @@ Bu dosya, önceki geliştirme sohbetinin özetidir. Yeni oturumda önce bunu, so
 
 ## Durum
 
+- **5.15.0 (2026-12-26): NöbetMatik ile canlı çalışma.**
+  - Liste: NöbetMatik'e konan ek `nobetmed-dev/nobetmatik-canli/dupcii-canli.js` (kurulum: aynı klasörde KURULUM.md, paket `dist/nobetmatik-canli-kurulum.zip`) ilk elle aktarımdan sonra her değişikliği `nmx.push`'a gönderir (dosya adı `…_canli.xlsx`). dupcii: ay zaten NöbetMatik'ten geliyorsa duyuru / toplu bildirim yenilenmez; değişen hücrelerin ilk hâli `nmx_ch_<liste>_<ay>` ayarında birikir, 5 dk durulunca (en geç 30 dk) yalnız nöbeti değişen kişiye gider (`nmx_change_flush`). Ara sürümler `nmx_thin_versions` ile azalır. dupcii'de değiştirilmiş aya `_canli` dosyası 409 alır.
+  - İstekler: bağlantı ayarı `bk_pend` (“İstekleri onay beklemeden gönder”, varsayılan kapalı). JSON onayı olmayan 2xx yanıt (barındırma doğrulama sayfası) artık gönderildi sayılmaz; başarısızda en çok 15 dk bekleme, kişi işlem yapınca 20 sn. Tek kilit (`nmx_lock`), türü değişen ve yeniden onaylanan istek yeni `externalId` (`-2`), birleşik dönemde istek kişinin listesine göre bağlantısını bulur.
+  - Açık ekranlar NöbetMatik'ten gelen listede de kendini yeniler (`live_in`; 30-60 sn).
+  - Test: `e2e-nmcanli.mjs` (NöbetMatik sayfasının kopyası parametreyle verilir; kopya depoya girmez).
 - **5.14.0 (2026-12-26): Klinik Araçlar › Damar & Enjeksiyon** (`#/klinik/atlas`, modül `atlas`, başlangıçta KAPALI; sistem yöneticisi açar).
   - Kod: `assets/js/klinik-atlas.js` (önek `DE`/`de`; `ka` öneki Akademi'nin), stil `klinik.css` › `.de-*`. Ana sayfa düğmesi ayrı kart: `atlas` (yeri Hesabım › Görünüm › Ana sayfam'dan değişir).
   - Damar yolu / IM / SC; yaş, yapı ve amaca göre sıra ve değerler `deRows()` içinde. Seçim saklanmaz, gönderilmez; her açılış Erişkin ile başlar.

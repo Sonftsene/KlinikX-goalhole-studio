@@ -578,6 +578,7 @@ function drawPanel() {
       ${t.pending ? html`<button class="btn sm" data-act="rq-approve-all">${icon('checkCircle', 'sm')}<span>Bekleyenlerin tümünü onayla</span></button>` : ''}
       <button class="btn sm" data-act="rq-xlsx" id="rqXlsx" ${t.requests ? '' : raw('disabled')}>${icon('download', 'sm')}<span>Excel’e aktar</span></button>
     </div>
+    ${d.nmx && t.pending ? html`<p class="tiny muted" data-rq-nmx>${icon('link', 'sm')} ${d.nmx === 'hemen' ? 'Bekleyen istekler de NöbetMatik’e gitti; reddettiğiniz geri çekilir.' : 'Bekleyen istekler NöbetMatik’e gitmez, onayladığınız an gider.'}</p>` : ''}
     ${!d.needs_set ? html`<div class="form-note warn rq-gap">${icon('info', 'sm')}<span>Gereken nöbetçi sayıları girilmemiş; renkler yalnızca istek yoğunluğunu gösterir. <a href="#/yonetim/ayarlar/nobet">Ayarlar › Nöbet</a>’ten blok başına gündüz/gece sayılarını girin.</span></div>` : ''}
     ${d.conflicts.length ? html`<div class="card rq-conf"><div class="card-head"><h3>${icon('alert', 'sm')} Listeyle uyumsuz onaylı istekler</h3><span class="badge danger">${d.conflicts.length}</span></div>
       <div class="list">${d.conflicts.map((c) => html`<div class="list-row"><span class="rq-sw k-${c.kind}">${RQ_KIND[c.kind].s}</span><div class="grow"><div class="lr-t">${rqName(c.name)}</div><div class="lr-s">${rqShort(c.date)} ${rqDow(c.date)} · onaylı ${RQ_KIND[c.kind].l.toLocaleLowerCase('tr')} ama listede <b>${c.code}</b> nöbeti var</div></div></div>`)}</div></div>` : ''}

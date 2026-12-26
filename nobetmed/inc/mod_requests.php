@@ -718,7 +718,9 @@ function rq_panel_data(array $p, array $me): array
     $drawLog = [];
     foreach ($draws as $k => $x) $drawLog[] = ['key' => $k, 'date' => explode('|', $k)[0], 'side' => explode('|', $k)[1] ?? ''] + (array)$x;
     usort($drawLog, fn($a, $b) => strcmp((string)($b['at'] ?? ''), (string)($a['at'] ?? '')));
+    $nmx = array_filter(function_exists('nmx_links') ? nmx_links() : [], fn($x) => is_array($x) && !empty($x['bk_key']));
     return [
+        'nmx' => $nmx ? (array_filter($nmx, fn($x) => !empty($x['bk_pend'])) ? 'hemen' : 'onay') : null, // istekler NöbetMatik'e ne zaman gidiyor
         'period' => rq_period_out($p, $me),
         'needs_set' => $needsSet, 'has_roster' => $hasRoster, 'sides' => $outSides, 'people' => $plist,
         'conflicts' => $conflicts, 'draws' => $drawLog, 'days' => $nDays,

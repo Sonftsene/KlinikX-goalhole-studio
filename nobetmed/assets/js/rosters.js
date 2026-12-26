@@ -56,14 +56,14 @@ function renderRosters(view, id) {
   clearInterval(RS.timer);
   RS.timer = setInterval(() => {
     if (!RS.stage || !document.body.contains(RS.stage)) { clearInterval(RS.timer); return; }
-    if (document.visibilityState === 'visible' && S.rosters.some((x) => x.linked)) syncRosters();
+    if (document.visibilityState === 'visible' && S.rosters.some((x) => x.linked || x.live_in)) syncRosters();
   }, 30000);
 }
 
 // Google tablosu değişince her sayfada en geç 1 dakikada görünsün; uygulamaya geri dönülünce hemen denetle
 let _rsAutoAt = 0;
 function rosterAutoSync() {
-  if (!S.me || document.visibilityState !== 'visible' || !(S.rosters || []).some((x) => x.linked)) return;
+  if (!S.me || document.visibilityState !== 'visible' || !(S.rosters || []).some((x) => x.linked || x.live_in)) return;
   if (Date.now() - _rsAutoAt < 20000) return;
   _rsAutoAt = Date.now();
   syncRosters();
@@ -496,7 +496,7 @@ async function nmxOpen(r) {
   const draw = (token) => {
     const L = d.link;
     setHTML(box(), html`<h3 style="font-size:14px;margin:0">NöbetMatik → dupcii</h3>
-      <p class="small muted">NöbetMatik PRO’da hazırlanan liste, oradaki <b>“⇪ dupcii'ye aktar”</b> düğmesiyle doğrudan bu listeye gelir: listenin o ayının yeni sürümü olur, nöbetler okunur, duyuru ve bildirimler elle yüklemedeki gibi çıkar.</p>
+      <p class="small muted">NöbetMatik PRO’da hazırlanan liste, oradaki <b>“⇪ dupcii'ye aktar”</b> düğmesiyle doğrudan bu listeye gelir: ilk gönderimde duyuru çıkar. Sonraki değişikliklerde yalnız <b>nöbeti değişen kişilere</b> bildirim gider.</p>
       ${r.linked ? html`<div class="mk-box small" data-nmx-gs>${icon('table', 'sm')}<span>Bu liste <b>Google E-Tablolar’a bağlı</b>. NöbetMatik’ten gönderdiğiniz ay bundan sonra NöbetMatik’ten gelir ve tablodaki aynı ay kullanılmaz; göndermediğiniz aylar tablodan gelmeye devam eder. İstediğiniz an listede “Bu ayı E-Tablolar’dan al” ile geri dönersiniz.</span></div>` : ''}
       ${L ? html`
         ${copyRow('dupcii adresi', d.url, 'nmxUrl')}
@@ -509,6 +509,7 @@ async function nmxOpen(r) {
             <p class="tiny muted">Bu listede dupcii’de <b>kabul edilen nöbet değişimleri ve devirler</b> (ekstra nöbet devri dahil) ve <b>onaylanan nöbet istekleri</b> (boşluk, yıllık izin) NöbetMatik’e hemen bildirilir; iptal edilir ya da onay geri alınırsa o da gider. İsteklerin gerekçe ve notu gönderilmez. Bunun için NöbetMatik’in bu servis için verdiği anahtarı girin.</p>
             <div class="field"><label for="nmxBkUrl">NöbetMatik adresi</label><input class="input mono" id="nmxBkUrl" style="font-size:12px" value="${L.back ? L.back.url : L.back_default}"></div>
             <div class="field"><label for="nmxBkKey">NöbetMatik anahtarı</label><input class="input mono" id="nmxBkKey" type="password" autocomplete="off" style="font-size:12px" placeholder="${L.back && L.back.last4 ? '•••• ' + L.back.last4 + ' (değiştirmek için yenisini yazın)' : 'NöbetMatik’in verdiği anahtar'}"></div>
+            <label class="row" style="gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="nmxBkPend" ${L.back && L.back.pend ? raw('checked') : ''} style="margin-top:3px"><span class="small"><b>İstekleri onay beklemeden gönder</b><br><span class="tiny muted">Kapalıyken istek, siz dupcii’de onaylayınca gider. Açıkken kişi kaydeder kaydetmez gider; reddederseniz geri çekilir.</span></span></label>
             ${L.back && L.back.last_at ? html`<div class="small ${L.back.last_ok ? '' : 'text-danger'}" data-nmx-backlast>${L.back.last_ok ? icon('checkCircle', 'sm') : icon('alert', 'sm')} ${fmtDateTime(L.back.last_at)} · ${L.back.last_msg || ''}</div>` : ''}
             <div class="row wrap" style="gap:8px;justify-content:space-between">
               ${L.back ? html`<button type="button" class="btn ghost sm" data-nmx-bkoff>Kapat</button>` : html`<span></span>`}
@@ -527,7 +528,7 @@ async function nmxOpen(r) {
     }));
     const on = (sel, fn) => { const b = box().querySelector(sel); if (b) b.addEventListener('click', () => busy(b, fn)); };
     on('[data-nmx-bksave]', async () => {
-      try { const x = await api('rosters.nmx.back', { id: r.id, url: box().querySelector('#nmxBkUrl').value.trim(), key: box().querySelector('#nmxBkKey').value.trim() }); d.link = x.link; draw(token); toast('Geri bildirim kaydedildi'); } catch (e) { toast(e.message, 'err'); }
+      try { const x = await api('rosters.nmx.back', { id: r.id, url: box().querySelector('#nmxBkUrl').value.trim(), key: box().querySelector('#nmxBkKey').value.trim(), pend: box().querySelector('#nmxBkPend').checked }); d.link = x.link; draw(token); toast('Geri bildirim kaydedildi'); } catch (e) { toast(e.message, 'err'); }
     });
     on('[data-nmx-bktest]', async () => {
       try { const x = await api('rosters.nmx.test', { id: r.id }); d.link = x.link; draw(token); toast(x.ok_send ? 'NöbetMatik deneme bildirimini aldı' : x.message, x.ok_send ? 'ok' : 'err'); } catch (e) { toast(e.message, 'err'); }

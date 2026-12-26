@@ -1680,6 +1680,7 @@ function roster_out(array $r): array
         'tab_months' => $lm ? $lm['months'] : null, // bağlı listede ay sekmeleri (güncel ay ilk)
         'tab_pinned' => $lm ? $lm['pinned'] : false,
         'linked' => !empty($r['src_on']),
+        'live_in' => function_exists('nmo_from') && (bool)array_filter(nmo_from($r), fn($m) => $m >= date('Y-m')), // NöbetMatik'ten geliyor: açık ekranlar kendini yeniler
         'tab' => !empty($r['src_on']) ? ($r['src_tabname'] ?? null) : null,
         'sync_at' => !empty($r['src_on']) ? ($r['src_sync_at'] ?? null) : null,
         'sync_status' => !empty($r['src_on']) ? ($r['src_status'] ?? null) : null,
@@ -1776,7 +1777,8 @@ function a_rosters_upload(): void
  * Yüklenmiş dosyayı listenin yeni sürümü yapar (duyuru ve e-posta dahil). Elle yükleme ve NöbetMatik gönderimi (inc/mod_nobetmatik.php)
  * aynı yolu kullanır (4.66.9). Aynı dosya zaten güncel sürümse ['dup' => true] döner, dosya silinir.
  */
-function roster_upload_apply(int $id, int $attId, array $me, string $ym, bool $primary): array
+/** $update: canlı gelen güncelleme (NöbetMatik) — duyuru ve herkese bildirim yenilenmez, günlüğe yazılmaz */
+function roster_upload_apply(int $id, int $attId, array $me, string $ym, bool $primary, bool $update = false): array
 {
     // Aynı dosya tekrar yüklendiyse yeni sürüm, duyuru ve bildirim oluşturma
     $new = one('SELECT stored_name, size FROM attachments WHERE id = ?', [$attId]);
@@ -1799,6 +1801,7 @@ function roster_upload_apply(int $id, int $attId, array $me, string $ym, bool $p
         if ($primary || $per === '') q('UPDATE rosters SET period = ? WHERE id = ?', [$ym, $id]);
     }
     $roster = one('SELECT * FROM rosters WHERE id = ?', [$id]);
+    if ($update) return ['roster' => roster_out($roster), 'post_id' => null, 'mailed' => 0];
     audit($me, 'roster.upload', $roster['name'], ($ym !== '' ? rm_label($ym) . ' · ' : '') . (string)val('SELECT orig_name FROM attachments WHERE id = ?', [$attId]));
     $postId = null;
     if (setting('auto_post_roster', '1') === '1') {
