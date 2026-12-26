@@ -152,7 +152,7 @@ step('modüller: hastanede istekler+rehber kapalı, birim rehberi açtı (devral
 await apiCall(SA.p, 'sa.modules.save', { kind: 'tenant', id: sa.tid, modules: { nobet: 'inherit', rehber: 'inherit' } });
 await apiCall(SA.p, 'sa.modules.save', { kind: 'hospital', id: sa.hid, modules: { istekler: 'on', rehber: 'on' } });
 const am3 = await rebootS(A.p);
-if (Object.entries(am3.mods).some(([k, v]) => !v && !['doz', 'hesap', 'karar', 'akademi', 'kangazi'].includes(k))) // klinik araçlar başlangıçta kapalı
+if (Object.entries(am3.mods).some(([k, v]) => !v && !['doz', 'hesap', 'karar', 'akademi', 'kangazi', 'atlas'].includes(k))) // klinik araçlar başlangıçta kapalı
   fail('modüller geri açılmadı: ' + JSON.stringify(am3.mods));
 // Rolü kaldır → Elif temel yetkiye döner
 await A.p.goto(BASE + '#/yonetim/roller');

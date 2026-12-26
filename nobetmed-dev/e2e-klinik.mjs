@@ -289,7 +289,7 @@ b = await rebootS(A.p);
 if (b.mods.hesap !== true || b.perm.hesap !== 'manage') fail('hesap açılınca: ' + JSON.stringify([b.mods.hesap, b.perm.hesap]));
 await A.p.goto(BASE + '#/klinik/hesap');
 await A.p.reload();
-await A.p.locator('#khSide .kh-list').waitFor();
+await A.p.locator('#khSide .kh-list').first().waitFor();
 if ((await A.p.locator('#khSide .kh-pick').count()) < 80) fail('hesaplayıcı listesi eksik: ' + await A.p.locator('#khSide .kh-pick').count());
 await A.p.locator('[data-input=kh-q]').pressSequentially('egfr');
 await A.p.waitForTimeout(200);
@@ -881,7 +881,7 @@ step('Kan Gazı görüntüden okuma: yalnız sistem yöneticisi açar, anahtar �
 
 // Temizlik: sonraki testler için aracı genelde kapat
 await A.p.goto(BASE + '#/');
-await apiCall(SA.p, 'sa.modules.save', { kind: 'all', id: 0, modules: { doz: 'off', hesap: 'off', karar: 'off', akademi: 'off', kangazi: 'off' } });
+await apiCall(SA.p, 'sa.modules.save', { kind: 'all', id: 0, modules: { doz: 'off', hesap: 'off', karar: 'off', akademi: 'off', kangazi: 'off', atlas: 'off' } });
 await A.p.waitForTimeout(500);
 b = await rebootS(A.p).catch(async () => { await A.p.waitForLoadState(); return rebootS(A.p); }); // kapanınca açık sayfa yönlenebilir
 if (b.mods.doz !== false || b.mods.hesap !== false || b.mods.karar !== false || b.mods.akademi !== false || b.mods.kangazi !== false) fail('genelde kapatınca kapanmadı');

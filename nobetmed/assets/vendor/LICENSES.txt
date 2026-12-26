@@ -5,3 +5,5 @@
 - mammoth 1.8.0 (BSD-2-Clause) — Word .docx görüntüleme
 - qrcode-generator 1.4.4 (MIT) — davet QR kodu
 - jsQR 1.4.0 (Apache-2.0) — telefonda QR kod okuma (bilgisayara giriş)
+- three.js r159 (MIT) — 3B görüntüleme (Damar & Enjeksiyon)
+- atlas3d-1.js — 3B anatomi modeli: Z-Anatomy (z-anatomy.com) / BodyParts3D (© DBCLS), CC BY-SA 4.0 (@authorod/svitylo-3d-anatomy-data paketinden). Uyarlama: parça seçimi, sadeleştirme, bir bölgede düz yama, sıkıştırma; uyarlanan dosya da CC BY-SA 4.0 ile paylaşılır.

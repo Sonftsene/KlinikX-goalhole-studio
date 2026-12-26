@@ -18,9 +18,9 @@
 declare(strict_types=1);
 
 /** Araçlar: anahtar = modül anahtarı (NM_MODULES) */
-const KX_TOOLS = ['doz' => 'Doz Hesaplama', 'hesap' => 'Hesaplayıcılar', 'karar' => 'Karar Rehberi', 'akademi' => 'Akademi', 'kangazi' => 'Kan Gazı'];
+const KX_TOOLS = ['doz' => 'Doz Hesaplama', 'hesap' => 'Hesaplayıcılar', 'karar' => 'Karar Rehberi', 'akademi' => 'Akademi', 'kangazi' => 'Kan Gazı', 'atlas' => 'Damar & Enjeksiyon'];
 /** İçerik kaydı almayan araçlar (yalnız hesap / yorum) */
-const KX_NO_ITEMS = ['kangazi'];
+const KX_NO_ITEMS = ['kangazi', 'atlas'];
 /** Akademi kayıt türleri: alan (ör. Yoğun bakım) › oynatma listesi › video */
 const KX_AK_KINDS = ['area' => 'Alan', 'list' => 'Oynatma listesi', 'video' => 'Video'];
 /** Karar Rehberi kaydının bölümleri: anahtar => başlık (her biri satır listesi) */

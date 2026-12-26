@@ -24,6 +24,13 @@ Bu dosya, önceki geliştirme sohbetinin özetidir. Yeni oturumda önce bunu, so
 
 ## Durum
 
+- **5.14.0 (2026-12-26): Klinik Araçlar › Damar & Enjeksiyon** (`#/klinik/atlas`, modül `atlas`, başlangıçta KAPALI; sistem yöneticisi açar).
+  - Kod: `assets/js/klinik-atlas.js` (önek `DE`/`de`; `ka` öneki Akademi'nin), stil `klinik.css` › `.de-*`. Ana sayfa düğmesi ayrı kart: `atlas` (yeri Hesabım › Görünüm › Ana sayfam'dan değişir).
+  - Damar yolu / IM / SC; yaş, yapı ve amaca göre sıra ve değerler `deRows()` içinde. Seçim saklanmaz, gönderilmez; her açılış Erişkin ile başlar.
+  - 3B model Z-Anatomy / BodyParts3D'nin kendi modelidir, biçimi değiştirilmez (kullanıcı kararı: görsel üretme, kaynaktakini kullan; bakılan bölge yakın planda ayrılır). Kaynakta çocuk modeli YOK: çocukta yalnız değerler değişir, ekranda “model erişkin” yazar.
+  - IM / SC bölgeleri modelin kemik noktalarından ölçülen çokgenlerdir (`DE_SITES` üstündeki açıklama). `assets/vendor/` önbelleği sürüm sorgusunu görmez: model dosyası değişirse `atlas3d-1.js` adındaki sayı artırılır.
+  - Tıbbi değerler yayımlanmış kılavuzlardan; klinik uzman onayı YAPILMADI. Test: `e2e-atlas.mjs` (e2e sonrası, aynı sitede).
+
 - **5.12.3 (2026-12-25): E-Tablolar'a bağlı listede NöbetMatik bağlantısı.** Gönderilen ay `nmx_months` ayarına yazılır ({liste: {YYYY-AA}}); `gs_apply_roster` o aya dokunmaz, `gs_linked_months` sekmesini gizler, `roster_out.nmx_months` ayın dosyasını verir. Geri dönüş `rosters.nmx.release`. Tablo sürümleri budanırken / silinirken `nmx_file_ids()` korunur; bağ çözülürken `nmx_before_unlink()` ayları korur. Test: e2e-nobetmatik 7. bölüm.
   - Geçiş: `code` ilk kullanımdan sonra 30 sn aynı yanıtı verir (`code2`), `op=don` aynı adresle yinelenirse sürer, durumsuz eski kodda baştan başlar. Aynı düzeltme karşı tarafın `gecis.php` dosyasında (NöbetMatik'e ayrıca yüklenmeli).
 - **5.12.2 (2026-12-25): yetki denetimi.** Sorumlu, çizelgede liste adı düzeltirken birim yöneticisinin hesap adını değiştiremez (`names.rename`); “Kişi yönetimi” kapatılan birimde sorumlu davet edemez, yönetici de `staff.decide` ile onaylayamaz; duyuru bandı “İçerik ekleme: Yönetir” yetkisine bağlı. Yetki ekranlarında “Yayıncı” yerine “Sorumlu”. Test: `e2e-rol.mjs` (üç rolle yönetici uçları).

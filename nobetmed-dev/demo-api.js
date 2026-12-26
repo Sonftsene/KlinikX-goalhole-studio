@@ -217,6 +217,8 @@
     boot() {
       const u = me();
       const out = { csrf: 'demo', setup_needed: false, me: u ? userOut(u) : null, settings: { org_name: db.settings.org_name, registration: db.settings.registration, brand: brandOut() }, google_client_id: '', upload_max_mb: 0, mail_ready: mailReady(), ...lists() };
+      // Klinik Araçlar'dan yalnız sunucusuz çalışan araç açık
+      out.mods = { doz: false, hesap: false, karar: false, akademi: false, kangazi: false, atlas: true };
       if (u) {
         Object.assign(out.settings, { push_ready: false, shift_codes: db.settings.shift_codes || null, banner: demoBanner(), banner_cfg: demoBannerCfg(), allow_guest: !!db.settings.allow_guest, mail_ready: mailReady(), notify_post: evOn('notify_post') });
         out.counts = counts(u);

@@ -14,12 +14,14 @@
           kartları (erişkin / pediatri), renkli form bölümleri, büyük sonuç kartı ve güvenlik kontrolü; telefona tam uyum.
    5.7.1: İlaç baş harfi kutusu Türkçede uygunsuz iki harf oluşturmaz (Amiodaron → “A”). Kan Gazı: kamera ve galeri ayrı düğme, BE normali −3 … +3.
    5.8.0: Telefonda düzen: liste ↔ ayrıntı ayrı ekran (Listeye dön), alan ipuçları dokununca,
-          formül / kaynak katlanır, Kan Gazı isteğe bağlı grupları katlanır, canlı sonuçta alt sonuç çubuğu. */
+          formül / kaynak katlanır, Kan Gazı isteğe bağlı grupları katlanır, canlı sonuçta alt sonuç çubuğu.
+   5.14.0: Damar & Enjeksiyon (3B vücut: damar yolu, IM, SC; yaşa göre) — klinik-atlas.js; ana sayfada kendi düğmesi. */
 'use strict';
 
 ICON_PATHS.flask = 'M9 3h6 M10 3v6l-5.6 9.7A1.5 1.5 0 0 0 5.7 21h12.6a1.5 1.5 0 0 0 1.3-2.3L14 9V3 M7.2 15h9.6';
 ICON_PATHS.calc = 'M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z M8 7h8 M8 12h1 M12 12h1 M16 12h0 M8 16h1 M12 16h1 M16 16h0';
 ICON_PATHS.drop = 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11Z';
+ICON_PATHS.syringe = 'm18 2 4 4 M17 7l3-3 M19 9 8.7 19.3a2 2 0 0 1-2.8 0L4.7 18a2 2 0 0 1 0-2.8L15 5 M9 11l4 4 M5 19l-3 3 M14 4l6 6';
 ICON_PATHS.compass = 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z m3.5-12.5-2 5-5 2 2-5z';
 
 /** Araçlar: key = modül anahtarı */
@@ -29,6 +31,7 @@ const KX_TOOLS = [
   { key: 'karar', name: 'Karar Rehberi', icon: 'compass', tone: 'amber', desc: 'İlaç ve akış: ne zaman, kaçının, hazırlama, dikkat' },
   { key: 'akademi', name: 'Akademi', icon: 'play', tone: 'rose', desc: 'Eğitim videoları: ventilatör, kan gazı…' },
   { key: 'kangazi', name: 'Kan Gazı', icon: 'drop', tone: 'teal', desc: 'Asit-baz, anyon gap, oksijenasyon, DKA / HHS', noItems: true },
+  { key: 'atlas', name: 'Damar & Enjeksiyon', icon: 'syringe', tone: 'rose', desc: '3B vücutta damar yolu, IM ve SC bölgeleri', noItems: true },
 ];
 const KX_SCOPE = { g: 'Genel', h: 'Hastane', t: 'Birim' };
 const KX_TONE = { g: 'violet', h: 'sky', t: 'teal' };
@@ -40,6 +43,9 @@ function kxTool(k) { return KX_TOOLS.find((t) => t.key === k); }
 ROUTE_MOD.klinik = null;
 NM_EXT.routes.klinik = (view, r) => kxPage(view, r[1] || '', r[2] || '', r[3] || '');
 NM_EXT.homeCards.push({ id: 'klinik', title: 'Klinik Araçlar', icon: 'stethoscope', order: 4, place: 'top', mod: KX_TOOLS.map((t) => t.key), visible: () => kxTools().length > 0, render: (el) => kxHomeCard(el) });
+// Damar & Enjeksiyon'a tek dokunuşla giden düğme: kişi Hesabım › Görünüm › Ana sayfam'dan yerini değiştirir ya da gizler
+NM_EXT.homeCards.push({ id: 'atlas', title: 'Damar & Enjeksiyon düğmesi', icon: 'syringe', order: 3, place: 'top', mod: 'atlas', visible: () => kxTools().some((t) => t.key === 'atlas'),
+  render: (el) => setHTML(el, html`<a class="card de-home" href="#/klinik/atlas"><span class="cat-ico tone-rose" aria-hidden="true">${icon('syringe')}</span><span class="grow" style="min-width:0"><b>Damar & Enjeksiyon</b><span class="small muted ellipsis">Damar yolu · IM · SC</span></span>${icon('chevR', 'sm')}</a>`) });
 Object.assign(NM_EXT.audit, {
   'kx.save': 'Klinik içerik yayımladı', 'kx.suggest': 'Klinik içerik önerdi (onay bekliyor)', 'kx.delete': 'Klinik içeriği kaldırdı', 'kx.withdraw': 'Klinik öneriyi geri çekti',
   'kx.approve': 'Klinik öneriyi onayladı', 'kx.reject': 'Klinik öneriyi reddetti',
@@ -147,6 +153,7 @@ const kxLoadHesap = () => kxLoadScript('klinik-hesap', () => typeof kxHesapMount
 const kxLoadKarar = () => kxLoadScript('klinik-karar', () => typeof kxKararMount === 'function', 'Karar Rehberi');
 const kxLoadAkademi = () => kxLoadScript('klinik-akademi', () => typeof kxAkademiMount === 'function', 'Akademi');
 const kxLoadKg = () => kxLoadScript('klinik-kangazi', () => typeof kxKgMount === 'function', 'Kan Gazı');
+const kxLoadAtlas = () => kxLoadScript('klinik-atlas', () => typeof kxAtlasMount === 'function', 'Damar & Enjeksiyon');
 
 /* ---------------- Araç ekranı ---------------- */
 async function kxPage(view, key, sub, sub2) {
@@ -162,13 +169,14 @@ async function kxPage(view, key, sub, sub2) {
   { const on = $('.kx-tabs a.on'), bar = $('.kx-tabs'); if (on && bar && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = on.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2; }
   kxHit(tool, 'open');
   if (tool === 'doz') return kxDozMount($('#kxBody'));
-  if (tool === 'hesap' || tool === 'karar' || tool === 'akademi' || tool === 'kangazi') {
+  if (tool === 'hesap' || tool === 'karar' || tool === 'akademi' || tool === 'kangazi' || tool === 'atlas') {
     const box = $('#kxBody');
     setHTML(box, html`<div class="card card-pad"><div class="skel" style="height:14px;width:50%"></div></div>`);
-    try { await (tool === 'hesap' ? kxLoadHesap() : tool === 'karar' ? kxLoadKarar() : tool === 'kangazi' ? kxLoadKg() : kxLoadAkademi()); } catch (e) { setHTML(box, html`<div class="card card-pad stack"><p class="small">${e.message}</p><div><button class="btn" data-act="reload">Yenile</button></div></div>`); return; }
+    try { await (tool === 'hesap' ? kxLoadHesap() : tool === 'karar' ? kxLoadKarar() : tool === 'kangazi' ? kxLoadKg() : tool === 'atlas' ? kxLoadAtlas() : kxLoadAkademi()); } catch (e) { setHTML(box, html`<div class="card card-pad stack"><p class="small">${e.message}</p><div><button class="btn" data-act="reload">Yenile</button></div></div>`); return; }
     if ($('#kxBody') !== box) return;
     if (tool === 'akademi') return kxAkademiMount(box, sub, sub2);
     if (tool === 'kangazi') return kxKgMount(box);
+    if (tool === 'atlas') return kxAtlasMount(box);
     return tool === 'hesap' ? kxHesapMount(box, sub) : kxKararMount(box, sub);
   }
 }
@@ -971,8 +979,8 @@ async function kxSaRender(box) {
     <div class="card"><div class="card-head"><h3>${icon('stethoscope', 'sm')} Araçlar</h3><button class="btn sm" data-act="kxs-mods">${icon('sliders', 'sm')}<span>Tüm birimlerde aç / kapat</span></button></div>
       <div class="list">${r.tools.map((t) => html`<div class="list-row"><span class="cat-ico sm tone-${(kxTool(t.key) || {}).tone || 'violet'}">${icon((kxTool(t.key) || {}).icon || 'flask')}</span>
         <div class="grow"><div class="lr-t">${t.name} <span class="badge ${t.on_all ? 'success' : ''}">${t.on_all ? 'Tüm birimlerde açık' : 'Genelde kapalı'}</span></div>
-          <div class="lr-s">${t.key === 'kangazi' ? html`İçerik kaydı yok; yorum tarayıcıda yapılır. Görüntüden okuma: <b>${r.kg && r.kg.ocr_on ? 'açık' : 'kapalı'}</b>.` : html`Yayındaki içerik: genel ${cnt(t.key, 'g')} · hastane ${cnt(t.key, 'h')} · birim ${cnt(t.key, 't')}.`} Hastane ya da birim bazında açmak için Birimler sekmesinde “Modüller”.</div></div>
-        ${t.key === 'kangazi' ? html`<button class="btn sm" data-act="kxs-kg">${icon('camera', 'sm')}<span>Görüntüden okuma</span></button>` : html`<button class="btn sm" data-act="kxs-gen" data-t="${t.key}">${icon('list', 'sm')}<span>${t.key === 'hesap' ? 'Genel notlar' : 'Genel içerik'}</span></button>`}</div>`)}</div></div>
+          <div class="lr-s">${t.key === 'kangazi' ? html`İçerik kaydı yok; yorum tarayıcıda yapılır. Görüntüden okuma: <b>${r.kg && r.kg.ocr_on ? 'açık' : 'kapalı'}</b>.` : t.key === 'atlas' ? 'İçerik kaydı yok; seçimler kaydedilmez.' : html`Yayındaki içerik: genel ${cnt(t.key, 'g')} · hastane ${cnt(t.key, 'h')} · birim ${cnt(t.key, 't')}.`} Hastane ya da birim bazında açmak için Birimler sekmesinde “Modüller”.</div></div>
+        ${t.key === 'kangazi' ? html`<button class="btn sm" data-act="kxs-kg">${icon('camera', 'sm')}<span>Görüntüden okuma</span></button>` : t.key === 'atlas' ? '' : html`<button class="btn sm" data-act="kxs-gen" data-t="${t.key}">${icon('list', 'sm')}<span>${t.key === 'hesap' ? 'Genel notlar' : 'Genel içerik'}</span></button>`}</div>`)}</div></div>
     <div class="card card-pad stack" id="kxsCfg"></div>
     <div class="card card-pad stack" id="kxsStats"></div></div>`);
   kxsCfgRender();

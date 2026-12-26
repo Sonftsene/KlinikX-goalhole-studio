@@ -34,12 +34,13 @@ const NM_MODULES = [
     'karar' => ['Karar Rehberi', 'Klinik Araçlar: ilaç ve akış kayıtları (ne zaman, kaçının, hazırlama, dikkat, izlem); genel / hastane / birim içerik, kurum notu ve değişikliği', null],
     'akademi' => ['Akademi', 'Klinik Araçlar: eğitim videoları (YouTube bağlantısı) alan › oynatma listesi › video; genel / hastane / birim içerik, izleme takibi bu cihazda', null],
     'kangazi' => ['Kan Gazı', 'Klinik Araçlar: kan gazı yorumu (asit-baz, kompanzasyon, anyon gap, oksijenasyon, DKA / HHS); hesap tarayıcıda, kaydedilmez. Görüntüden okumayı yalnız sistem yöneticisi açar', null],
+    'atlas' => ['Damar & Enjeksiyon', 'Klinik Araçlar: 3B vücut üzerinde damar yolu, IM ve SC bölgeleri; yaşa göre iğne, açı ve hacim. Seçimler kaydedilmez', null],
 ];
 
 /** Yerleşik olarak kapalı başlayan modüller (çok birimli kurulumda sistem yöneticisi açar) */
-const NM_MODULES_OFF = ['doz', 'hesap', 'karar', 'akademi', 'kangazi'];
+const NM_MODULES_OFF = ['doz', 'hesap', 'karar', 'akademi', 'kangazi', 'atlas'];
 /** Abonelik paketinden bağımsız modüller: ücretli üyelik kararı verilene kadar Klinik Araçlar pakete bağlı değil */
-const NM_MODULES_FREE = ['doz', 'hesap', 'karar', 'akademi', 'kangazi', 'sorun', 'nmgecis'];
+const NM_MODULES_FREE = ['doz', 'hesap', 'karar', 'akademi', 'kangazi', 'atlas', 'sorun', 'nmgecis'];
 
 /** Modülün yerleşik durumu (hiç ayar yokken) */
 function nm_mod_builtin(string $m): bool
