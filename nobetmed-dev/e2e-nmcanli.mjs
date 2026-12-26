@@ -53,7 +53,7 @@ try {
   await N.route('**/*', async (rt) => {
     const q = rt.request(), u = new URL(q.url()); const js = (o, st = 200) => rt.fulfill({ status: st, contentType: 'application/json', body: JSON.stringify(o) });
     if (u.host !== 'nm.test') return rt.abort();
-    if (u.pathname === '/') return rt.fulfill({ contentType: 'text/html', body: fs.readFileSync(NMHTML, 'utf8').replace(/<\/body>(?![\s\S]*<\/body>)/, '<script src="dupcii-canli.js?v=1"></script></body>') });
+    if (u.pathname === '/') return rt.fulfill({ contentType: 'text/html', body: fs.readFileSync(NMHTML, 'utf8').replace(/<\/body>(?![\s\S]*<\/body>)/, '<script src="dupcii-canli.js?v=2"></script></body>') });
     if (u.pathname === '/dupcii-canli.js') return rt.fulfill({ contentType: 'text/javascript', body: EK });
     if (!u.pathname.endsWith('api.php')) return rt.abort();
     const a = u.searchParams.get('action'), b = q.postDataJSON && q.method() === 'POST' ? JSON.parse(q.postData() || '{}') : {};
@@ -123,8 +123,12 @@ try {
   await new Promise((r) => setTimeout(r, 20500)); await api('req.periods');
   ok(await bekle(() => gelen.filter((x) => x.action === 'request').length === 2), 'onaylanan iki istek ilk işlemde yeniden denenip ulaştı', gelen);
   ok(!JSON.stringify(gelen).includes('gizli'), 'istek notu gönderilmedi');
-  ok(await bekle(() => N.evaluate((d) => state.preferences.p2 && state.preferences.p2[d] === 'ISTEK', bos), 45000), '“nöbet istemiyor” takvime kendiliğinden işlendi');
-  ok(await N.evaluate((d) => !!SHIFTS[state.schedule.p2[d]], dolu) && olay.find((e) => e.data.type === 'leave').status === 'pending', 'nöbeti olan güne yıllık izin sorumluyu bekliyor');
+  const bant = () => N.evaluate(() => { const b = document.getElementById('extBanner'); return !b.classList.contains('hidden') && b.textContent; });
+  ok(/2 değişim\/istek bekliyor/.test(await bekle(bant, 30000)), 'istekler NöbetMatik’te beklemede göründü', await bant());
+  await N.waitForTimeout(23000); // bir tur daha sorulsun
+  ok(olay.every((e) => e.status === 'pending') && await N.evaluate(([a, b]) => !(state.preferences.p2 || {})[a] && !(state.preferences.p2 || {})[b], [bos, dolu]), 'hiçbiri takvime kendiliğinden eklenmedi');
+  await N.evaluate((id) => applyExtEvents([id]), olay.find((e) => e.data.type !== 'leave').id);
+  ok(await N.evaluate((d) => state.preferences.p2[d] === 'ISTEK', bos) && olay.filter((e) => e.status === 'pending').length === 1, 'sorumlu “Takvime işle” deyince yalnız o istek işlendi');
   // geri çek + yeniden onayla: yeni numarayla gider
   await api('req.decide', { ids: [+r1], status: 'pending' }); ok(await bekle(() => gelen.some((x) => x.action === 'request_cancelled')), 'onayı geri alınan istek geri çekildi');
   await api('req.decide', { ids: [+r1], status: 'approved' });

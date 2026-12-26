@@ -7,17 +7,17 @@ Bu ek **uzmanhemsire.com.tr (NöbetMatik)** tarafına kurulur. dupcii tarafı 5.
 2. `dupcii-canli.js` dosyasını `index.html` ile **aynı klasöre** yükle.
 3. `index.html` dosyasının en sonunda, `</body>` satırının hemen üstüne ekle:
    ```html
-   <script src="dupcii-canli.js?v=1"></script>
+   <script src="dupcii-canli.js?v=2"></script>
    ```
-   Ana betikten sonra gelmelidir. NöbetMatik'in `index.html` dosyası sonradan yenilenirse bu satır korunmalıdır.
+   Ana betikten sonra gelmelidir. Daha önce `?v=1` kurduysan dosyayı değiştir ve satırı `?v=2` yap. NöbetMatik'in `index.html` dosyası sonradan yenilenirse bu satır korunmalıdır.
 4. Sayfayı yenile. Çizelge'de ilgili ay açıkken bir kez **⇪ dupcii'ye aktar**'a bas. Yanında **🟢 dupcii canlı** görünür.
 
 ## Nasıl çalışır
 - **Liste:** Bir ay ilk kez elle aktarılır (yarım taslak ekibe gitmesin). Sonra her değişiklik kaydedilir ve birkaç saniye içinde dupcii'ye gider. Rozete basınca o ay için kapanır.
 - Nöbetlerin yarıdan fazlası birden silinirse kendiliğinden gitmez; rozet uyarır.
 - Ay dupcii'de elle değiştirildiyse üstüne yazılmaz; yeniden "dupcii'ye aktar" gerekir.
-- **İstekler:** 20 saniyede bir sorulur, takvime kendiliğinden işlenir. O gün nöbeti olan kişinin yıllık izni ve nöbet değişimleri üstteki bantta sorumluyu bekler.
-- Sayfanın açık ve görünür olması gerekir. Kapalıyken gelen istekler sunucuda bekler, sayfa açılınca işlenir.
+- **İstekler:** 20 saniyede bir sorulur ve **beklemede** görünür. Hiçbir istek ya da değişim listeye kendiliğinden eklenmez; sorumlu “Takvime işle” deyince işlenir.
+- Sayfanın açık ve görünür olması gerekir. Kapalıyken gelen istekler sunucuda bekler, sayfa açılınca görünür.
 
 ## Denetim (deneme hesabı, uydurma liste)
 - [ ] Bir ay aktarılıp bir hücre değiştirilince dupcii'de aynı hücre değişiyor

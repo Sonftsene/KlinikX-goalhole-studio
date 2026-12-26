@@ -310,10 +310,13 @@ const yd = td > 1 ? td - 1 : null;
 const MN = ['OCAK', 'ŞUBAT', 'MART', 'NİSAN', 'MAYIS', 'HAZİRAN', 'TEMMUZ', 'AĞUSTOS', 'EYLÜL', 'EKİM', 'KASIM', 'ARALIK'];
 // e2e-features book(3) ile aynı içerik + bugünün ve dünün nöbetleri
 const P1 = { 'Elif Yılmaz': { 1: '8 16', 5: '16 8', 7: '8 16', 8: '8 8', 10: '8 8', 12: '16 8', 13: '8 8' }, 'Burak Demir': { 1: '8 16', 3: '8 8', 5: '16 8', 10: '8 16', 13: '8 8' }, 'Ayşe Kaya': { 2: '8 8', 5: '8 16', 13: '8 8' }, 'Deniz Şahin': { 4: '8 8', 9: '8 8' } };
-const P0 = { 'Elif Yılmaz': { 26: '8 8', 28: '8 16', 30: '8 8', [td]: '8 8' }, 'Burak Demir': { 27: '8 8', 29: '8 16', [td]: '16 8' }, 'Ayşe Kaya': { 26: '8 16' }, 'Deniz Şahin': { 25: '8 8', [td]: '8 8' } };
-if (yd) { P0['Ayşe Kaya'][yd] = '8 8'; P0['Elif Yılmaz'][yd] = '8 16'; }
+const P0 = { 'Elif Yılmaz': { 26: '8 8', 28: '8 16', 30: '8 8' }, 'Burak Demir': { 27: '8 8', 29: '8 16' }, 'Ayşe Kaya': { 26: '8 16' }, 'Deniz Şahin': { 25: '8 8' } };
 const P2 = { 'Kemal Bulut': { 5: '8 8', 13: '16 8' }, 'Merve Kaplan': { 6: '8 8' } };
-const P20 = { 'Kemal Bulut': { 26: '8 8', [td]: '8 8' } };
+const P20 = { 'Kemal Bulut': { 26: '8 8' } };
+// Sabit günler (25-30) bugüne ya da düne denk gelirse önce silinir; yoksa ayın 26'sında test fazladan nöbetçi görür
+for (const g of [P0, P20]) for (const k of Object.values(g)) for (const d of [td, yd]) if (d) delete k[d];
+Object.entries({ 'Elif Yılmaz': '8 8', 'Burak Demir': '16 8', 'Deniz Şahin': '8 8', 'Kemal Bulut': '8 8' }).forEach(([ad, c]) => { (P0[ad] || P20[ad])[td] = c; });
+if (yd) { P0['Ayşe Kaya'][yd] = '8 8'; P0['Elif Yılmaz'][yd] = '8 16'; }
 const b64 = await a.evaluate(async ([ym0, ym1, MN, P0, P1, P2, P20]) => {
   await loadVendor('exceljs');
   const wb = new ExcelJS.Workbook();

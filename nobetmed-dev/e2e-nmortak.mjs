@@ -162,6 +162,8 @@ try {
   ok(/^410/.test(await err(Q, 'nmg.fast')) && !(await Q.evaluate(() => !!S.me)), 'kanıtsız e-posta: kod olmadan girilemiyor');
   // Sahte e-posta sunucusu: kod gerçekten kutuya gidiyor mu
   const mdir = path.join(OUT, 'ortak-mail'), mp = PORT + 1000;
+  // Çok birimlide yerel adres ve farklı port engellidir; site sahibinin izin dosyası (KURULUM.md) test boyunca konur
+  const yerel = path.join(SITE, 'data', '.smtp-yerel'), yerelVar = fs.existsSync(yerel); fs.writeFileSync(yerel, ''); process.on('exit', () => { if (!yerelVar) fs.rmSync(yerel, { force: true }); });
   const smtp = spawn('python3', [path.join(path.dirname(fileURLToPath(import.meta.url)), 'fake-smtp.py'), String(mp), mdir, 'bildirim@ornek.com', 'SmtpSifre1'], { stdio: 'ignore' }); await new Promise((r) => setTimeout(r, 900));
   php(`foreach (['mail_on' => '1', 'mail_from' => 'bildirim@ornek.com', 'mail_from_name' => 'dupcii', 'mail_host' => '127.0.0.1', 'mail_port' => '${mp}', 'mail_secure' => 'none', 'mail_user' => 'bildirim@ornek.com', 'mail_pass' => 'SmtpSifre1'] as $k => $v) set_setting($k, $v);`, php(`$x = array_values(array_filter(nm_tenants(), fn($t) => (int)$t['is_default'] === 1)); echo ($x[0] ?? nm_tenants()[0])['tkey'];`, t1).trim());
   const kutu = async (to) => { for (let i = 0; i < 60; i++) { const f = fs.existsSync(mdir) ? fs.readdirSync(mdir).filter((x) => x.endsWith('-' + to + '.eml')).sort().pop() : null; if (f) { const m = [...fs.readFileSync(path.join(mdir, f), 'utf8').matchAll(/base64\r?\n\r?\n([A-Za-z0-9+/=\r\n]+)/g)].map((x) => Buffer.from(x[1].replace(/\s+/g, ''), 'base64').toString('utf8')).join(' ').match(/kodunuz: (\d{6})/i); if (m) return m[1]; } await new Promise((r) => setTimeout(r, 250)); } throw new Error('kod e-postası gelmedi: ' + to); };

@@ -1,23 +1,23 @@
 /* NöbetMatik PRO eki: dupcii ile canlı çalışma (dupcii 5.15.0)
  *
  * 1) NöbetMatik → dupcii: bir ay bir kez "dupcii'ye aktar" ile gönderildikten sonra o aydaki her değişiklik kaydedilince kendiliğinden gider.
- * 2) dupcii → NöbetMatik: gelen nöbet istekleri 20 saniyede bir sorulur ve takvime kendiliğinden işlenir.
- *    Kişinin o gün nöbeti varsa yıllık izin KENDİLİĞİNDEN işlenmez (nöbet boş kalmasın): üstteki bantta sorumluyu bekler. Değişimler de bantta bekler.
+ * 2) dupcii → NöbetMatik: gelen nöbet istekleri 20 saniyede bir sorulur, üstteki bantta BEKLEMEDE durur.
+ *    Hiçbir istek ya da değişim takvime kendiliğinden işlenmez; sorumlu "Takvime işle" deyince işlenir.
  *
- * Sunucuda değişiklik gerekmez; sayfanın var olan işlevlerini ve uçlarını (dupcii_push, ext_events, ext_event_mark) kullanır.
- * Kurulum: index.html'de ana betikten SONRA, </body> öncesine:  <script src="dupcii-canli.js?v=1"></script>
+ * Sunucuda değişiklik gerekmez; sayfanın var olan işlevlerini ve uçlarını (dupcii_push, ext_events) kullanır.
+ * Kurulum: index.html'de ana betikten SONRA, </body> öncesine:  <script src="dupcii-canli.js?v=2"></script>
  */
 (function () {
   'use strict';
-  const GEREKLI = ['apiCall', 'saveState', 'switchService', 'onPeriodChange', 'buildDupciiXlsx', 'blobToBase64', 'loadDupciiConn', 'loadExt', 'applyExtEvents', 'renderExtBanner', 'renderExtBox',
-    'dupciiCellText', 'getDaysInMonth', 'getPeriodKey', 'periodStr', 'nameKeyJs', 'getActiveServiceName', 'normalizeRole', 'isEmployee', 'ortakKilit', 'showToast'];
+  const GEREKLI = ['apiCall', 'saveState', 'switchService', 'onPeriodChange', 'buildDupciiXlsx', 'blobToBase64', 'loadDupciiConn', 'renderExtBanner', 'renderExtBox',
+    'dupciiCellText', 'getDaysInMonth', 'periodStr', 'getActiveServiceName', 'normalizeRole', 'isEmployee', 'ortakKilit', 'showToast'];
   const eksik = GEREKLI.filter((f) => typeof window[f] !== 'function');
   if (eksik.length) { console.warn('[dupcii-canli] çalışmadı, bulunamayan işlevler:', eksik.join(', ')); return; }
 
   const BEKLE = 5000;       // son değişiklikten sonra (ms)
   const SOR = 20000;        // istekleri sorma aralığı (ms)
   const kuyruk = new Map(); // 'servis|YYYY-AA' → hazır gönderim
-  let zaman = null, gonderiyor = false, hata = '', deneme = 0, sonEl = 0, istekSuruyor = false, olcum = null;
+  let zaman = null, gonderiyor = false, hata = '', deneme = 0, islem = 0, istekSuruyor = false, olcum = null;
 
   const anahtar = () => state.activeService + '|' + periodStr(state.year, state.month);
   // Canlı aylar hesapla birlikte saklanır (başka cihazda da geçerli); son gönderilenin özeti yalnız bu cihazda durur
@@ -95,6 +95,7 @@
   sar('onPeriodChange', yakala, () => { olcum = setTimeout(yakala, 400); });
   const cagir = window.apiCall;
   window.apiCall = async function (eylem, govde) {
+    if (eylem === 'ext_event_mark') islem++;
     const o = eylem === 'dupcii_push' && govde && !/_canli\.xlsx$/.test(govde.filename || '') ? ozet() : null, k0 = o ? anahtar() : '';
     const r = await cagir.apply(this, arguments);
     if (o && k0 === govde.srv + '|' + govde.period) { // elle aktarım başarılı: ay artık canlı
@@ -126,35 +127,22 @@
   }
 
   /* ---- dupcii'den gelen istekler ---- */
-  function kendiliginden(e) {
-    const d = e.data || {};
-    if (e.status !== 'pending' || d.kind !== 'request' || !d.period || !state.services[e.srv]) return false;
-    if (e.action === 'cancelled' || d.type !== 'leave') return true;
-    const [y, m] = d.period.split('-').map(Number), sv = state.services[e.srv], burada = e.srv === state.activeService && y === state.year && m - 1 === state.month;
-    const ad = nameKeyJs((d.person || d.from || {}).name), p = (burada ? state.staff : sv.staff || []).find((s) => nameKeyJs(s.name) === ad);
-    const c = burada ? state.schedule : ((sv.periodStore || {})[getPeriodKey(y, m - 1)] || {}).schedule || {};
-    return !(p && SHIFTS[(c[p.id] || {})[d.fromDay]]);
-  }
+  // Hiçbir kayıt kendiliğinden işlenmez: istek de değişim de sorumlu "Takvime işle" / "İşle" diyene kadar bekler. Burada yalnız liste tazelenir.
   async function istekler() {
     if (istekSuruyor || document.visibilityState !== 'visible' || !hazir() || challengeOpen || !extKeys || !Object.keys(extKeys).length) return;
     istekSuruyor = true;
     try {
-      extEvents = (await apiCall('ext_events')).events || [];
+      const i0 = islem, yeni = (await apiCall('ext_events')).events || [];
+      if (i0 !== islem) return; // bu arada sorumlu bir kaydı işledi: eski yanıt ekrana dönmesin
+      const oz = (l) => JSON.stringify(l.map((e) => [e.id, e.status, e.action, e.note]));
+      const degisti = oz(yeni) !== oz(extEvents);
+      extEvents = yeni;
       renderExtBanner();
-      const kural = document.getElementById('tab-rules'); if (kural && !kural.classList.contains('hidden') && document.getElementById('extBox')) renderExtBox();
-      const el = document.activeElement;
-      const mesgul = pendingSave || saveInFlight || distributing || Date.now() - sonEl < 4000 || (el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName));
-      const ids = mesgul ? [] : extEvents.filter(kendiliginden).map((e) => e.id);
-      if (ids.length) {
-        // applyExtEvents onayı ilk satırda, eşzamanlı sorar: yalnız o an "evet" denir
-        const c = window.confirm; let p; window.confirm = () => true;
-        try { p = applyExtEvents(ids); } finally { window.confirm = c; }
-        await p;
-      }
+      // Kutu yalnız değişince çizilir; bir kez gösterilen anahtar ekrandayken dokunulmaz
+      if (degisti && document.getElementById('extBox') && document.getElementById('extBox').innerHTML && !document.getElementById('extKeyOnce')) renderExtBox();
     } catch (e) { /* sonraki turda yeniden */ } finally { istekSuruyor = false; }
   }
 
-  ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach((t) => window.addEventListener(t, () => { sonEl = Date.now(); }, { passive: true, capture: true }));
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { if (kuyruk.size) planla(300); } else istekler(); });
   setInterval(istekler, SOR);
   const ilk = setInterval(() => { if (!appStarted || !unitState) return; clearInterval(ilk); setTimeout(() => { yakala(); istekler(); }, 1500); }, 1000);
