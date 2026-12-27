@@ -141,6 +141,7 @@ step('üye geçici şifreyle girip kendi şifresini belirledi');
 /* 6) Nöbet listesi yükle -> otomatik duyuru + e-posta */
 await a.goto(BASE + '#/nobet');
 await a.setInputFiles('.rs-actions input[data-change=rs-file]', fxMonth('ornek-cizelge-kasim-3-basamak.xlsx'));
+await a.locator('.modal:has(.ntf-box) [data-ok]').click();
 await text(a, 'duyuru yayımlandı');
 await waitMail((m) => m.to === 'elif@ornek.com' && /Nöbet listesi güncellendi/.test(m.subject), 'nöbet listesi e-postası');
 check(!mails().some((x) => x.to === ADMIN_EMAIL && /Nöbet listesi/.test(x.subject)), 'yükleyen kişiye de e-posta gitti');
@@ -194,6 +195,7 @@ await text(m, 'Bildirim tercihiniz kaydedildi');
 const before2 = mails().length;
 await a.goto(BASE + '#/nobet');
 await a.setInputFiles('.rs-actions input[data-change=rs-file]', fxMonth('ornek-cizelge-kasim-2-basamak.xlsx'));
+await a.locator('.modal:has(.ntf-box) [data-ok]').click();
 await text(a, 'duyuru yayımlandı');
 await new Promise((r) => setTimeout(r, 1500));
 check(!mails().slice(before2).some((x) => /Nöbet listesi güncellendi/.test(x.subject)), 'kapalı olay için e-posta gitti');

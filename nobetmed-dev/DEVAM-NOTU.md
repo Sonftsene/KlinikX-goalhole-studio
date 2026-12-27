@@ -154,3 +154,4 @@ Sırada: 5.0 planındaki modüllerin hepsi taşındı. Açık konular: premium k
 
 - **5.16.1:** Damar & Enjeksiyon seçili sekmesi beyaz üstüne beyazdı (cam.css `.seg button.on` ezmesi); `.seg.de-modes button.on`.
 - **5.17.0:** Birim durumu kartı küçüldü (başlık 13 px); şablonda `board_size` (80–140), kartta `--isz` ile CSS zoom.
+- **5.18.0:** `askNotify()` (core.js) → istekte `ntf {push, mail}`; sunucuda `ntf_choice()` / `ntf_roster_on()` (notify.php), sonradan gelen tabloda `gs_ntf_<sid>`. gs_notify_changes artık `notify_roster` ayarına uyar.

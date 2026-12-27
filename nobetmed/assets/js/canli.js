@@ -129,7 +129,10 @@ function lvDrawBand() {
   }
   setHTML(box, h);
 }
-ACT['lv-pub'] = (el) => busy(el, () => lvSetStatus('published'));
+ACT['lv-pub'] = async (el) => {
+  const ntf = await askNotify({ title: lvLabel(LV.ym) + ' yayına alınsın mı?', text: 'Ekip listeyi görür; nöbetler takvimlere işlenir.', ok: 'Yayına al' });
+  if (ntf) busy(el, () => lvSetStatus('published', ntf));
+};
 ACT['lv-unpub'] = async (el) => {
   const ok = await confirmDialog({ title: lvLabel(LV.ym) + ' yayından kaldırılsın mı?', text: 'Ekip bu ayı göremez; bu ayın nöbetleri takvimlerden ve Kim nöbette’den kalkar. Tablo ve değişiklik geçmişi silinmez; yeniden yayına aldığınızda geri gelir.', ok: 'Yayından kaldır', danger: true });
   if (ok) busy(el, () => lvSetStatus('draft'));
@@ -142,13 +145,13 @@ ACT['lv-del'] = async (el) => {
     catch (e) { toast(e.message, 'err'); }
   });
 };
-async function lvSetStatus(st) {
+async function lvSetStatus(st, ntf) {
   try {
-    await api('canli.status', { id: LV.sheet.id, status: st });
+    await api('canli.status', Object.assign({ id: LV.sheet.id, status: st }, ntf ? { ntf: ntfOf(ntf) } : {}));
     LV.status = st;
     const m = LV.months.find((x) => x.ym === LV.ym); if (m) m.status = st;
     lvDrawMonths(); lvDrawBand(); lvBusy(0); lvPull(true);
-    toast(st === 'published' ? 'Liste yayına alındı. Ekip artık görüyor; herkese bildirim gitti.' : 'Liste yayından kaldırıldı. Ekip görmüyor.');
+    toast(st === 'published' ? 'Liste yayına alındı. Ekip artık görüyor' + (ntf && (ntf.push || ntf.mail) ? '; bildirim gitti.' : '; bildirim gitmedi.') : 'Liste yayından kaldırıldı. Ekip görmüyor.');
     if (typeof refreshRosters === 'function') refreshRosters();
   } catch (e) { toast(e.message, 'err'); }
 }

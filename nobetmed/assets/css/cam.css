@@ -913,3 +913,14 @@ div.ph-qr .ph-qr-i{background:var(--surface);color:var(--brand-text,var(--brand)
 @media (min-width:481px){.card.is-board .is-chips{grid-template-columns:repeat(auto-fit,minmax(112px,1fr))}}
 .card.is-board.ul-bsp .is-chips{display:flex;overflow:hidden}
 .card.is-board.ul-bsp .is-chip{flex:none;white-space:nowrap}
+
+/* ================= 5.18.0 ================= */
+.ntf-box{border:1px solid var(--border);border-radius:14px;padding:10px 12px 8px}
+.ntf-h{font-weight:800;font-size:13.5px;margin-bottom:2px}
+.ntf-row{display:flex;align-items:center;gap:10px;padding:9px 0;cursor:pointer;min-height:44px}
+.ntf-row+.ntf-row{border-top:1px solid var(--border)}
+.ntf-row b{display:block;font-size:14px}
+.ntf-row .grow>span{display:block;font-size:12px;color:var(--text-2);line-height:1.35}
+.ntf-row.off{cursor:default;opacity:.6}
+.ntf-ic{flex:none;color:var(--brand-text)}
+.ntf-box p{margin:4px 0 0}

@@ -1398,7 +1398,8 @@ ACT['fl-upload'] = async (el) => {
   const r = rosterById(FL.ctx.rosterId);
   if (!r) { toast('Liste bulunamadı', 'err'); return; }
   const [y, m] = FL.res.ym.split('-').map(Number);
-  if (!(await confirmDialog({ title: 'Listeye yüklensin mi?', text: `“${r.name}” · ${TR_MONTHS[m - 1]} ${y} için oluşturulan Excel yeni sürüm olarak yüklenir; nöbetler takvimlere işlenir. Fotoğrafın kendisi yüklenmez.`, ok: 'Yükle' }))) return;
+  const ntf = await askNotify({ title: 'Listeye yüklensin mi?', text: `“${r.name}” · ${TR_MONTHS[m - 1]} ${y} için oluşturulan Excel yeni sürüm olarak yüklenir; nöbetler takvimlere işlenir. Fotoğrafın kendisi yüklenmez.`, ok: 'Yükle' });
+  if (!ntf) return;
   if (typeof RS !== 'undefined' && RS.busy) { toast('Başka bir yükleme sürüyor; bitince tekrar deneyin. Tablonuz burada duruyor.', 'err'); return; }
   await busy(el, async () => {
     const f = await flXlsx();
@@ -1406,7 +1407,7 @@ ACT['fl-upload'] = async (el) => {
     const ym = FL.res.ym;
     if (FL.m) FL.m.close();
     RS.active = r.id;
-    await uploadRosterFile(f, { ym, fromPhoto: true });
+    await uploadRosterFile(f, { ym, fromPhoto: true, ntf });
   });
 };
 

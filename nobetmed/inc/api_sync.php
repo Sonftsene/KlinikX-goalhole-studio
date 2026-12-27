@@ -91,11 +91,19 @@ function a_gsync_source_save(): void
         $id = insert_id();
         if ($purpose === 'tablo') {
             q("INSERT INTO rosters (name, sort, created_at, kind, src_on, src_tab, src_source) VALUES (?, ?, ?, 'tablo', 1, '*', ?)", [$name, (int)val('SELECT COALESCE(MAX(sort), 0) + 1 FROM rosters'), now(), $id]);
+            gs_ntf_later($id, $me);
         }
         audit($me, 'roster.link', 'Google tablosu eklendi: ' . $name, $purpose === 'tablo' ? 'yalnızca görüntüleme' : 'nöbet listesi');
     }
     out(['id' => $id, 'gs' => gs_admin_out()]);
 }
+
+/** Veri sonradan gelecekse kaydederken verilen bildirim seçimi saklanır; ilk gelen veride uygulanır (gs_ingest_do) */
+function gs_ntf_later(int $sid, array $me): void
+{
+    if ($c = ntf_choice()) set_setting('gs_ntf_' . $sid, (string)json_encode($c + ['by' => (int)$me['id']]));
+}
+function gs_ntf_count(): int { return count($GLOBALS['NM_NTF_TO'] ?? []); }
 
 /** Bu tablodan gelen liste dosyaları (NöbetMatik'ten gönderilen ayların dosyaları hariç) */
 function gs_sheet_files(int $sid): array
@@ -152,8 +160,9 @@ function a_gsync_source_tabs(): void
     foreach (gs_sheet_files((int)$src['id']) as $f) { $old[] = (int)$f['attachment_id']; q('DELETE FROM roster_files WHERE id = ?', [$f['id']]); }
     $res = gs_reprocess(gs_source((int)$src['id']));
     foreach (array_unique($old) as $a) gs_delete_attachment_if_unused($a);
+    if (!$res || !empty($res['pending'])) gs_ntf_later((int)$src['id'], $me);
     audit($me, 'settings.save', 'Görünen sekmeler: ' . $src['name'], $want ? implode(', ', $want) : 'hepsi');
-    out(['gs' => gs_admin_out(), 'result' => $res]);
+    out(['gs' => gs_admin_out(), 'result' => $res, 'notified' => gs_ntf_count()]);
 }
 
 function a_gsync_source_delete(): void
@@ -165,6 +174,7 @@ function a_gsync_source_delete(): void
     q('UPDATE rosters SET src_on = 0, src_source = NULL WHERE src_source = ?', [$src['id']]);
     q('DELETE FROM gs_sources WHERE id = ?', [$src['id']]);
     @unlink(gs_raw_path((int)$src['id']));
+    set_setting('gs_ntf_' . (int)$src['id'], '');
     if ($src['att_id']) gs_delete_attachment_if_unused((int)$src['att_id']);
     audit($me, 'roster.unlink', 'Google tablosu kaldırıldı: ' . $src['name'], 'Listeler ve geçmiş sürümler duruyor');
     out(['gs' => gs_admin_out()]);
@@ -205,7 +215,8 @@ function a_gsync_bind(): void
     q("UPDATE rosters SET src_on = 1, src_tab = ?, src_source = ?, kind = 'nobet' WHERE id = ?", [$kind, (int)$src['id'], $rid]);
     audit($me, 'roster.link', $r['name'], $src['name'] . ' · sekme türü: ' . ($kind === '' ? 'ay adı' : $kind));
     $res = gs_reprocess(gs_source((int)$src['id']), $rid);
-    out(['gs' => gs_admin_out(), 'result' => $res]);
+    if (!$res) gs_ntf_later((int)$src['id'], $me);
+    out(['gs' => gs_admin_out(), 'result' => $res, 'notified' => gs_ntf_count()]);
 }
 
 /** Bir sekme türü için liste oluşturup bağlar */

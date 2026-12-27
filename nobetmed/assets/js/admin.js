@@ -500,7 +500,7 @@ async function drawSettings(body) {
     </div>
 
     <div class="card card-pad stack" data-sec="bildirim">
-      <div><h3 style="font-size:15px">${icon('bell', 'sm')} Hangi durumlarda e-posta gitsin?</h3><p class="small muted">Seçtiğiniz olaylarda ilgili kişilere otomatik e-posta gönderilir. Kişiler Hesabım sayfasından bildirimleri kapatabilir; hatırlatma ve hesap e-postaları her zaman gider.</p></div>
+      <div><h3 style="font-size:15px">${icon('bell', 'sm')} Hangi durumlarda bildirim gitsin?</h3><p class="small muted">Seçtiğiniz olaylarda ilgili kişilere telefon bildirimi ve e-posta gider; kapalıysa ikisi de gitmez. Liste yüklerken ya da tablo sekmesi kaydederken ayrıca sorulur. Kişiler Hesabım sayfasından bildirimleri kapatabilir; hatırlatma ve hesap e-postaları her zaman gider.</p></div>
       ${A.events.map((ev) => SW(ev.key, ev.on, ev.label, ''))}
       <p class="tiny faint">Ayrıca zorunlu okumalarda “Okumayanlara e-posta ile hatırlat” düğmesi ve “Şifremi unuttum” e-postası kullanılabilir.</p>
     </div>
@@ -582,7 +582,7 @@ FORMS.settings = (f) => submitForm(f, async (all) => {
   await saveCodesIfDirty(); await saveSwapRulesIfDirty();
   saveBarOff(f);
   const A = r.admin;
-  Object.assign(S.settings, { banner: r.banner, banner_cfg: r.banner_cfg, allow_guest: A.allow_guest, mail_ready: A.mail_ready, notify_post: A.mail_ready && A.events.some((e) => e.key === 'notify_post' && e.on) });
+  Object.assign(S.settings, { banner: r.banner, banner_cfg: r.banner_cfg, allow_guest: A.allow_guest, mail_ready: A.mail_ready, notify_roster: A.events.some((e) => e.key === 'notify_roster' && e.on), notify_post: A.mail_ready && A.events.some((e) => e.key === 'notify_post' && e.on) });
   if (d.org_name) S.settings.org_name = d.org_name;
   if (d.registration) S.settings.registration = d.registration;
   S.mail_ready = A.mail_ready;

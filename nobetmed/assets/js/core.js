@@ -916,6 +916,32 @@ function confirmDialog({ title, text, ok = 'Onayla', danger = false }) {
   });
 }
 
+/**
+ * Liste kaydedilmeden / yayımlanmadan önce sorulur (5.18.0): telefon bildirimi ve e-posta gitsin mi?
+ * Dönen: {push, mail, root} ya da null (vazgeçildi). Sunucuya ntf olarak gider; ikisi de kapalıysa kimseye haber gitmez.
+ */
+function askNotify({ title, text = '', ok = 'Kaydet', who = 'Ekipteki herkese gider.', extra = '' }) {
+  return new Promise((resolve) => {
+    let done = false;
+    const st = S.settings || {}, on = st.notify_roster !== false;
+    const sw = (k, ic, label, sub, can) => html`<label class="ntf-row ${can ? '' : 'off'}"><span class="ntf-ic">${icon(ic, 'sm')}</span><span class="grow"><b>${label}</b><span>${sub}</span></span>
+      <span class="switch"><input type="checkbox" name="ntf_${k}" ${can && on ? raw('checked') : ''} ${can ? '' : raw('disabled')}><span class="track"></span></span></label>`;
+    const m = openModal({ title, size: 'narrow',
+      body: html`${text ? html`<p class="muted" style="margin:0 0 12px">${text}</p>` : ''}${extra}
+        <div class="ntf-box"><div class="ntf-h">Bildirim gitsin mi?</div>
+          ${sw('push', 'bell', 'Telefon bildirimi', st.push_ready ? who : 'Bu birimde telefon bildirimi kapalı.', !!st.push_ready)}
+          ${sw('mail', 'send', 'E-posta', st.mail_ready ? who : 'Bu birimde e-posta gönderimi kapalı.', !!st.mail_ready)}
+          <p class="tiny muted" data-ntf-note></p></div>`,
+      foot: html`<button class="btn" data-act="close-modal">Vazgeç</button><button class="btn primary" data-ok>${ok}</button>`,
+      onClose: () => { if (!done) resolve(null); } });
+    const val = (k) => m.el.querySelector(`[name=ntf_${k}]`).checked;
+    const note = () => { m.el.querySelector('[data-ntf-note]').textContent = val('push') || val('mail') ? 'Kişinin kendi bildirim tercihi de geçerlidir.' : 'Kimseye telefon bildirimi ya da e-posta gitmez.'; };
+    m.el.querySelector('.ntf-box').addEventListener('change', note); note();
+    m.el.querySelector('[data-ok]').addEventListener('click', () => { const r = { push: val('push'), mail: val('mail'), root: m.el }; done = true; guardGrant(); m.close(); resolve(r); });
+  });
+}
+const ntfOf = (r) => ({ push: r.push, mail: r.mail });
+
 function promptDialog({ title, label, placeholder = '', ok = 'Kaydet', value = '', multiline = false, danger = false, password = false }) {
   return new Promise((resolve) => {
     let done = false;

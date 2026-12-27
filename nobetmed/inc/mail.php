@@ -390,7 +390,7 @@ function notify_post_published(int $postId, int $exceptUserId): int
 
 function notify_roster_updated(array $roster, array $by): int
 {
-    if (!event_on('notify_roster')) return 0;
+    if (!ntf_roster_on()) return 0;
     $users = array_filter(active_users_sql(), fn($u) => (int)$u['id'] !== (int)$by['id']);
     return notify_users($users, 'roster', 'Nöbet listesi güncellendi: ' . $roster['name'], $by['name'] . ' yeni listeyi yükledi.', '#/nobet/' . (int)$roster['id'], [
         'subject' => 'Nöbet listesi güncellendi: ' . $roster['name'],

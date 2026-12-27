@@ -180,6 +180,7 @@ try {
   const beforePub = (await apiCall(m, 'shifts.day', { date: `${next}-02` })).groups.length;
   check(beforePub === 0, 'taslaktaki nöbet takvime işlenmedi');
   await a.click('[data-act=lv-pub]');
+  await a.locator('.modal:has(.ntf-box) [data-ok]').click();
   await a.waitForFunction(() => LV.status === 'published', null, { timeout: 15000 });
   const mm2 = await apiCall(m, 'canli.months', { roster_id: r.id });
   check(mm2.months.some((x) => x.ym === next && x.status === 'published'), 'yayına alınınca üye görüyor');

@@ -686,6 +686,7 @@ function a_boot(): void
             'mail_ready' => mail_ready(),
             'notify_post' => mail_event_on('notify_post') || (push_ready() && event_on('notify_post')),
             'push_ready' => push_ready(),
+            'notify_roster' => event_on('notify_roster'),
             'shift_codes' => shift_codes(),
         ];
         // Modüllerin açılış verisi: $GLOBALS['NM_BOOT'][] = fn(array $me): array
@@ -1841,7 +1842,7 @@ function roster_upload_apply(int $id, int $attId, array $me, string $ym, bool $p
         }
     }
     $mailed = notify_roster_updated($roster, $me);
-    return ['roster' => roster_out($roster), 'post_id' => $postId, 'mailed' => $mailed];
+    return ['roster' => roster_out($roster), 'post_id' => $postId, 'mailed' => $mailed, 'notified' => count($GLOBALS['NM_NTF_TO'] ?? [])];
 }
 
 function a_rosters_versions(): void

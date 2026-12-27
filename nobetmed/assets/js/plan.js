@@ -763,22 +763,13 @@ async function planPublishCtx(ctx, el) {
   const [y, m] = ctx.ym.split('-').map(Number);
   const curP = ro && ro.period;
   // Güncel ay: liste başka bir ayı gösteriyorsa sorulur (yeni ay varsayılan olarak öne çıkar; işaret kaldırılırsa sıradaki / geçmiş ay olarak eklenir)
-  const base = `Çizelge “${ctx.roster.name}” listesinin ${TR_MONTHS[m - 1]} ${y} ayı olur; ekip Takvimim’de ve listede görür, nöbeti değişenlere bildirim gider.`;
-  let primary = true;
-  if (!curP || curP === ctx.ym) {
-    if (!(await confirmDialog({ title: `${ctx.roster.name} · ${TR_MONTHS[m - 1]} ${y} yayımlansın mı?`, text: base, ok: 'Yayımla' }))) return;
-  } else {
-    primary = await new Promise((resolve) => {
-      let done = false;
-      const dm = openModal({ title: `${ctx.roster.name} · ${TR_MONTHS[m - 1]} ${y} yayımlansın mı?`, size: 'narrow',
-        body: html`<p class="muted">${base}</p>
-          <label class="small row" style="gap:8px;align-items:flex-start;margin-top:10px"><input type="checkbox" id="pubPrim" ${ctx.ym > curP ? raw('checked') : ''}><span><b>${TR_MONTHS[m - 1]} ${y} güncel ay olsun</b><br><span class="tiny muted">Liste açılınca bu ay görünür; ${periodLabel(curP)} ${ctx.ym > curP ? 'geçmiş aylarda' : 'güncel olarak'} kalır. İşaretlemezseniz ${ctx.ym > curP ? 'sıradaki' : 'geçmiş'} ay olarak eklenir.</span></span></label>`,
-        foot: html`<button class="btn" data-act="close-modal">Vazgeç</button><button class="btn primary" data-ok>Yayımla</button>`,
-        onClose: () => { if (!done) resolve(null); } });
-      dm.el.querySelector('[data-ok]').addEventListener('click', () => { done = true; const v = $('#pubPrim', dm.el).checked; dm.close(); resolve(v); });
-    });
-    if (primary === null) return;
-  }
+  const base = `Çizelge “${ctx.roster.name}” listesinin ${TR_MONTHS[m - 1]} ${y} ayı olur; ekip Takvimim’de ve listede görür.`;
+  const same = !curP || curP === ctx.ym;
+  const ntf = await askNotify({ title: `${ctx.roster.name} · ${TR_MONTHS[m - 1]} ${y} yayımlansın mı?`, text: base, ok: 'Yayımla',
+    extra: same ? '' : html`<label class="small row" style="gap:8px;align-items:flex-start;margin:0 0 12px"><input type="checkbox" id="pubPrim" ${ctx.ym > curP ? raw('checked') : ''}><span><b>${TR_MONTHS[m - 1]} ${y} güncel ay olsun</b><br><span class="tiny muted">Liste açılınca bu ay görünür; ${periodLabel(curP)} ${ctx.ym > curP ? 'geçmiş aylarda' : 'güncel olarak'} kalır. İşaretlemezseniz ${ctx.ym > curP ? 'sıradaki' : 'geçmiş'} ay olarak eklenir.</span></span></label>` });
+  if (!ntf) return;
+  const pb = ntf.root.querySelector('#pubPrim');
+  const primary = pb ? pb.checked : true;
   busy(el, async () => {
     try {
       await ctx.save();
@@ -788,7 +779,7 @@ async function planPublishCtx(ctx, el) {
       try { await api('plan.mark', { roster_id: ctx.rid, ym: ctx.ym, draft: ctx.d }); } catch (e) { /* kayıt tutulamadıysa yayın yine yapılır */ }
       const file = await planXlsx(ctx);
       const att = await uploadFile(file);
-      await api('rosters.upload', { id: ctx.rid, attachment_id: att.id, ym: ctx.ym, primary });
+      await api('rosters.upload', { id: ctx.rid, attachment_id: att.id, ym: ctx.ym, primary, ntf: ntfOf(ntf) });
       const entries = [];
       ctx.d.people.forEach((p) => Object.entries(ctx.d.cells[p.name] || {}).forEach(([d, code]) => {
         const c = planCode(code) || { kind: 'shift' };

@@ -309,7 +309,13 @@ function gs_ingest_do(array $src, string $file, string $title, bool $force, ?int
 
     $rosters = all('SELECT * FROM rosters WHERE src_on = 1 AND src_source = ?' . ($onlyRoster ? ' AND id = ' . (int)$onlyRoster : '') . ' ORDER BY sort, id', [$sid]);
     $summary = [];
-    foreach ($rosters as $r) $summary[] = gs_apply_roster($r, $model, $tabs, $attId, $owner, $keep);
+    // Veri sonradan geldiyse (yeni tablo, bekleyen ayar) kaydederken verilen bildirim seçimi şimdi uygulanır (5.18.0)
+    $late = ntf_choice() ? null : json_decode((string)setting('gs_ntf_' . $sid, ''), true);
+    if (is_array($late)) { $GLOBALS['NM_NTF'] = $late; set_setting('gs_ntf_' . $sid, ''); }
+    try {
+        foreach ($rosters as $r) $summary[] = gs_apply_roster($r, $model, $tabs, $attId, $owner, $keep);
+        if (($src['purpose'] ?? '') === 'tablo' && ntf_choice()) foreach ($rosters as $r) gs_notify_table($r, (int)($late['by'] ?? (current_user()['id'] ?? 0)));
+    } finally { if (is_array($late)) unset($GLOBALS['NM_NTF']); }
     if ($prevAtt && $prevAtt !== $attId) gs_delete_attachment_if_unused($prevAtt);
     if (!$rosters) q('UPDATE attachments SET roster_id = 0 WHERE id = ?', [$attId]); // girişli herkes görebilsin (bağlama önizlemesi)
     $msg = $rosters ? implode(' · ', array_map(fn($x) => $x['name'] . ': ' . $x['status'], $summary)) : count($tabs) . ' sekme alındı; henüz bağlı liste yok';
@@ -410,7 +416,9 @@ function gs_apply_roster(array $r, array $model, array $tabs, int $attId, int $o
         db()->rollBack();
         throw $e;
     }
-    $changed = gs_notify_changes($r, $old, $entries, $hadData);
+    // Görünmez yapılan ya da tablodan kaldırılan ay “nöbetiniz silindi” diye bildirilmez
+    $was = array_values(array_filter($old, fn($x) => isset($months[substr((string)$x['date'], 0, 7)])));
+    $changed = gs_notify_changes($r, $was, $entries, $hadData);
     if (function_exists('swap_check_applied')) swap_check_applied($rid);
     return ['id' => $rid, 'name' => $r['name'], 'status' => $status, 'changed' => $changed];
 }
@@ -430,12 +438,24 @@ function gs_short_date(string $ymd): string
     return (int)substr($ymd, 8, 2) . ' ' . mb_substr(GS_MONTH_NAMES[(int)substr($ymd, 5, 2) - 1], 0, 3);
 }
 
+/** Yalnız görüntülenen tablo kaydedildi: “bildirim gitsin” seçildiyse herkese haber verilir (5.18.0) */
+function gs_notify_table(array $roster, int $by): int
+{
+    $users = array_filter(active_users_sql(), fn($u) => (int)$u['id'] !== $by);
+    return notify_users($users, 'roster', 'Tablo güncellendi: ' . $roster['name'], 'Güncel tabloyu portaldan görebilirsiniz.', '#/nobet/' . (int)$roster['id'], [
+        'subject' => 'Tablo güncellendi: ' . $roster['name'], 'heading' => '“' . $roster['name'] . '” güncellendi',
+        'lines' => ['Güncel tabloyu portaldan görebilirsiniz.'], 'button' => 'Tabloyu aç',
+    ]);
+}
+
 /**
  * Önceki ve yeni kayıtları karşılaştırır; nöbeti değişen hesaplara bildirim gönderir.
  * Yeni bir ayın sekmesi ilk kez geldiyse o ayda nöbeti olanlara "liste yayınlandı" bildirimi gider.
  */
 function gs_notify_changes(array $roster, array $old, array $new, bool $hadData): int
 {
+    if (!ntf_roster_on()) return 0; // ayar kapalıyken eşitleme de bildirim göndermez (5.18.0)
+    $asked = ntf_choice() !== null;
     $key = fn($name) => implode(' ', array_filter(explode(' ', gs_fold_spaced($name))));
     $index = function (array $rows, bool $isNew) use ($key) {
         $by = [];
@@ -485,9 +505,13 @@ function gs_notify_changes(array $roster, array $old, array $new, bool $hadData)
             ], 'notoff');
             $notified++;
         }
-        if ($hadData) foreach ($newMonths as $ym => $cnt) {
-            $mn = GS_MONTH_NAMES[(int)substr($ym, 5, 2) - 1];
-            notify_users([$u], 'roster', $mn . ' nöbet listesi yayımlandı', $mn . ' ayında ' . $cnt . ' nöbet/izin kaydınız var. Takviminizde görebilirsiniz.', '#/nobetim', null);
+        if (($hadData || $asked) && $newMonths) {
+            // Birden çok ay aynı anda geldiyse kişiye tek bildirim
+            ksort($newMonths);
+            $mn = implode(', ', array_map(fn($ym) => GS_MONTH_NAMES[(int)substr($ym, 5, 2) - 1], array_keys($newMonths)));
+            $txt = $mn . ' ayında ' . array_sum($newMonths) . ' nöbet/izin kaydınız var. Takviminizde görebilirsiniz.';
+            notify_users([$u], 'roster', $mn . ' nöbet listesi yayımlandı', $txt, '#/nobetim', $asked ? [
+                'subject' => $mn . ' nöbet listesi yayımlandı: ' . $roster['name'], 'heading' => $mn . ' nöbet listesi yayımlandı', 'lines' => [$txt], 'button' => 'Takvimimi aç'] : null);
             $notified++;
         }
     }

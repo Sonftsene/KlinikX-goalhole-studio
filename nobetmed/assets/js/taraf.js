@@ -185,16 +185,28 @@ ACT['gs-mode'] = async (el) => {
   try { GS.data = (await api('gsync.save', { mode: el.dataset.m })).gs; drawGsync(); } catch (e) { toast(e.message, 'err'); }
 };
 ACT['gs-add'] = (el) => { GS.add = el.dataset.v === '1'; drawGsync(); if (GS.add) { const x = $('#gsSheet'); if (x) x.focus(); } };
-ACT['gs-add-save'] = (el) => busy(el, async () => {
+/** Kaydedince kaç kişiye haber gitti */
+const gsNtfText = (r, ntf) => (!ntf || (!ntf.push && !ntf.mail) ? ' · bildirim gitmedi' : r.notified ? ` · ${r.notified} kişiye bildirim gitti` : ' · yeni ya da değişen nöbet yok, bildirim gitmedi');
+const GS_WHO = 'Yeni ayda nöbeti olanlara ve nöbeti değişenlere gider.';
+ACT['gs-add-save'] = async (el) => {
+  const d = { sheet: $('#gsSheet').value, name: $('#gsName').value.trim(), purpose: $('#gsPurpose').value };
+  if (d.purpose === 'tablo' && d.sheet.trim() && d.name) {
+    const ntf = await askNotify({ title: `“${d.name}” eklensin mi?`, text: 'Tablo gelince ekip uygulamada görür.', ok: 'Tabloyu ekle', who: 'Tablo gelince ekipteki herkese gider.' });
+    if (!ntf) return;
+    d.ntf = ntfOf(ntf);
+  }
+  await busy(el, () => gsAddSave(d));
+};
+async function gsAddSave(d) {
   try {
-    const r = await api('gsync.source.save', { sheet: $('#gsSheet').value, name: $('#gsName').value, purpose: $('#gsPurpose').value });
+    const r = await api('gsync.source.save', d);
     GS.data = r.gs; GS.add = false;
     drawGsync();
     refreshRosters();
     toast(GS.data.mode === 'push' ? (GS.data.sources.length > 1 ? 'Tablo eklendi. Kod kuruluysa 1–2 dakika içinde gelir.' : 'Tablo eklendi. Şimdi kodu kurun.') : 'Tablo eklendi; eşitleniyor…');
     if (GS.data.mode === 'pull') ACT['gs-pull']({ dataset: { sid: String(r.id) } });
   } catch (e) { toast(e.message, 'err'); }
-});
+}
 ACT['gs-mask'] = (el) => {
   const src = GS.data.sources.find((x) => x.id === +el.dataset.sid);
   if (!src) return;
@@ -223,15 +235,20 @@ ACT['gs-tabs'] = (el) => {
       <p class="small muted">Ekip yalnızca işaretlediğiniz sekmeleri görür; işaretlenmeyenlerin içeriği ekibin açtığı ve indirdiği dosyada bulunmaz.${src.purpose === 'nobet' ? ' Çıkarılan sekmelerdeki nöbetler de okunmaz (takvim, kim nöbette, değişim). Tabloya yeni eklenen ay sekmeleri kendiliğinden görünür.' : ' Tabloya sonradan eklenen sekmeler siz seçene kadar görünmez.'}</p>
       <div class="card"><div class="list">${src.tab_names.map((n) => html`<label class="list-row" style="gap:10px;cursor:pointer"><input type="checkbox" value="${n}" ${on(n) ? raw('checked') : ''}><span class="grow">${n}</span></label>`)}</div></div></div>`,
     foot: html`<button class="btn" data-act="close-modal">Vazgeç</button><button class="btn primary" data-ok>Kaydet</button>` });
-  m.el.querySelector('[data-ok]').addEventListener('click', (e) => busy(e.currentTarget, async () => {
+  m.el.querySelector('[data-ok]').addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
     const tabs = $$('input[type=checkbox]', m.el).filter((x) => x.checked).map((x) => x.value);
     if (!tabs.length) { toast('En az bir sekme seçin', 'err'); return; }
-    try {
-      const r = await api('gsync.source.tabs', { id: src.id, tabs: tabs.length === src.tab_names.length ? [] : tabs });
-      GS.data = r.gs; m.close(); drawGsync(); refreshRosters();
-      toast('Kaydedildi; liste yeniden hazırlandı');
-    } catch (err) { toast(err.message, 'err'); }
-  }));
+    const ntf = await askNotify({ title: 'Sekmeler kaydedilsin mi?', text: `“${src.name}”: ${tabs.length} sekme görünecek.`, who: src.purpose === 'nobet' ? GS_WHO : undefined });
+    if (!ntf) return;
+    await busy(btn, async () => {
+      try {
+        const r = await api('gsync.source.tabs', { id: src.id, tabs: tabs.length === src.tab_names.length ? [] : tabs, ntf: ntfOf(ntf) });
+        GS.data = r.gs; m.close(); drawGsync(); refreshRosters();
+        toast('Kaydedildi' + (r.result && r.result.pending ? '; tablodan yeni veri gelince uygulanacak' : gsNtfText(r, ntf)));
+      } catch (err) { toast(err.message, 'err'); }
+    });
+  });
 };
 ACT['gs-del'] = async (el) => {
   const src = GS.data.sources.find((x) => x.id === +el.dataset.sid);
@@ -263,23 +280,26 @@ CHANGE['gs-bind'] = async (el) => {
   const sid = +el.dataset.sid;
   const v = el.value;
   try {
-    let r;
+    let r, ntf = null;
+    const ask = (n) => askNotify({ title: `“${n}” bağlansın mı?`, text: 'Tablodaki nöbetler listeye işlenir; ekip görür.', ok: 'Bağla', who: GS_WHO });
     if (v === 'new') {
       const src = GS.data.sources.find((x) => x.id === sid);
       const k = src && src.kinds.find((x) => x.kind === kind);
       const name = await promptDialog({ title: 'Yeni liste', label: 'Liste adı', value: k && !/genel liste/.test(k.label) ? k.label : 'Nöbet listesi', ok: 'Oluştur ve bağla' });
-      if (!name) { drawGsync(); return; }
-      r = await api('gsync.create', { name, kind, source_id: sid });
+      if (!name || !(ntf = await ask(name))) { drawGsync(); return; }
+      r = await api('gsync.create', { name, kind, source_id: sid, ntf: ntfOf(ntf) });
     } else if (v === '') {
       const cur = GS.data.rosters.find((x) => x.linked && x.source === sid && x.tab === kind);
       if (!cur) return;
       r = await api('gsync.bind', { roster_id: cur.id, unlink: true });
     } else {
-      r = await api('gsync.bind', { roster_id: +v, kind, source_id: sid });
+      const to = GS.data.rosters.find((x) => x.id === +v);
+      if (!(ntf = await ask(to ? to.name : 'Liste'))) { drawGsync(); return; }
+      r = await api('gsync.bind', { roster_id: +v, kind, source_id: sid, ntf: ntfOf(ntf) });
     }
     GS.data = r.gs;
     drawGsync();
-    toast(v === '' ? 'Bağlantı kaldırıldı' : 'Liste bağlandı ve okundu');
+    toast(v === '' ? 'Bağlantı kaldırıldı' : 'Liste bağlandı' + gsNtfText(r, ntf));
     refreshRosters();
   } catch (e) { toast(e.message, 'err'); drawGsync(); }
 };

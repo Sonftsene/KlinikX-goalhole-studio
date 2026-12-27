@@ -254,6 +254,8 @@ async function uploadRosterFile(file, opt = {}) {
     if (!ym) { rmAddMonth(r, file); return; }
   }
   if (opt.primary === undefined) { const nowYm = ymNow(); opt.primary = !r.period || ym === r.period || (ym > r.period && ym <= nowYm); }
+  const ntf = opt.ntf || await askNotify({ title: `${periodLabel(ym)} listesi yayımlansın mı?`, text: `“${r.name}” listesine “${file.name}” yüklenir; ekip hemen görür.`, ok: 'Yayımla' });
+  if (!ntf || RS.busy) return;
   RS.busy = true;
   const prog = $('#rsProgress');
   if (prog) prog.classList.remove('hidden');
@@ -261,12 +263,12 @@ async function uploadRosterFile(file, opt = {}) {
   const label = prog && prog.querySelector('span.tiny');
   try {
     const att = await uploadFile(file, (p) => { if (bar) bar.style.width = Math.round(p * 100) + '%'; if (label) label.textContent = `Yükleniyor… %${Math.round(p * 100)}`; });
-    const res = await api('rosters.upload', { id: r.id, attachment_id: att.id, ym, primary: !!opt.primary });
+    const res = await api('rosters.upload', { id: r.id, attachment_id: att.id, ym, primary: !!opt.primary, ntf: ntfOf(ntf) });
     RS.vm[r.id] = ym;
     // Yükleme sırasında liste yenilenmiş olabilir: güncel nesneyi güncelle
     const cur = rosterById(r.id) || r;
     Object.assign(cur, res.roster);
-    toast(`“${cur.name}” · ${periodLabel(ym)} güncellendi` + (res.post_id ? ' · duyuru yayımlandı' : '') + (res.mailed ? ` · ${res.mailed} kişiye e-posta` : ''));
+    toast(`“${cur.name}” · ${periodLabel(ym)} güncellendi` + (res.post_id ? ' · duyuru yayımlandı' : '') + (!ntf.push && !ntf.mail ? ' · bildirim gitmedi' : '') + (res.mailed ? ` · ${res.mailed} kişiye e-posta` : ''));
     if (res.post_id) refreshCounts();
     if (RS.active === cur.id) showRoster(cur.id);
   } catch (e) {

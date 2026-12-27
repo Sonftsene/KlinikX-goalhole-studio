@@ -220,6 +220,7 @@ await a.waitForSelector('#rsTabs');
 const tabs = await a.locator('#rsTabs button').allInnerTexts();
 if (tabs.length !== 2) errors.push('iki liste bekleniyordu: ' + tabs);
 await a.setInputFiles('.rs-actions input[data-change=rs-file]', fxMonth('hemsire-nobet-kasim-2026.xlsx'));
+await a.locator('.modal:has(.ntf-box) [data-ok]').click();
 await expectText(a, 'güncellendi');
 await a.locator('.rs-view:not(.hidden) .xv-grid').waitFor({ timeout: 15000 });
 const hs = await a.evaluate(() => {
@@ -234,6 +235,7 @@ await a.screenshot({ path: path.join(OUT, 'd-roster.png') });
 step('hemşire listesi Excel olarak açıldı (renk, birleşik hücre, dondurma, sayfa sekmeleri)');
 await a.click('#rsTabs button >> nth=1');
 await a.setInputFiles('.rs-actions input[data-change=rs-file]', fxMonth('personel-nobet-kasim-2026.xlsx'));
+await a.locator('.modal:has(.ntf-box) [data-ok]').click();
 await a.locator('.rs-view:not(.hidden) .xv-grid >> text=DESTEK PERSONELİ').waitFor({ timeout: 15000 });
 // yeniden adlandır
 await a.click('[data-act=rs-menu]');
@@ -253,6 +255,7 @@ console.log('  listeler arası geçiş:', t1 + ' ms');
 if (t1 > 600) errors.push('liste geçişi yavaş: ' + t1);
 // Resmi "Aylık Nöbet Ücret Çizelgesi" şablonu: logo, koşullu renkler, dikey başlıklar, gizli satırlar
 await a.setInputFiles('.rs-actions input[data-change=rs-file]', fxMonth('ornek-cizelge-kasim-2-basamak.xlsx'));
+await a.locator('.modal:has(.ntf-box) [data-ok]').click();
 await a.locator('.rs-view:not(.hidden) .xv-grid >> text=AYLIK NÖBET ÜCRET ÇİZELGESİ').waitFor({ timeout: 15000 });
 const cz = await a.evaluate(() => {
   const g = document.querySelector('.rs-view:not(.hidden) .xv-grid');
@@ -266,6 +269,7 @@ if (cz.g88 !== 'rgb(203, 232, 196)' || cz.g816 !== 'rgb(251, 231, 181)' || cz.g1
 step('resmi çizelge şablonu: logo, kod renkleri, dikey başlık, gizli satırlar');
 // yeni sürüm + sürüm geçmişi
 await a.setInputFiles('.rs-actions input[data-change=rs-file]', fxMonth('personel-nobet-kasim-2026.xlsx'));
+await a.locator('.modal:has(.ntf-box) [data-ok]').click();
 await expectText(a, 'güncellendi');
 await a.click('[data-act=rs-menu]');
 await a.click('.menu >> text=Önceki sürümler');

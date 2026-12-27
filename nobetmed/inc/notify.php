@@ -9,11 +9,31 @@ declare(strict_types=1);
 /* =================================================================== */
 
 /**
+ * Liste kaydedilirken / yayımlanırken sorulan seçim (5.18.0): istekteki ntf {push, mail}; sonradan gelen tablo için NM_NTF.
+ * null: sorulmadı (kendiliğinden eşitleme, NöbetMatik) — “Nöbet listesi güncellendiğinde” ayarı geçerlidir.
+ */
+function ntf_choice(): ?array
+{
+    global $IN;
+    $c = $GLOBALS['NM_NTF'] ?? (is_array($IN) ? ($IN['ntf'] ?? null) : null);
+    return is_array($c) ? ['push' => !empty($c['push']), 'mail' => !empty($c['mail'])] : null;
+}
+/** Liste bildirimi gitsin mi: sorulduysa seçim, sorulmadıysa ayar */
+function ntf_roster_on(): bool
+{
+    $c = ntf_choice();
+    return $c ? $c['push'] || $c['mail'] : event_on('notify_roster');
+}
+
+/**
  * Kişilere bildirim gönderir: uygulama içi kayıt (her zaman) + telefon bildirimi + e-posta.
  * $emailPolicy: 'instant' (yalnızca anlık bildirim seçenler), 'notoff' (bildirimi kapatmayanlar), 'always'
  */
 function notify_users(array $users, string $kind, string $title, string $body, string $url, ?array $mail = null, string $emailPolicy = 'instant'): int
 {
+    $ch = in_array($kind, ['roster', 'shift'], true) ? ntf_choice() : null;
+    if ($ch && !$ch['push'] && !$ch['mail']) return 0;
+    if ($ch && !$ch['mail']) $mail = null;
     $pushIds = [];
     $mailTo = [];
     $seen = [];
@@ -38,6 +58,8 @@ function notify_users(array $users, string $kind, string $title, string $body, s
         $okMail = $emailPolicy === 'always' || ($emailPolicy === 'notoff' && $mode !== 'off') || ($emailPolicy === 'instant' && $mode === 'instant');
         if ($okMail) $mailTo[] = $u;
     }
+    if ($ch) foreach ($seen as $sid => $_) $GLOBALS['NM_NTF_TO'][$sid] = true; // kaç kişiye haber verildi
+    if ($ch && !$ch['push']) $pushIds = [];
     $n = 0;
     if ($mail && $mailTo && mail_ready()) {
         $n = mail_queue_to($mailTo, $mail['subject'], $mail['heading'] ?? $title, $mail['lines'] ?? [$body], $mail['button'] ?? 'Portalda aç', base_url() . $url, $kind, false);

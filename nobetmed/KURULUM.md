@@ -2043,3 +2043,9 @@ Aydınlatma metninize, sorumluların ad ve e-postası ile listedeki ad, unvan ve
 ## 143. Birim durumu kartının yazı boyutu (5.17.0)
 
 Karttaki yazılar küçültüldü. Boyutu sistem yöneticisi ayarlar: Sistem › Ortak ayarlar › Görünüm › Ana sayfa düzeni › Birim durumu kartı (%80–%140), sonra “Tüm birimlere uygula”. Tek birimli kurulumda birim yöneticisi ayarlar.
+
+## 144. Liste ve tablo kaydederken bildirim sorusu (5.18.0)
+
+Yeni liste yüklerken, canlı tabloyu ya da çizelgeyi yayımlarken, E-Tablolar’da tablo eklerken, listeye bağlarken ve sekme seçimini kaydederken “Bildirim gitsin mi?” sorulur: telefon bildirimi ve e-posta ayrı ayrı açılıp kapanır. İkisi de kapalıysa kimseye haber gitmez. Ana sayfadaki otomatik duyuru ayrı bir ayardır (Nöbet ayarları › Otomatik duyuru); bu seçimden etkilenmez.
+
+Tablo kendiliğinden eşitlenirken soru sorulmaz; Ayarlar › Bildirim › “Nöbet listesi güncellendiğinde” kapalıysa eşitleme de bildirim göndermez. Gizlenen ya da kaldırılan ay için “nöbetiniz değişti” bildirimi gitmez.

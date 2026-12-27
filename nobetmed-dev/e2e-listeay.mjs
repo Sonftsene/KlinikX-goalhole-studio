@@ -50,6 +50,7 @@ try {
 
   // 1) İlk yükleme: ay dosyanın içinden bulunur (Kasım), güncel ay olur
   await p.setInputFiles('.rs-actions input[data-change=rs-file]', FILE);
+  await p.locator('.modal:has(.ntf-box) [data-ok]').click();
   await expectText(p, 'Kasım 2026 güncellendi');
   const m1 = await waitParsed(NOV);
   let r = await ro();
@@ -63,6 +64,7 @@ try {
   if (await p.isChecked('#rmPrim')) fail('gelecek ay için “Güncel ay yap” varsayılan işaretli');
   await p.setInputFiles('#rmFile', FILE);
   await p.click('.modal [data-ok]');
+  await p.locator('.modal:has(.ntf-box) [data-ok]').click();
   await expectText(p, 'Aralık 2026 güncellendi');
   const m2 = await waitParsed(DEC);
   r = await ro();
@@ -104,6 +106,7 @@ try {
   await p.setInputFiles('.rs-actions input[data-change=rs-file]', FILE);
   await p.locator('.modal', { hasText: 'Bu dosya hangi ayın?' }).waitFor({ timeout: 10000 });
   await p.click('.modal [data-ym="2026-11"]');
+  await p.locator('.modal:has(.ntf-box) [data-ok]').click();
   await expectText(p, 'Kasım 2026 güncellendi');
   await waitParsed(NOV);
   r = await ro();

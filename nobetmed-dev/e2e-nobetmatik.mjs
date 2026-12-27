@@ -94,6 +94,7 @@ try {
   await A.goto(BASE + '#/nobet/' + rid);
   await A.locator('#rsInfo').waitFor();
   await A.setInputFiles('.rs-actions input[data-change=rs-file]', file);
+  await A.locator('.modal:has(.ntf-box) [data-ok]').click();
   let mo = null;
   for (let i = 0; i < 40 && !mo; i++) {
     const r = (await A.evaluate(() => api('rosters.list'))).rosters.find((x) => x.id === rid);
