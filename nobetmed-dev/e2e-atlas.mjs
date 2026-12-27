@@ -65,6 +65,11 @@ if (await M.locator('.de-mk[data-k=vl] i').isHidden()) fail('uyluk işareti gör
 await M.locator('.de-it', { hasText: 'Dorsogluteal' }).click(); if (!/Kaçının/.test(await M.locator('.de-badge').innerText())) fail('dorsogluteal işareti');
 await M.locator('[data-act=de-layers]').click(); await M.locator('[data-change=de-layer][data-k=skin]').uncheck(); await M.locator('[data-act=de-layers]').click();
 await M.locator('[data-act=de-turn]').click(); await M.locator('[data-act=de-full]').click();
+{ // 5.16.1: seçili sekmenin yazısı zeminle aynı renk olmasın
+  await M.waitForTimeout(400);
+  const c = await M.evaluate(() => { const x = getComputedStyle(document.querySelector('.de-modes button.on')); return [x.color, x.backgroundColor]; });
+  if (c[0] === c[1] || c[1] === 'rgb(255, 255, 255)') fail('seçili sekme okunmuyor: ' + c.join(' / ')); else step('seçili sekme okunaklı');
+}
 for (const m of ['iv', 'im', 'sc']) { await M.locator(`[data-act=de-mode][data-v=${m}]`).click(); const w = await M.evaluate(() => document.documentElement.scrollWidth); if (w > 390) fail(`${m}: yatay taşma ${w}`); }
 await M.waitForTimeout(600); await M.screenshot({ path: path.join(OUT, 'atlas-telefon.png'), fullPage: true });
 // 5) Sayfadan çıkınca 3B bellek bırakılır; yeniden açılınca yine Erişkin

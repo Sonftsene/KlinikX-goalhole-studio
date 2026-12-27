@@ -409,7 +409,7 @@
 .de-seg button { min-height: 38px; font-size: 13.5px; }
 .de-modes { display: flex; width: 100%; }
 .de-modes button { flex: 1; justify-content: center; min-height: 44px; font-size: 14.5px; }
-.de-modes button.on { background: var(--brand); color: #fff; }
+.seg.de-modes button.on { background: var(--brand); color: #fff; }
 :root[data-theme="dark"] .de .de-modes button.on { background: var(--brand); color: #06201e; }
 .de-ages { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; position: relative; }
 .de-ages::-webkit-scrollbar { display: none; }
