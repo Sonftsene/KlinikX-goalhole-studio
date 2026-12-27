@@ -819,3 +819,85 @@ button.ku-tr:hover{background:var(--surface-2,rgba(20,24,40,.04))}
   #rolesBox .list-row > .grow { flex: 1 1 100%; }
   #rolesBox .mk-act { max-width: none; justify-content: flex-start; }
 }
+
+/* ================= 5.16.0 ================= */
+/* Birim durumu kartı: başlık tam okunur, yer altında, saat kesilmez */
+.card.is-board .is-top{align-items:flex-start;gap:10px;padding:10px 12px}
+.card.is-board .is-dot{margin-top:7px}
+.card.is-board .is-top>svg{align-self:center;flex:none}
+.card.is-board .is-top-t{gap:4px;align-items:flex-start}
+.is-top-t b.is-top-b{font-size:15px;line-height:1.35;font-weight:700;white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.is-top-b .is-urgb{height:18px;vertical-align:1px;margin-right:2px}
+.is-top-t .is-plb{max-width:100%;font-size:12px}
+.is-plb>span{overflow:hidden;text-overflow:ellipsis}
+.is-top-t .is-top-n{font-size:13px;line-height:1.4;margin:0;overflow-wrap:anywhere}
+.is-top-t em.is-top-m{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;max-width:100%;font-size:12px;white-space:normal;overflow:visible}
+.is-top-m .is-st{flex:none}
+.is-top-m i{font-style:normal;flex:none;display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+.is-top-m i svg{width:13px;height:13px}
+.is-top-who{display:inline-flex;gap:4px;min-width:0;max-width:100%}
+.is-top-who>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:700px){
+  .card.is-board{padding:12px 10px}
+  .card.is-board .is-chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:8px -10px 0;padding:0 10px}
+  .card.is-board .is-chips::-webkit-scrollbar{display:none}
+  .card.is-board .is-chip{flex:none;flex-direction:row;gap:5px;min-height:32px;padding:4px 11px;border-radius:999px}
+  .card.is-board .is-chip b{font-size:14px}
+  .card.is-board .is-chip span{font-size:12px;white-space:nowrap}
+  .card.is-board .is-top{padding:10px}
+}
+/* Sorun bildir: geniş pencere, telefonda tam ekran */
+.modal.is-modal{max-width:720px}
+.is-form .is-grow{resize:none;overflow:hidden;line-height:1.45}
+.is-form textarea[name=title]{min-height:44px;font-size:16px}
+.is-form textarea[name=note]{min-height:112px}
+@media (max-width:700px){
+  .overlay:has(.modal.is-modal){padding:0}
+  .modal.is-modal{width:100%;height:100vh;height:100dvh;max-height:none;border-radius:0;border:0}
+  .modal.is-modal .modal-body{flex:1;min-height:0;padding:16px 14px}
+  .modal.is-modal .modal-foot .btn.primary{flex:1;justify-content:center;min-height:46px}
+}
+/* Hesabım: QR düğmesi, bilgisayarda iki bölüm */
+.ph-l,.ph-r{display:flex;flex-direction:column;gap:12px;min-width:0}
+.ph-qr{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:10px 14px;border-radius:16px;text-align:left;border:1px solid color-mix(in srgb,var(--brand) 35%,var(--border));background:color-mix(in srgb,var(--brand) 8%,var(--surface));color:var(--text)}
+button.ph-qr{cursor:pointer;background:var(--brand);border-color:transparent;color:#fff}
+.ph-qr b{display:block;font-size:15px}
+.ph-qr em{display:block;font-style:normal;font-size:12.5px;line-height:1.4;opacity:.88}
+.ph-qr-i{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;flex:none;background:rgba(255,255,255,.2)}
+div.ph-qr .ph-qr-i{background:var(--surface);color:var(--brand-text,var(--brand))}
+@media (min-width:901px){.ph-qr.mobile-only,.nmg-row.mobile-only,.nmg-btn.mobile-only{display:none}}
+.prof-sub,.prof-body{max-width:1040px}
+.prof-body{margin-left:auto;margin-right:auto}
+@media (min-width:1000px){
+  .ph.ph-hub{max-width:1040px;display:grid;grid-template-columns:320px minmax(0,1fr);gap:20px;align-items:start}
+  .ph-hub .ph-l{position:sticky;top:80px}
+  .ph-hub .ph-top{padding:24px 16px;border:1px solid var(--border);border-radius:20px;background:var(--surface)}
+  .ph-hub .ph-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;overflow:visible;background:none;border:0;box-shadow:none}
+  .ph-hub .ph-row{border:1px solid var(--border);border-radius:16px;background:var(--surface);min-height:72px}
+  .ph-hub .ph-row:hover{background:var(--surface-2)}
+  .prof-body.pb-bilgiler{display:grid;grid-template-columns:340px minmax(0,1fr);align-items:start}
+  .prof-body.pb-guvenlik{display:block;columns:2;column-gap:16px}
+  .prof-body.pb-guvenlik>*{break-inside:avoid;margin-bottom:16px}
+}
+/* NöbetMatik'e geç */
+.nmg-row{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;margin-top:10px;padding:8px 14px;border-radius:14px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:14px;font-weight:600;text-align:left;cursor:pointer}
+.nmg-row svg{color:var(--brand-text,var(--brand));flex:none}
+.nmg-row svg:last-child{color:var(--text-3)}
+.nmg-btn{align-self:flex-start;flex:none}
+/* Unvan sorusu */
+.ta-card{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:16px}
+.ta-card .grow{flex:1 1 220px}
+.ta-card .select{flex:1 1 160px;width:auto}
+/* Ayar kopyalama */
+.cp-bar{gap:8px;align-items:center;margin-top:8px}
+.cp-gs,.cp-units{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;margin-top:6px}
+.cp-units.hidden{display:none}
+.cp-units .ph-sec{grid-column:1/-1}
+.cp-g{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--border);border-radius:12px;cursor:pointer}
+.cp-g input{margin-top:3px;flex:none}
+.cp-g b{display:block;font-size:14px}
+.cp-g em{display:block;font-style:normal;font-size:12px;color:var(--text-3)}
+.co-yes{display:flex;align-items:center;gap:8px;margin-bottom:12px;text-decoration:none;color:inherit}
+/* Eksik personel çağır kısayolu */
+.hc-ic.t-r{background:#fde4e4;color:#b42318}
+[data-theme="dark"] .hc-ic.t-r{background:rgba(239,68,68,.22);color:#ffb4ae}

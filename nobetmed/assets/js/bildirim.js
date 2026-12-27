@@ -571,8 +571,8 @@ function mdDraw() {
         <div><div class="ph-sec">Logo</div>
           <div class="row wrap" style="gap:10px;align-items:center">
             <span class="md-logo">${MD.logo ? html`<img src="${MD.logo}" alt="E-posta logosu">` : MD.siteLogo ? html`<span class="tiny faint">Site logosu kullanılıyor</span>` : html`<span class="tiny faint">Logo yok · kurum adı yazılır</span>`}</span>
-            <label class="btn sm">${icon('upload', 'sm')}<span>${MD.logo ? 'Değiştir' : 'Logo yükle'}</span><input type="file" hidden accept="image/png,image/jpeg,image/webp,image/svg+xml" data-change="md-logo"></label>
-            ${MD.logo ? html`<button type="button" class="btn sm ghost danger" data-act="md-logo-x">Kaldır</button>` : ''}</div>
+            ${S.look_central && !S.sa_cfg ? '' : html`<label class="btn sm">${icon('upload', 'sm')}<span>${MD.logo ? 'Değiştir' : 'Logo yükle'}</span><input type="file" hidden accept="image/png,image/jpeg,image/webp,image/svg+xml" data-change="md-logo"></label>
+            ${MD.logo ? html`<button type="button" class="btn sm ghost danger" data-act="md-logo-x">Kaldır</button>` : ''}`}</div>
           <label class="small" style="display:flex;align-items:center;gap:10px;margin-top:10px">Genişlik <input type="range" min="24" max="240" step="2" value="${d.logo_w}" data-input="md-w" style="flex:1"><b id="mdW" style="width:52px;text-align:right">${d.logo_w} px</b></label>
           <div class="row wrap" style="gap:8px;margin-top:8px;align-items:center"><span class="small muted">Hizası</span>
             <div class="seg">${[['left', 'Sola'], ['center', 'Ortaya']].map(([k, l]) => html`<button type="button" class="${d.logo_align === k ? 'on' : ''}" data-act="md-align" data-k="${k}" ${d.style === 'modern' || d.style === 'resmi' ? raw('disabled title="Bu stilde logo ortadadır"') : ''}>${l}</button>`)}</div>

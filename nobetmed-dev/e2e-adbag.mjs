@@ -81,23 +81,6 @@ try {
   await A.p.locator('#nlCard').screenshot({ path: path.join(OUT, 'adbag-yonetim.png') });
   step('yönetici kartı: bağlı / bağsız liste adları, elle bağlama ve bağı kaldırma');
 
-  // 5) Kısayollar kişiye özel: Telefon rehberi çıkarılır, Takvimim eklenir; sayfa yenilenince de durur
-  await E.p.goto(BASE + '#/');
-  await E.p.locator('[data-act=chips-edit]').click();
-  const telI = await E.p.evaluate(() => { const cat = chipCatalog(); return chipList().filter((id) => cat.some((k) => k.id === id)).indexOf('telefon'); });
-  if (telI >= 0) await E.p.click(`#chE [data-ch=del][data-i="${telI}"]`);
-  await E.p.click('#chE [data-ch=add][data-id="p:#/nobetim"]');
-  await E.p.click('#chSave');
-  await expectText(E.p, 'Kısayollar kaydedildi');
-  await E.p.waitForTimeout(900);
-  await E.p.reload(); await E.p.waitForFunction(() => typeof S !== 'undefined' && S.me);
-  await E.p.locator('[data-home=chips] a').first().waitFor();
-  const hrefs = await E.p.evaluate(() => [...document.querySelectorAll('[data-home=chips] a')].map((a) => a.getAttribute('href')));
-  if (!hrefs.includes('#/nobetim') || hrefs.includes('#/telefon')) fail('kısayol değişikliği kaydedilmedi: ' + hrefs.join(' '));
-  await E.p.screenshot({ path: path.join(OUT, 'adbag-kisayol.png') });
-  await call(E.p, 'me.prefs.save', { kind: 'ui', value: { chips: null } });
-  step('kısayollar: Telefon rehberi çıkarıldı, Takvimim eklendi; sayfa yenilenince de aynı (hesaba kaydedildi); varsayılana dönüldü');
-
   // 6) Kura: kartı açılmış kurayı başlatan üye silemez, yönetici siler
   const d = (await call(E.p, 'kura.start', { title: 'Silme deneme', items: ['A', 'B', 'C'], opts: {} })).draw;
   await call(E.p, 'kura.reveal', { id: d.id, idx: 0 });

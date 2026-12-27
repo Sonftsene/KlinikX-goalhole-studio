@@ -129,7 +129,8 @@ try {
   await M.p.locator('[data-form=is-save] [data-err]:not(.hidden)', { hasText: 'Ne ile ilgili' }).waitFor();
   await M.p.check(`[data-form=is-save] .is-kd input[value=${asn.k}]`, { force: true });
   await M.p.fill('[data-form=is-save] [name=place]', 'B blok');
-  await M.p.check('[data-form=is-save] [name=urgent]', { force: true });
+  await M.p.click('.is-urgsw .track');
+  if (!(await M.p.isChecked('[data-form=is-save] [name=urgent]'))) fail('Acil anahtarı dokununca açılmadı');
   await M.p.click('button[form=isSaveF]');
   await M.p.locator('.is-card.is-urg', { hasText: 'B blok asansörü' }).waitFor();
   step('Bildir: tek listede kategoriler (Asansör başta, gizlenen yok), kategori seçmeden kayıt yok, acil işaretlendi');

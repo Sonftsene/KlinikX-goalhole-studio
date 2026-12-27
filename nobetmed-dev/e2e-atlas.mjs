@@ -31,10 +31,9 @@ await M.goto(BASE + '#/'); await M.locator('[data-card=atlas] a.de-home').waitFo
 const pos = await M.evaluate(() => homeItems().find((x) => x.id === 'atlas'));
 if (!pos || !['hero', 'top', 'side'].includes(pos.place)) fail('düğme ana sayfa düzeninde yok');
 await M.screenshot({ path: path.join(OUT, 'atlas-anasayfa.png') });
-const moved = await M.evaluate(async () => { const P = homePrefs(); await saveHome({ place: { ...(P.place || {}), atlas: 'side' } }, 'me'); return homePlaceOf('atlas'); });
-if (moved !== 'side') fail('düğme taşınmadı: ' + moved);
+{ const Y = await open('duzen', false, false, 'ayse@test.com', 'Sifre1234'); await Y.evaluate(() => api('ui.layout.save', { base: { home: { hidden: [], order: [], place: { atlas: 'side' } }, chips_big: true } })); await Y.context().close(); }
 await M.waitForTimeout(500); await M.reload(); await M.locator('#homeExtSide [data-card=atlas] a').click();
-await M.waitForFunction(() => location.hash === '#/klinik/atlas' && typeof DE !== 'undefined' && !!DE.v, null, { timeout: 30000 });
+await M.waitForFunction(() => location.hash === '#/atlas' && typeof DE !== 'undefined' && !!DE.v, null, { timeout: 30000 });
 step('ana sayfa düğmesi taşındı ve sayfayı açtı, 3B model yüklendi (CSP dahil)');
 // 2) Açılış: Erişkin, Damar yolu
 if (await M.locator('.de-age.on b').innerText() !== 'Erişkin') fail('açılış yaşı Erişkin değil');
@@ -70,7 +69,7 @@ for (const m of ['iv', 'im', 'sc']) { await M.locator(`[data-act=de-mode][data-v
 await M.waitForTimeout(600); await M.screenshot({ path: path.join(OUT, 'atlas-telefon.png'), fullPage: true });
 // 5) Sayfadan çıkınca 3B bellek bırakılır; yeniden açılınca yine Erişkin
 await M.locator('[data-act=de-age][data-v=yd]').click(); await M.goto(BASE + '#/'); await M.waitForTimeout(700);
-await M.goto(BASE + '#/klinik/atlas'); await M.waitForFunction(() => DE.v && document.querySelector('.de-age.on'));
+await M.goto(BASE + '#/klinik/atlas'); await M.waitForFunction(() => location.hash === '#/atlas'); await M.waitForFunction(() => DE.v && document.querySelector('.de-age.on'));
 if (await M.locator('.de-age.on b').innerText() !== 'Erişkin') fail('önceki hastanın yaşı yeni açılışta kaldı');
 step('telefon, koyu tema');
 await browser.close();

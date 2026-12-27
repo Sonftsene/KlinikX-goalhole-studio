@@ -116,7 +116,10 @@ await m.goto(BASE + '#/profil/bilgiler');
 await m.locator('[data-form=me-profile]').waitFor();
 await m.fill('[data-form=me-profile] [name=phone]', '0532 111 22 33');
 await m.fill('[data-form=me-profile] [name=extension]', '4412');
-await m.selectOption('[data-form=me-profile] [name=title_id]', { index: 2 });
+// Unvan bir kez seçilir (5.16.0): dolu olan üyede kilitli; sorumlu / yönetici değiştirir (ayrıntı: e2e-tekduzen)
+const locked = await m.evaluate(() => titleLocked());
+if (!locked) await m.selectOption('[data-form=me-profile] [name=title_id]', { index: 2 });
+else if (await m.locator('[data-form=me-profile] [name=title_id]').count()) fail('unvanı dolu üye unvanını değiştirebiliyor');
 await m.click('[data-form=me-profile] button[type=submit]');
 await expectText(m, 'Profiliniz kaydedildi');
 await m.screenshot({ path: path.join(OUT, 'f-profil.png') });

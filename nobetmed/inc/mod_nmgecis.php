@@ -154,6 +154,8 @@ function nmg_call(string $op, array $body): array
     $GLOBALS['NMG_LAST'] = ['code' => $code, 'kod' => is_array($j) && is_string($j['kod'] ?? null) ? $j['kod'] : ''];
     if ($code === 200 && is_array($j) && !empty($j['ok'])) return [$j, ''];
     if ($code === 401) return [null, 'NöbetMatik ortak anahtarı kabul etmedi.'];
+    // 419 / 404: karşı sitede geçiş kurulumu yok; istek genel form korumasına takılıyor
+    if (in_array($code, [404, 405, 419], true) && $GLOBALS['NMG_LAST']['kod'] === '') return [null, 'NöbetMatik’te dupcii bağlantısının kurulumu yapılmamış ya da tamamlanmamış (' . $code . '). NöbetMatik yöneticisi kurulumu bitirince yeniden deneyin.'];
     return [null, is_array($j) && is_string($j['error'] ?? null) ? mb_substr($j['error'], 0, 200) : 'NöbetMatik beklenmeyen yanıt verdi (' . $code . ').'];
 }
 

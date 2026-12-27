@@ -104,13 +104,13 @@ try {
   step('önceden seçenler: cihazda koyu kalan koyu, hesabında “Otomatik” olan sistem temasını izliyor');
 
   // ---- 4) Düğme, diğer üst çubuk düğmeleri gibi ana sayfa düzeninden kaldırılabilir ----
-  const base = Object.assign({ preset: 'ozel', home: { hidden: [], shown: [], order: [], side_first: false }, lock: false, top_hide: [], bottom_hide: [], chips: null }, (layoutBefore && layoutBefore.base) || {});
+  const base = Object.assign({ home: { hidden: [], shown: [], order: [], side_first: false }, top_hide: [], bottom_hide: [], chips: null }, (layoutBefore && layoutBefore.base) || {});
   base.top_hide = [...new Set([...(base.top_hide || []), 'theme'])];
-  await call(A.p, 'ui.layout.save', { base, publisher: (layoutBefore && layoutBefore.publisher) || null });
+  await call(A.p, 'ui.layout.save', { base });
   await T1.p.reload(); await T1.p.locator('#view').waitFor();
   if (await visible(T1.p, '#themeBtn')) fail('düzende kaldırılan tema düğmesi hâlâ görünüyor');
   base.top_hide = base.top_hide.filter((x) => x !== 'theme');
-  await call(A.p, 'ui.layout.save', { base, publisher: (layoutBefore && layoutBefore.publisher) || null });
+  await call(A.p, 'ui.layout.save', { base });
   await T1.p.reload(); await T1.p.locator('#view').waitFor();
   if (!(await visible(T1.p, '#themeBtn'))) fail('düzende geri açılan tema düğmesi görünmüyor');
   step('tema düğmesi ana sayfa düzeninden kaldırılıp geri eklenebiliyor');
@@ -119,7 +119,7 @@ try {
   fail('beklenmeyen hata: ' + (e && e.stack || e));
 } finally {
   // Ana sayfa düzenini eski haline getir
-  try { if (A) await call(A.p, 'ui.layout.save', { base: (layoutBefore && layoutBefore.base) || null, publisher: (layoutBefore && layoutBefore.publisher) || null }); } catch (e) { fail('düzen geri alınamadı: ' + e.message); }
+  try { if (A) await call(A.p, 'ui.layout.save', { base: (layoutBefore && layoutBefore.base) || null }); } catch (e) { fail('düzen geri alınamadı: ' + e.message); }
 }
 await browser.close();
 if (errors.length) { console.log('\nHATALAR:\n' + errors.join('\n')); process.exit(1); }

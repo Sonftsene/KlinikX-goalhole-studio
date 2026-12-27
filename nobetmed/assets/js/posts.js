@@ -102,15 +102,15 @@ function navMoreApply() {
 }
 ACT['nav-more'] = (el) => { const s = el.dataset.s; const open = localStorage.getItem('nm-nav-more-' + s) !== '1'; localStorage.setItem('nm-nav-more-' + s, open ? '1' : '0'); renderNav(); };
 
-function renderNav() {
-  const r = currentRoute();
+/** Yan menünün içeriği (ortak düzenin kısayol listesi de bundan üretilir) */
+function navHtml(r) {
   const c = S.counts;
   const me = S.me;
-  const pendingAdmin = (c.pending_posts || 0) + (c.pending_users || 0);
   UI_GRP = 'Genel';
-  setHTML($('#sidebar'), html`
+  return html`
     <a class="brand ${(S.settings.brand || {}).logo ? 'custom' : ''}" href="#/" aria-label="Ana sayfa">${brandLogo()}<div class="brand-org ellipsis">${S.settings.org_name}</div></a>
     ${navItem('#/', icon('home'), 'Ana sayfa', c.unread, !r[0])}
+    ${NM_EXT.nav.filter((n) => n.sec === 'ust' && modOn(n.mod) && (!n.visible || n.visible())).map((n) => navItem(n.href, icon(n.icon), n.label, 0, n.match(r)))}
     ${navItem('#/okunacak', icon('checkCircle'), 'Okunacaklar', c.todo, r[0] === 'okunacak', 'warn')}
     ${navItem('#/kaydedilenler', icon('bookmark'), 'Kaydedilenler', 0, r[0] === 'kaydedilenler')}
     ${modOn('rehber') ? navItem('#/telefon', icon('phone'), 'Telefon rehberi', 0, r[0] === 'telefon') : ''}
@@ -140,7 +140,13 @@ function renderNav() {
         ${navItem('#/yonetim/raporlar', icon('chart'), 'Okuma raporu', 0, r[0] === 'yonetim' && r[1] === 'raporlar')}`}` : ''}
     <div class="sidebar-foot">
       <button class="me-card" data-act="me-menu">${avatar(me.name)}<div class="grow"><div class="n ellipsis">${me.name}${typeof proMenuHtml === 'function' ? proMenuHtml() : ''}</div><div class="t ellipsis">${titleName(me.title_id) || ROLE_LABEL[me.role]}${unitName(me.unit_id) ? ' · ' + unitName(me.unit_id) : ''}</div></div>${icon('more', 'sm')}</button>
-    </div>`);
+    </div>`;
+}
+function renderNav() {
+  const r = currentRoute();
+  const c = S.counts;
+  const pendingAdmin = (c.pending_posts || 0) + (c.pending_users || 0);
+  setHTML($('#sidebar'), navHtml(r));
   navMoreApply();
   // Ana sayfa sekmesinde sayı yerine nokta (üst çubuktaki mesaj / bildirim sayılarıyla karışmasın — 4.56.0)
   const tab = (href, ic, label, on, count, cls = '', bn = '') => html`<button class="${on ? 'on' : ''} ${cls}" data-act="go" data-href="${href}" data-bn="${bn}">${ic}<span>${label}</span>${count ? (bn === 'home' ? html`<span class="count dot" aria-label="${count} okunmamış içerik"></span>` : html`<span class="count">${count > 99 ? '99+' : count}</span>`) : ''}</button>`;
@@ -338,19 +344,20 @@ function renderHome(view) {
   mountHomeExt();
   if (typeof applyHomeLayout === 'function') applyHomeLayout();
   if (typeof ulNoticeMount === 'function') ulNoticeMount();
+  if (typeof titleAskMount === 'function') titleAskMount();
   maybeShowTour();
   refreshRosters().then(() => {
     const c = $('#rosterCard'); if (c) setHTML(c, rosterCard());
   });
 }
 
-/** Modüllerin ana sayfa kartları (sıra ve görünürlük kişinin ana sayfa tercihlerine göre) */
+/** Modüllerin ana sayfa kartları (sıra ve görünürlük ortak ana sayfa düzenine göre) */
 function mountHomeExt() {
   const top = $('#homeExtTop'), side = $('#homeExtSide');
   if (!top || !side) return;
   const heroA = $('#homeExtHeroA'), heroB = $('#homeExtHeroB');
   const prefs = typeof homePrefs === 'function' ? homePrefs() : { hidden: [], order: [] };
-  // Sıra ve bölüm: Ana sayfam düzeni (kart üst alanda kısayolların üstünde / altında, üst kartlarda ya da yanda — 5.9.8)
+  // Sıra ve bölüm: ortak ana sayfa düzeni (kart üst alanda kısayolların üstünde / altında, üst kartlarda ya da yanda — 5.9.8)
   const items = typeof homeItems === 'function' ? homeItems(prefs) : [];
   const at = {}; items.forEach((x, i) => { at[x.id] = { i, place: x.place }; });
   const chipsI = at.chips ? at.chips.i : -1;

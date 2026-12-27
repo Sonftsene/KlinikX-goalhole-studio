@@ -1,4 +1,4 @@
-// Herkes için ana ekran (4.50.0): hazır düzen, kilit, kısayollar, üst / alt çubuk, sorumlulara ayrı düzen, menü araması — uydurma verilerle.
+// Herkes için ana ekran (4.50.0): tek düzen (5.16.0), kısayollar (en çok 20), kısayol arama, üst / alt çubuk, menü araması — uydurma verilerle.
 // e2e.mjs ... e2e-prefs.mjs SONRASI aynı sitede çalışır (elif@test.com şifresi orada değişir):
 //   node e2e-duzen.mjs http://localhost:8240/ <çıktı klasörü> <site klasörü>
 import { createRequire } from 'node:module';
@@ -34,21 +34,37 @@ try {
   A = await ctx('ayse', false); await login(A.p, 'ayse@test.com', 'Sifre1234');
   const M = await ctx('elif', true); await login(M.p, 'elif@test.com', 'YeniSifre99');
 
-  // 1) Yönetici: Ayarlar › Genel › Herkes için ana ekran → Sade → Herkese uygula (kişilerin düzenini de sıfırla)
+  // 1) Yönetici (sistem yöneticisi olmayan tek birimli kurulum): Ayarlar › Görünüm → kısayolları seç, ara, üst simgeleri kapat, kaydet
   await A.p.goto(BASE + '#/yonetim/ayarlar/gorunum');
-  await A.p.locator('#ulCard .ul-presets').waitFor({ timeout: 10000 });
-  await A.p.click('#ulCard [data-act=ul-preset][data-k=sade]');
-  await A.p.locator('#ulCard .ul-pre.on', { hasText: 'Sade' }).waitFor();
-  if (!(await A.p.locator('#ulCard .ul-chips.big .ul-chip').count())) fail('önizlemede büyük kısayollar yok');
-  if (await A.p.locator('#ulCard [data-change=ul-lock]').isChecked()) fail('Sade düzende kişiler değiştirebilir görünüyor');
-  await A.p.evaluate(() => { const r = document.querySelector('#ulReset'); r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); });
+  await A.p.locator('#ulCard .hl-item').first().waitFor({ timeout: 10000 });
+  for (const s of ['.ul-presets', '[data-act=ul-scope]', '[data-change=ul-lock]', '[data-change=ul-pub]', '#ulReset']) if (await A.p.locator('#ulCard ' + s).count()) fail('kalkması gereken ayar duruyor: ' + s);
+  await A.p.click('#ulCard [data-act=hl-toggle][data-id=feed]');
+  for (const k of ['search', 'phone']) await A.p.click(`#ulCard [data-act=ul-top][data-k=${k}]`);
+  await A.p.click('#ulCard [data-act=ul-bot][data-k=compose]');
+  await A.p.evaluate(() => { document.querySelector('.ul-add').open = true; });
+  await A.p.fill('#ulQ', 'eksik');
+  await A.p.waitForTimeout(200);
+  const hit = await A.p.evaluate(() => [...document.querySelectorAll('#ulCard [data-op=add]:not(.hidden)')].map((x) => x.textContent.trim()));
+  if (hit.length !== 1 || !/Eksik personel çağır/.test(hit[0])) fail('kısayol araması “eksik”: ' + hit.join(', '));
+  await A.p.click('#ulCard [data-op=add]:not(.hidden)');
+  // 20 sınırı: katalogdan doldur, sonra ekleme reddedilir
+  await A.p.evaluate(() => { const o = [...new Set([...ulCur().chips, ...ulCatalog().map((k) => k.id)])]; ulSet({ chips: ['p:#/eksik', ...o.filter((x) => x !== 'p:#/eksik')].slice(0, 20) }); });
+  const n20 = await A.p.evaluate(() => ulCur().chips.length);
+  if (n20 === 20) { const add = A.p.locator('#ulCard [data-op=add]').first(); if (await add.count()) { await A.p.evaluate(() => { document.querySelector('.ul-add').open = true; }); await add.click(); if (await A.p.evaluate(() => ulCur().chips.length) !== 20) fail('20’den fazla kısayol eklendi'); await A.p.getByText(/20 kısayol/).first().waitFor({ timeout: 3000 }).catch(() => fail('20 sınırı mesajı çıkmadı')); } }
+  await A.p.evaluate(() => { ulSet({ chips: ['nobetim', 'istekler', 'telefon', 'p:#/eksik', 'l1'], chips_big: true }); });
   await A.p.locator('#ulCard').screenshot({ path: path.join(OUT, 'duzen-yonetici.png') });
   await A.p.click('#ulCard [data-act=ul-save]');
-  await A.p.locator('.modal [data-ok]').click();
-  await A.p.getByText('Ana sayfa herkes için kaydedildi').first().waitFor();
+  await A.p.getByText(/kaydedildi/).first().waitFor();
   const saved = await call(A.p, 'ui.layout.get');
-  if (!saved.base || saved.base.preset !== 'sade' || !saved.base.lock || !saved.base.chips_big || !saved.base.chips.length) fail('düzen kaydedilmedi: ' + JSON.stringify(saved.base));
-  step(`yönetici “Sade” düzeni herkese uyguladı (${saved.base.chips.length} büyük kısayol, kilitli, üstte ${saved.base.top_hide.length} simge gizli)`);
+  if (!saved.base || !saved.base.chips_big || saved.base.chips.length !== 5 || !saved.base.chips.includes('p:#/eksik') || 'lock' in saved.base || 'preset' in saved.base || 'publisher' in saved) fail('düzen kaydedilmedi: ' + JSON.stringify(saved));
+  const more = (await call(A.p, 'ui.layout.save', { base: { ...saved.base, chips: Array.from({ length: 30 }, (_, i) => 'p:#/x' + i) } })).base.chips.length;
+  if (more !== 20) fail('sunucuda kısayol sınırı 20 değil: ' + more);
+  await call(A.p, 'ui.layout.save', { base: saved.base });
+  await homeReady(A.p);
+  const eks = A.p.locator('.hero-chips .hchip', { hasText: 'Eksik personel çağır' });
+  if (!(await eks.count())) fail('yöneticide “Eksik personel çağır” kısayolu yok');
+  else { await eks.click(); await A.p.locator('.modal .co-form').waitFor({ timeout: 8000 }).catch(() => fail('kısayol yeni çağrı penceresini açmadı')); await A.p.screenshot({ path: path.join(OUT, 'duzen-eksik.png') }); await A.p.keyboard.press('Escape'); }
+  step(`yönetici tek düzeni kaydetti (${n20} kısayola kadar doldu, arama çalışıyor); “Eksik personel çağır” doğrudan yeni çağrı penceresini açıyor`);
 
   // 2) Üye (telefon): büyük kısayollar, düzenleme yok, akış gizli, üst telefon / arama simgesi yok, alt “+” yok, bir kerelik not
   await M.p.reload(); await M.p.waitForFunction(() => typeof S !== 'undefined' && S.me);
@@ -62,15 +78,20 @@ try {
   if (!(await vis(M.p, '#notifBtn'))) fail('bildirim zili gizlendi');
   if (await vis(M.p, '#bottomNav .plus')) fail('alt menüde “+” duruyor');
   if (!(await vis(M.p, '#bottomNav [data-bn=todo]'))) fail('alt menüde Okunacak gizlendi');
-  await M.p.locator('#ulNote').waitFor({ timeout: 5000 }).catch(() => fail('bir kerelik “ana ekranınız sadeleştirildi” notu çıkmadı'));
+  if (await M.p.locator('.hchip', { hasText: 'Eksik personel' }).count()) fail('üyede “Eksik personel çağır” görünüyor');
+  await M.p.locator('#ulNote').waitFor({ timeout: 5000 }).catch(() => fail('bir kerelik “düzen yenilendi” notu çıkmadı'));
   await M.p.screenshot({ path: path.join(OUT, 'duzen-uye.png') });
   await M.p.click('#ulNote [data-act=ul-note-ok]');
   await homeReady(M.p);
   if (await M.p.locator('#ulNote').count()) fail('not “Tamam” sonrası yeniden çıktı');
-  // Kişinin kendi düzeni geçersiz: Hesabım › Görünüm’de kilit bilgisi
+  // Kişisel ana sayfa düzeni yok (5.16.0): Hesabım › Görünüm’de yalnız tema; eski kayıt gönderilse de etkisiz
   await M.p.goto(BASE + '#/profil/gorunum');
-  await M.p.locator('#homeLayoutCard', { hasText: 'yöneticiniz herkes için belirledi' }).waitFor({ timeout: 8000 }).catch(() => fail('Ana sayfam kartında kilit bilgisi yok'));
-  step(`üye: ${tiles} büyük kısayol, düzenleme kapalı, akış gizli, üstte yalnız zil + profil, altta “+” yok; bir kerelik not çıktı ve kapandı; Ana sayfam kilitli`);
+  await M.p.locator('.pf-swatches, [data-act=pf-accent], #prefsAppearance, .pf-preview').first().waitFor({ timeout: 8000 });
+  if (await M.p.locator('#homeLayoutCard, .hl-item').count()) fail('üyede kişisel ana sayfa düzeni duruyor');
+  await call(M.p, 'me.prefs.save', { kind: 'ui', value: { chips: ['kura'], home: { hidden: ['hero'] } } });
+  const bp = (await call(M.p, 'boot')).my_prefs.ui || {};
+  if ('chips' in bp || 'home' in bp) fail('kişisel düzen hâlâ kaydediliyor: ' + JSON.stringify(bp));
+  step(`üye: ${tiles} büyük kısayol, düzenleme kapalı, akış gizli, üstte yalnız zil + profil, altta “+” yok; bir kerelik not çıktı ve kapandı; kişisel düzen yok`);
 
   // 3) Menü araması: “izin” → İstekler; olmayan sözcük → bulunamadı
   await M.p.goto(BASE + '#/menu');
@@ -82,23 +103,6 @@ try {
   await M.p.locator('#mnQ').fill('qqzzxx');
   await M.p.locator('#mnNone').waitFor({ state: 'visible', timeout: 3000 }).catch(() => fail('bulunamadı yazısı çıkmadı'));
   step(`menü araması: “izin” → ${shown.join(', ')}; olmayan sözcükte “Menüde bulunamadı”`);
-
-  // 4) Sorumlulara ayrı düzen (Standart): yönetici kendi ekranında standart kısayolları görür, üye Sade’de kalır
-  await A.p.goto(BASE + '#/yonetim/ayarlar/gorunum');
-  await A.p.locator('#ulCard .ul-presets').waitFor({ timeout: 10000 });
-  await A.p.click('#ulCard [data-act=ul-scope][data-s=publisher]');
-  await A.p.locator('#ulCard [data-change=ul-pub]').check({ force: true });
-  await A.p.click('#ulCard [data-act=ul-preset][data-k=standart]');
-  await A.p.click('#ulCard [data-act=ul-save]');
-  await A.p.getByText('Ana sayfa herkes için kaydedildi').first().waitFor();
-  await A.p.waitForFunction(() => S.ui_layout && S.ui_layout.scope === 'publisher', null, { timeout: 8000 }).catch(() => {}); // kayıttan sonra düzen bir an sonra gelir
-  const mine = await A.p.evaluate(() => S.ui_layout);
-  if (!mine || mine.scope !== 'publisher' || mine.chips_big) fail('yöneticiye sorumlu düzeni uygulanmadı: ' + JSON.stringify(mine));
-  const mm = (await call(M.p, 'boot')).ui_layout;
-  if (!mm || mm.scope !== 'base' || mm.preset !== 'sade') fail('üye düzeni değişti: ' + JSON.stringify(mm));
-  await homeReady(A.p);
-  if (await A.p.locator('.hero-chips.big').count()) fail('yönetici ekranında büyük kısayol (sorumlu düzeni standart)');
-  step('sorumlulara ayrı düzen (Standart): yönetici standart ekranı görüyor, üye Sade’de kalıyor');
 
   // 5) Sayfa ve menü adları: yönetici değiştirir, herkeste (menü, alt menü, nöbet sekmesi, sayfa başlığı) görünür
   await A.p.goto(BASE + '#/yonetim/ayarlar/gorunum');
@@ -142,8 +146,7 @@ try {
   // “+” yalnız içerik ekleyebilen üyede (4.62.0: üyeler başlangıçta ekleyemez)
   // 5.9.0: düzen yokken varsayılan renkli büyük kısayollar (Sade’nin kilidi ve gizlemeleri kalkar)
   if (!(await M.p.locator('.hero-chips.big').count()) || (await vis(M.p, '#bottomNav .plus')) !== (await M.p.evaluate(() => canCompose()))) fail('düzen kaldırılınca eski hâline dönmedi');
-  if (!(await M.p.locator('[data-act=chips-edit]').count())) fail('düzen kaldırılınca kısayol düzenleme geri gelmedi');
-  step('herkes için düzen kaldırıldı: kısayol düzenleme, “+” ve üst simgeler geri geldi');
+  step('düzen kaldırıldı: yerleşik düzen, “+” ve üst simgeler geri geldi');
 } catch (e) {
   fail('beklenmeyen hata: ' + e.message);
 }

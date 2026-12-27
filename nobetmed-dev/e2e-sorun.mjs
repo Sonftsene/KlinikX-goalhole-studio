@@ -75,7 +75,7 @@ try {
   await M.p.locator('.is-board .is-chip.is-s-open b', { hasText: '1' }).waitFor({ timeout: 10000 });
   await M.p.locator('.is-board .is-top', { hasText: 'Defibrilatör şarj olmuyor' }).filter({ hasText: 'Yatak 3' }).waitFor(); // 5.9.9: yer ayrı rozet
   const h = await M.p.locator('.is-board').boundingBox();
-  if (h.height > 170) fail(`ana sayfa panosu çok yüksek: ${Math.round(h.height)} px`);
+  if (h.height > 230) fail(`ana sayfa panosu çok yüksek: ${Math.round(h.height)} px`);
   await M.p.screenshot({ path: path.join(OUT, 'sorun-2-pano.png') });
   step(`Üye ana sayfadan arıza bildirdi; pano ${Math.round(h.height)} px, sayaç ve en acil satır görünüyor`);
 

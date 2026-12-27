@@ -35,8 +35,8 @@ try {
 
   // ---- 1) Kısayol kutu boyutu: yönetici arayüzden seçer ----
   await A.goto(BASE + '#/yonetim/ayarlar/gorunum');
-  await A.locator('#ulCard [data-act=ul-preset][data-k=sade]').waitFor({ timeout: 10000 });
-  await A.click('#ulCard [data-act=ul-preset][data-k=sade]');
+  await A.locator('#ulCard .hl-item').first().waitFor({ timeout: 10000 });
+  await A.evaluate(() => ulSet({ chips: ['nobetim', 'istekler', 'telefon', 'p:#/kura'], chips_big: true }));
   await A.locator('#ulCard [data-act=ul-size]').first().waitFor({ timeout: 5000 });
   await A.click('#ulCard [data-act=ul-size][data-k=xl]');
   await A.click('#ulCard [data-act=ul-cols][data-k="3"]');

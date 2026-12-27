@@ -9,7 +9,7 @@ NM_EXT.nav.push({ sec: 'genel', mod: 'sorun', href: '#/sorun', icon: 'alert', la
 NM_EXT.notif.issue = ['rose', 'alert'];
 Object.assign(NM_EXT.audit, { 'issue.add': 'Birim sorunu bildirdi', 'issue.status': 'Birim sorununun durumunu değiştirdi', 'issue.delete': 'Birim sorununu sildi',
   'issue.fb': 'Birim sorununa geri bildirim verdi', 'issue.log': 'Birim sorununun geçmişini sildi' });
-// Varsayılan yeri: ana sayfanın üstünde, kısayolların hemen üstü (5.9.8); kişi Ana sayfam’dan başka bölüme taşıyabilir
+// Varsayılan yeri: ana sayfanın üstünde, kısayolların hemen üstü (5.9.8); yeri ortak ana sayfa düzeninden
 NM_EXT.homeCards.push({ id: 'sorun', mod: 'sorun', title: 'Birim durumu (arıza, eksik malzeme, sorun)', icon: 'alert', order: 3, place: 'hero', before: 'chips', render: (el) => isHomeCard(el) });
 
 // Durum adları kategorinin tipine göre (sunucudaki IS_LBL ile aynı)
@@ -69,9 +69,10 @@ async function isHomeCard(el) {
       ${isNewBtn(false)}</div>
     <div class="is-chips">${chips}</div>
     ${tops.map((t) => html`<a class="is-top is-t-${isCatOf(t).c} ${t.urgent ? 'is-urg' : ''}" href="#/sorun/${t.id}"><span class="is-dot"></span>
-      <span class="grow is-top-t"><span class="is-top-h">${t.urgent ? html`<span class="is-urgb">ACİL</span>` : ''}<b>${t.title}</b>${t.place ? html`<span class="is-plb">${icon('mapPin', 'sm')}${t.place}</span>` : ''}</span>
+      <span class="grow is-top-t"><b class="is-top-b">${t.urgent ? html`<span class="is-urgb">ACİL</span> ` : ''}${t.title}</b>
+        ${t.place ? html`<span class="is-plb">${icon('mapPin', 'sm')}<span>${t.place}</span></span>` : ''}
         ${t.note ? html`<span class="is-top-n">${t.note}</span>` : ''}
-        <em>${t.label} · ${isCatOf(t).n} · ${t.by_name} · ${isWhen(t.created_at)}${t.joins ? ` · ${t.joins} doğrulama` : ''}${t.photos && t.photos.length ? ` · ${t.photos.length} fotoğraf` : ''}${t.videos && t.videos.length ? ` · ${t.videos.length} video` : ''}</em></span>${icon('chevR', 'sm')}</a>`)}
+        <em class="is-top-m"><span class="is-st is-s-${t.status}">${t.label}</span><span class="is-top-who"><span>${t.by_name}</span><i>· ${isWhen(t.created_at)}</i></span>${t.joins ? html`<i title="Doğrulayan">${icon('users', 'sm')}${t.joins}</i>` : ''}${t.photos && t.photos.length ? html`<i title="Fotoğraf">${icon('camera', 'sm')}${t.photos.length}</i>` : ''}${t.videos && t.videos.length ? html`<i title="Video">${icon('play', 'sm')}${t.videos.length}</i>` : ''}</em></span>${icon('chevR', 'sm')}</a>`)}
     ${more > 0 && tops.length ? html`<a class="is-morel" href="#/sorun">${more} bildirim daha ${icon('chevR', 'sm')}</a>` : ''}
   </div>`);
 }
@@ -442,15 +443,15 @@ function isForm(x, preCat) {
   const manage = edit ? IS.manage : (IS.manage || isAdmin() || canManage('sorun'));
   const people = (S.people || []).filter((p) => p.status === undefined || p.status === 'active').slice().sort((a, b) => a.name.localeCompare(b.name, 'tr'));
   const places = IS.places || [];
-  const m = openModal({ title: edit ? 'Bildirimi düzenle' : 'Sorun bildir', body: html`<form class="stack is-form" data-form="is-save" id="isSaveF">
+  const m = openModal({ title: edit ? 'Bildirimi düzenle' : 'Sorun bildir', size: 'is-modal', body: html`<form class="stack is-form" data-form="is-save" id="isSaveF">
       ${edit ? '' : html`<p class="small muted" style="margin:0">Birimdeki herkes görür. Adınız, tarih ve saat bildirimde yazar.</p>`}
       <div class="field"><label>Ne ile ilgili?</label>
         <div class="is-kinds" role="radiogroup" aria-label="Kategori">${cats.map((c) => html`<label class="is-kd is-t-${c.c}"><input type="radio" name="kind" value="${c.k}" ${c.k === kind ? raw('checked') : ''} data-change="is-kind"><span>${icon(c.ic)}<b>${c.n}</b>${c.h ? html`<em>${c.h}</em>` : ''}</span></label>`)}</div></div>
-      <div class="field"><label>Ne oldu?</label><input class="input" name="title" maxlength="140" required value="${x ? x.title : ''}" placeholder="ör. Defibrilatör şarj olmuyor" data-input="is-sim" autocomplete="off"></div>
+      <div class="field"><label>Ne oldu?</label><textarea class="textarea is-grow" name="title" rows="1" maxlength="140" required placeholder="ör. Defibrilatör şarj olmuyor" data-input="is-sim" autocomplete="off">${x ? x.title : ''}</textarea></div>
       <div id="isSim"></div>
       <div class="field"><label>Yer (isteğe bağlı)</label><input class="input" name="place" maxlength="60" value="${x ? x.place : ''}" placeholder="ör. Yatak 3, ilaç odası">
         ${places.length ? html`<div class="is-pl">${places.map((p) => html`<button type="button" class="is-plc" data-act="is-place" data-v="${p}">${p}</button>`)}</div>` : ''}</div>
-      <div class="field"><label>Not (isteğe bağlı)</label><textarea class="input" name="note" rows="2" maxlength="1000" placeholder="Ayrıntı, kime haber verildi…">${x ? x.note : ''}</textarea></div>
+      <div class="field"><label>Not (isteğe bağlı)</label><textarea class="textarea is-grow" name="note" rows="4" maxlength="1000" placeholder="Ayrıntı, kime haber verildi…">${x ? x.note : ''}</textarea></div>
       <label class="switch is-urgsw"><input type="checkbox" name="urgent" ${x && x.urgent ? raw('checked') : ''}><span class="track"></span><span class="s-text"><b>Acil</b><span>Hemen bakılmalı (hasta güvenliği, çalışmayan hayati cihaz). Listenin en üstünde kırmızı görünür.</span></span></label>
       ${edit ? html`<div class="field"><label>Durum</label><select class="input" name="status">${isStOpts(isCatOf(x), x.status)}</select>
           <input class="input" name="st_note" maxlength="300" placeholder="Durum notu (isteğe bağlı), ör. parça siparişi verildi" style="margin-top:6px"></div>`
@@ -471,6 +472,12 @@ function isForm(x, preCat) {
       <p class="tiny faint" style="margin:0">${icon('lock', 'sm')} Hasta adı ya da kimlik bilgisi yazmayın; gerekirse yatak numarası yeterli.</p>
       <div class="form-error hidden" data-err></div></form>`,
   foot: html`<button class="btn" data-close>Vazgeç</button><button class="btn primary" form="isSaveF" type="submit">${edit ? 'Kaydet' : html`${icon('megaphone', 'sm')}<span>Bildir</span>`}</button>` });
+  // Yazdıkça büyüyen alanlar; başlıkta Enter alt satır açmaz
+  $$('.is-grow', m.el).forEach((t) => {
+    const fit = () => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; };
+    t.addEventListener('input', fit); fit();
+    if (t.name === 'title') t.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
+  });
   IS.simSkip = edit ? x.id : 0;
   IS.ph = { keep: edit ? (x.photos || []).slice() : [], add: [] };
   isPhDraw();
@@ -482,7 +489,7 @@ function isForm(x, preCat) {
     const vAdd = IS.vd.add.filter((v) => !v.gone);
     if (vAdd.some((v) => !v.id && !v.err)) { toast('Video yükleniyor; bitince kaydedilecek'); await Promise.all(vAdd.map((v) => v.pr.catch(() => null))); }
     if (vAdd.some((v) => v.err)) throw new Error('Bir video yüklenemedi. Çıkarıp yeniden ekleyin.');
-    const p = { kind: d.kind, title: d.title, place: d.place, note: d.note, urgent: !!d.urgent, by_id: d.by_id ? +d.by_id : null, keep: IS.ph.keep.map((k) => k.f), photos: IS.ph.add,
+    const p = { kind: d.kind, title: d.title.replace(/\s+/g, ' ').trim(), place: d.place, note: d.note, urgent: !!d.urgent, by_id: d.by_id ? +d.by_id : null, keep: IS.ph.keep.map((k) => k.f), photos: IS.ph.add,
       keep_v: IS.vd.keep.map((v) => v.f), videos: vAdd.map((v) => v.id) };
     if (edit) {
       const r = await api('issue.edit', Object.assign(p, { id: x.id, status: d.status || x.status, st_note: d.st_note || '' }));

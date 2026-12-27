@@ -31,21 +31,24 @@ const KX_TOOLS = [
   { key: 'karar', name: 'Karar Rehberi', icon: 'compass', tone: 'amber', desc: 'İlaç ve akış: ne zaman, kaçının, hazırlama, dikkat' },
   { key: 'akademi', name: 'Akademi', icon: 'play', tone: 'rose', desc: 'Eğitim videoları: ventilatör, kan gazı…' },
   { key: 'kangazi', name: 'Kan Gazı', icon: 'drop', tone: 'teal', desc: 'Asit-baz, anyon gap, oksijenasyon, DKA / HHS', noItems: true },
-  { key: 'atlas', name: 'Damar & Enjeksiyon', icon: 'syringe', tone: 'rose', desc: '3B vücutta damar yolu, IM ve SC bölgeleri', noItems: true },
+  { key: 'atlas', name: 'Damar & Enjeksiyon', icon: 'syringe', tone: 'rose', desc: '3B vücutta damar yolu, IM ve SC bölgeleri', noItems: true, solo: true }, // kendi sayfası: #/atlas (5.16.0)
 ];
 const KX_SCOPE = { g: 'Genel', h: 'Hastane', t: 'Birim' };
 const KX_TONE = { g: 'violet', h: 'sky', t: 'teal' };
 const KX = { tool: null, q: '', src: 'all', mode: 'wizard', list: null, sel: null, last: null, hit: {}, prep: null, pick: null, want: null, dix: {}, dapply: false };
 
-function kxTools() { return KX_TOOLS.filter((t) => modOn(t.key) && S.mods && S.mods[t.key] !== false); }
+function kxTools() { return KX_TOOLS.filter((t) => !t.solo && modOn(t.key)); }
 function kxTool(k) { return KX_TOOLS.find((t) => t.key === k); }
 
 ROUTE_MOD.klinik = null;
-NM_EXT.routes.klinik = (view, r) => kxPage(view, r[1] || '', r[2] || '', r[3] || '');
-NM_EXT.homeCards.push({ id: 'klinik', title: 'Klinik Araçlar', icon: 'stethoscope', order: 4, place: 'top', mod: KX_TOOLS.map((t) => t.key), visible: () => kxTools().length > 0, render: (el) => kxHomeCard(el) });
-// Damar & Enjeksiyon'a tek dokunuşla giden düğme: kişi Hesabım › Görünüm › Ana sayfam'dan yerini değiştirir ya da gizler
-NM_EXT.homeCards.push({ id: 'atlas', title: 'Damar & Enjeksiyon düğmesi', icon: 'syringe', order: 3, place: 'top', mod: 'atlas', visible: () => kxTools().some((t) => t.key === 'atlas'),
-  render: (el) => setHTML(el, html`<a class="card de-home" href="#/klinik/atlas"><span class="cat-ico tone-rose" aria-hidden="true">${icon('syringe')}</span><span class="grow" style="min-width:0"><b>Damar & Enjeksiyon</b><span class="small muted ellipsis">Damar yolu · IM · SC</span></span>${icon('chevR', 'sm')}</a>`) });
+NM_EXT.routes.klinik = (view, r) => { if (r[1] === 'atlas') { location.replace('#/atlas'); return; } kxPage(view, r[1] || '', r[2] || '', r[3] || ''); };
+ROUTE_MOD.atlas = 'atlas';
+NM_EXT.routes.atlas = (view) => kxAtlasPage(view);
+NM_EXT.nav.push({ sec: 'genel', mod: 'atlas', href: '#/atlas', icon: 'syringe', label: 'Damar & Enjeksiyon', match: (r) => r[0] === 'atlas' });
+NM_EXT.homeCards.push({ id: 'klinik', title: 'Klinik Araçlar', icon: 'stethoscope', order: 4, place: 'top', mod: KX_TOOLS.filter((t) => !t.solo).map((t) => t.key), visible: () => kxTools().length > 0, render: (el) => kxHomeCard(el) });
+// Damar & Enjeksiyon'a tek dokunuşla giden düğme (yeri ortak ana sayfa düzeninden)
+NM_EXT.homeCards.push({ id: 'atlas', title: 'Damar & Enjeksiyon düğmesi', icon: 'syringe', order: 3, place: 'top', mod: 'atlas',
+  render: (el) => setHTML(el, html`<a class="card de-home" href="#/atlas"><span class="cat-ico tone-rose" aria-hidden="true">${icon('syringe')}</span><span class="grow" style="min-width:0"><b>Damar & Enjeksiyon</b><span class="small muted ellipsis">Damar yolu · IM · SC</span></span>${icon('chevR', 'sm')}</a>`) });
 Object.assign(NM_EXT.audit, {
   'kx.save': 'Klinik içerik yayımladı', 'kx.suggest': 'Klinik içerik önerdi (onay bekliyor)', 'kx.delete': 'Klinik içeriği kaldırdı', 'kx.withdraw': 'Klinik öneriyi geri çekti',
   'kx.approve': 'Klinik öneriyi onayladı', 'kx.reject': 'Klinik öneriyi reddetti',
@@ -169,16 +172,25 @@ async function kxPage(view, key, sub, sub2) {
   { const on = $('.kx-tabs a.on'), bar = $('.kx-tabs'); if (on && bar && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = on.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2; }
   kxHit(tool, 'open');
   if (tool === 'doz') return kxDozMount($('#kxBody'));
-  if (tool === 'hesap' || tool === 'karar' || tool === 'akademi' || tool === 'kangazi' || tool === 'atlas') {
+  if (tool === 'hesap' || tool === 'karar' || tool === 'akademi' || tool === 'kangazi') {
     const box = $('#kxBody');
     setHTML(box, html`<div class="card card-pad"><div class="skel" style="height:14px;width:50%"></div></div>`);
-    try { await (tool === 'hesap' ? kxLoadHesap() : tool === 'karar' ? kxLoadKarar() : tool === 'kangazi' ? kxLoadKg() : tool === 'atlas' ? kxLoadAtlas() : kxLoadAkademi()); } catch (e) { setHTML(box, html`<div class="card card-pad stack"><p class="small">${e.message}</p><div><button class="btn" data-act="reload">Yenile</button></div></div>`); return; }
+    try { await (tool === 'hesap' ? kxLoadHesap() : tool === 'karar' ? kxLoadKarar() : tool === 'kangazi' ? kxLoadKg() : kxLoadAkademi()); } catch (e) { setHTML(box, html`<div class="card card-pad stack"><p class="small">${e.message}</p><div><button class="btn" data-act="reload">Yenile</button></div></div>`); return; }
     if ($('#kxBody') !== box) return;
     if (tool === 'akademi') return kxAkademiMount(box, sub, sub2);
     if (tool === 'kangazi') return kxKgMount(box);
-    if (tool === 'atlas') return kxAtlasMount(box);
     return tool === 'hesap' ? kxHesapMount(box, sub) : kxKararMount(box, sub);
   }
+}
+
+/** Damar & Enjeksiyon: Klinik Araçlar'dan ayrı sayfa (5.16.0) */
+async function kxAtlasPage(view) {
+  document.title = 'Damar & Enjeksiyon';
+  setHTML(view, html`<div class="kx-page"><div class="page-head kx-phead"><div><a class="small sys-back" href="#/">${icon('chevL', 'sm')}Ana sayfa</a><h1>${uiL('#/atlas', 'Damar & Enjeksiyon')}</h1></div></div><div id="kxBody"><div class="card card-pad"><div class="skel" style="height:14px;width:50%"></div></div></div></div>`);
+  kxHit('atlas', 'open');
+  const box = $('#kxBody');
+  try { await kxLoadAtlas(); } catch (e) { setHTML(box, html`<div class="card card-pad stack"><p class="small">${e.message}</p><div><button class="btn" data-act="reload">Yenile</button></div></div>`); return; }
+  if ($('#kxBody') === box) kxAtlasMount(box);
 }
 
 /* ================= Doz Hesaplama ================= */

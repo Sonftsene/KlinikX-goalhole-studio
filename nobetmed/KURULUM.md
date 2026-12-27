@@ -2023,3 +2023,19 @@ NöbetMatik'e bir kez ek kurulum yapılır (`NOBETMATIK-ORTAK.md`). Sonradan aç
 **Aynı e-posta:** Geçişte karşıda aynı e-postayla hesap varsa şifre girmeden bağlanır. Kişi o oturumda Google ile doğrulanmışsa tek tık yeter; değilse e-postasına 6 haneli kod gider. Sorumlunun hesabı yoksa, eşlenmiş birimde aynı bilgilerle açılır.
 
 Aydınlatma metninize, sorumluların ad ve e-postası ile listedeki ad, unvan ve nöbet bilgisinin NöbetMatik'le paylaşıldığını ekleyin.
+
+## 142. Tek ana sayfa düzeni, birim ayarlarını kopyalama ve görünüm düzenlemeleri (5.16.0)
+
+**Tek ana sayfa düzeni:** Bütün hastane ve birimlerde aynı düzen görünür. Güncellemeden sonraki ilk açılışta ilk birimin düzeni (bölümler, kısayollar, üst ve alt simgeler) kendiliğinden sistem şablonuna taşınır. Sistem yöneticisi buradan sürdürür: **Sistem › Ortak ayarlar › Görünüm › Ana sayfa düzeni**.
+- Sade / Standart / Tam seçenekleri, sorumlulara ayrı düzen ve kişisel ana sayfa düzeni kalktı. Kişiler Hesabım › Görünüm'de yalnız temayı seçer.
+- “1. nöbet listesi”, “2. nöbet listesi” gibi kısayollar her birimde o birimin kendi listesini açar.
+- En çok 20 kısayol seçilebilir. **Eksik personel çağır** kısayolu doğrudan yeni çağrı penceresini açar; yetkisi olmayanda görünmez.
+- Logo ve simgeleri yalnız sistem yöneticisi değiştirir.
+
+**Bir birimin ayarlarını uygula:** Sistem › Ortak ayarlar'daki düğme ya da birim sayfasındaki **Ayarlarını diğer birimlere uygula**. Kaynak birimi, hedefi (tüm birimler, bir hastane ya da seçilen birimler) ve ayar gruplarını seçin; **Ne değişecek?** özetini gördükten sonra **Uygula** deyin. Kendi özel ayarı olan birim, siz istemedikçe değişmez. **Son kopyalamayı geri al** önceki değerleri getirir. Kişiler, listeler, bağlantılar, birim adı, logo ve e-posta sunucusu kopyalanmaz.
+
+**Unvan:** Üye unvanını bir kez seçer. Sonra yalnız sorumlusu ya da yöneticisi, kişi kartındaki **Unvanı değiştir** ile değiştirir; üyeye bildirim gider.
+
+**Damar & Enjeksiyon** Klinik Araçlar'dan ayrıldı; menüde kendi satırı vardır (`#/atlas`). Modüller'deki açık / kapalı durumu aynen kaldı.
+
+**Görünüm:** Birim durumu kartında başlık ve saat tam okunur. Sorun bildirme formu genişledi, telefonda tam ekrandır. Hesabım bilgisayarda iki bölümlüdür; QR ile giriş telefonda adın hemen altındadır. “NöbetMatik'e geç” telefonda nöbet kartının altında, bilgisayarda Ana sayfa'nın altındadır.

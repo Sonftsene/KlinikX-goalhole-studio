@@ -175,6 +175,7 @@ function sysUnitHome(box, t) {
       <form class="list-row" id="sysUnitF"><div class="grow"><div class="lr-t">Birim adı ve not</div><div class="lr-s">Ad panelde, birimin içinde ve e-postalarda aynı görünür. Notu yalnız siz görürsünüz.</div></div>
         <div class="sys-in2"><input class="input" name="name" aria-label="Birim adı" required minlength="2" maxlength="120" value="${t.name}"><input class="input" name="note" aria-label="Not" maxlength="300" placeholder="Not (isteğe bağlı)" value="${t.note || ''}"><button class="btn" type="submit">Kaydet</button></div><div class="form-error hidden" data-err style="width:100%"></div></form>
       <div class="list-row"><div class="grow"><div class="lr-t">Giriş bağlantısı</div><div class="lr-s">Birimin çalışanlarına bu bağlantıyı gönderin.</div></div><button class="btn" id="sysUL">${icon('link', 'sm')}<span>Bağlantıyı kopyala</span></button></div>
+      <div class="list-row"><div class="grow"><div class="lr-t">Ayarlarını diğer birimlere uygula</div><div class="lr-s">Nöbet kuralları, kodlar, bildirimler ve modüller; kişiler ve listeler kopyalanmaz.</div></div><button class="btn" data-act="cfg-copy" data-from="${t.id}">${icon('copy', 'sm')}<span>Uygula</span></button></div>
       <div class="list-row"><div class="grow"><div class="lr-t">Birim yöneticisi</div><div class="lr-s">${t.admins ? `${t.admins} yönetici var. Kişiler sekmesinden birini de yönetici yapabilirsiniz.` : 'Henüz yok; birimi siz yönetiyorsunuz. Atamak isteğe bağlı.'}</div></div><button class="btn" data-act="sys-t-admin" data-k="${t.key}" data-n="${t.name}">${icon('user', 'sm')}<span>Yönetici ekle</span></button></div>
       <div class="list-row"><div class="grow"><div class="lr-t">${t.status === 'frozen' ? 'Birim dondurulmuş' : 'Birimi dondur'}</div><div class="lr-s">Dondurulan birime kimse giremez; veriler silinmez.</div></div>${t.status === 'frozen' ? html`<button class="btn" id="sysUF">${icon('checkCircle', 'sm')}<span>Birimi aç</span></button>` : html`<button class="btn danger" id="sysUF">${icon('lock', 'sm')}<span>Dondur</span></button>`}</div>
     </div></div></div>`);
@@ -231,7 +232,9 @@ function sysScopeHtml() {
   const [sc] = SYS.pscope.split(':');
   const n = SYS.data.hospitals.reduce((a, h) => a + (sc === 'g' || SYS.pscope === 'h:' + h.id ? h.tenants.length : 0), 0);
   return html`<div class="cfg-scope"><label for="spScope">Kimin için?</label><select class="select" id="spScope"><option value="g:0">Tüm birimler</option>${SYS.data.hospitals.map((h) => html`<optgroup label="${h.name}"><option value="h:${h.id}" ${SYS.pscope === 'h:' + h.id ? raw('selected') : ''}>${h.name}: tüm birimleri</option>${h.tenants.map((t) => html`<option value="t:${t.id}" ${SYS.pscope === 't:' + t.id ? raw('selected') : ''}>${t.name}</option>`)}</optgroup>`)}</select>
-    <span class="small">${sc === 't' ? 'Yalnız bu birim değişir.' : `${n} birime uygulanır. Kendi özel ayarı olan birim onu korur.`}</span></div>`;
+    <span class="small">${sc === 't' ? 'Yalnız bu birim değişir.' : `${n} birime uygulanır. Kendi özel ayarı olan birim onu korur.`}</span></div>
+    <div class="row wrap cp-bar"><button type="button" class="btn sm" data-act="cfg-copy">${icon('copy', 'sm')}<span>Bir birimin ayarlarını uygula</span></button>
+      ${SYS.data.cfg_undo ? html`<button type="button" class="btn sm ghost" data-act="cfg-copy-undo">${icon('rotL', 'sm')}<span>Son kopyalamayı geri al</span></button><span class="tiny faint">${SYS.data.cfg_undo.src} · ${fmtRel(SYS.data.cfg_undo.at)}</span>` : ''}</div>`;
 }
 async function sysCommonDraw(box, run) {
   if (SYS.pscope[0] === 't' && !sysFind(+SYS.pscope.slice(2))[1]) SYS.pscope = 'g:0';
@@ -317,7 +320,7 @@ const sysAuditRows = (items) => (items.length ? items.map((x) => html`<div class
 /** Başvuru / destek ekranları sayıyı değiştirince menüyü tazeler */
 function sysTabBadge() { sysNavDraw(); }
 const SYS_ACT = {
-  'nmg.cfg': 'NöbetMatik geçişi', 'cfg.apply': 'Ortak ayar uygulandı', 'cfg.lock': 'Ayar kilidi', 'cfg.reset': 'Ortak ayara döndürüldü', 'tenant.panel': 'Birimi panelden açtı',
+  'nmg.cfg': 'NöbetMatik geçişi', 'cfg.apply': 'Ortak ayar uygulandı', 'cfg.lock': 'Ayar kilidi', 'layout.save': 'Ana sayfa düzeni', 'cfg.reset': 'Ortak ayara döndürüldü', 'tenant.panel': 'Birimi panelden açtı',
   login: 'Giriş', logout: 'Çıkış', 'move.run': 'Kişiyi başka birime taşıdı', password: 'Şifre değişti', 'sa.created': 'Hesap etkinleşti', 'hospital.create': 'Hastane eklendi', 'hospital.rename': 'Hastane adı değişti',
   'hospital.freeze': 'Hastane donduruldu', 'hospital.unfreeze': 'Hastane açıldı', 'tenant.create': 'Birim eklendi', 'tenant.rename': 'Birim düzenlendi',
   'tenant.enter': 'Birime girdi', 'tenant.exit': 'Birimden çıktı', 'tenant.freeze': 'Birim donduruldu', 'tenant.unfreeze': 'Birim açıldı', 'tenant.admin': 'Birim yöneticisi açıldı', modules: 'Modüller değişti', perms: 'Varsayılan yetkiler değişti', 'perms.person': 'Kişiye özel yetki', 'pro.badge': 'PRO rozeti', 'site.url': 'Sitenin adresi',

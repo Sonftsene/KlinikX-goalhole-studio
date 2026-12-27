@@ -132,7 +132,11 @@ async function nmgGo(to = 'ana') {
   } catch (e) { toast(e.message, 'err'); }
 }
 NM_EXT.routes.nmgecis = () => { history.replaceState(null, '', '#/'); route(); nmgGo(); };
-NM_EXT.nav.push({ sec: 'genel', mod: 'nmgecis', href: '#/nmgecis/git', icon: 'link', label: 'NöbetMatik’e geç', match: () => false, visible: () => !!S.nmg });
+ICON_PATHS.nmgo = 'M7 4 3 8l4 4 M3 8h14 M17 12l4 4-4 4 M21 16H7';
+/** Telefonda ana sayfada nöbet kartının altında ince satır; Nöbet sayfalarında başlığın yanında küçük düğme (5.16.0) */
+function nmgRowHtml() { return S.nmg && modOn('nmgecis') ? html`<button type="button" class="nmg-row mobile-only" data-act="nmg-go">${icon('nmgo', 'sm')}<span class="grow">NöbetMatik’e geç</span>${icon('chevR', 'sm')}</button>` : ''; }
+function nmgBtnHtml() { return S.nmg && modOn('nmgecis') ? html`<button type="button" class="btn sm nmg-btn mobile-only" data-act="nmg-go">${icon('nmgo', 'sm')}<span>NöbetMatik</span></button>` : ''; }
+NM_EXT.nav.push({ sec: 'ust', mod: 'nmgecis', href: '#/nmgecis/git', icon: 'nmgo', label: 'NöbetMatik’e geç', match: () => false, visible: () => !!S.nmg });
 
 Object.assign(NM_EXT.audit, { 'user.register': 'Üyelik isteği gönderdi' });
 

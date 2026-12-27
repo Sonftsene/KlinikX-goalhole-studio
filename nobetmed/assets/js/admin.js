@@ -541,7 +541,7 @@ async function drawRosterSettings(body) {
     ${cards.map((c) => c.html(A))}
     ${swapRulesCardHtml(A)}
     <div class="card card-pad stack">
-      <h3 style="font-size:15px">${icon('sliders', 'sm')} Diğer</h3>
+      <h3 style="font-size:15px">${icon('sliders', 'sm')} Otomatik duyuru ve diğer ayarlar</h3>
       ${SW('auto_post_roster', A.auto_post_roster, 'Nöbet listesi güncellenince duyuru yayımla', '')}
       ${SW('auto_post_required', A.auto_post_required, 'Bu duyuruyu zorunlu okuma yap', '')}
       ${SW('month_split', A.month_split, 'Ay sınırında 24 saati gece yarısında böl', 'Açıkken 30 Kasım 08-08 nöbetinin 16 saati Kasım’a, 8 saati Aralık’a yazılır.')}

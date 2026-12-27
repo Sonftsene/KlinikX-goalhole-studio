@@ -25,7 +25,6 @@ function nm_cfg_groups(): array
         'kurallar' => ['Nöbet kuralları', 'Üst üste saat, en fazla boş gün, dinlenme, izin bitişiği hafta sonu, ay sonu bölme, taraf aylık sıfırlama, istek seçenekleri',
             ['swap_max_cont', 'swap_max_gap', 'rule_rest', 'rule_leave_wknd', 'month_split', 'side_month_reset', 'plan_rq', 'req_merge_default']],
         'kodlar' => ['Vardiya kodları', 'Kod sözlüğü (8, 16, 24, Yİ …) ve saatleri', ['shift_codes']],
-        'anasayfa' => ['Ana sayfa düzeni', 'Herkes için ana sayfa: kısayollar, kartlar, kilit, sorumlulara ayrı düzen', ['ui_layout', 'home_default']],
         'adlar' => ['Sayfa ve menü adları', 'Yöneticinin verdiği sayfa, menü ve sekme adları', ['ui_labels']],
         'bant' => ['Duyuru bandı', 'Sayfanın üstündeki duyuru bandı',
             ['banner_on', 'banner_text', 'banner_tone', 'banner_from', 'banner_until', 'banner_aud', 'banner_close', 'banner_btn_text', 'banner_btn_url']],

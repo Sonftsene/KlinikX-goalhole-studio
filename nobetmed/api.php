@@ -249,6 +249,7 @@ $routes = [
     'invites.revoke' => 'a_invites_revoke',
     'staff.pending' => 'a_staff_pending',
     'staff.decide' => 'a_staff_decide',
+    'staff.title' => 'a_staff_title',
     'invite.get' => 'a_invite_get',
     'attachments.text' => 'a_attachments_text',
     'passkey.reg.begin' => 'a_passkey_reg_begin',
@@ -1047,6 +1048,13 @@ function roster_name_unclaimed(string $name): bool
     return false;
 }
 
+/** Kişi kendi unvanını değiştiremez mi: üyede unvan bir kez belirlendiyse kilitlidir */
+function title_locked(array $u): bool
+{
+    if (($u['role'] ?? '') === 'admin' || is_staff_mgr($u)) return false;
+    return !empty($u['title_id']) && valid_id('titles', (int)$u['title_id']);
+}
+
 function a_me_update(): void
 {
     $me = need_user();
@@ -1069,7 +1077,13 @@ function a_me_update(): void
     }
     if (array_key_exists('title_id', $IN)) {
         $tid = (int)i('title_id');
-        q('UPDATE users SET title_id = ? WHERE id = ?', [$tid && valid_id('titles', $tid) ? $tid : null, $me['id']]);
+        $tid = $tid && valid_id('titles', $tid) ? $tid : null;
+        // Unvanı kişi yalnız bir kez seçer; sonra sorumlusu ya da yöneticisi değiştirir (5.16.0, staff.title)
+        if ($tid !== ($me['title_id'] !== null ? (int)$me['title_id'] : null)) {
+            if (title_locked($me)) fail('Unvanınız kayıtlı. Değişiklik için sorumlunuza başvurun.', 403);
+            q('UPDATE users SET title_id = ? WHERE id = ?', [$tid, $me['id']]);
+            audit($me, 'user.title', (string)$me['name'], (string)val('SELECT name FROM titles WHERE id = ?', [(int)$tid]) . ' (kendisi)');
+        }
     }
     if ($only) out();
     $name = s('name', 120);

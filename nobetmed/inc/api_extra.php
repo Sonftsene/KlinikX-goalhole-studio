@@ -532,6 +532,27 @@ function need_staff(): array
     if (!is_staff_mgr($u)) fail($u['role'] === 'editor' ? 'Kişi yönetimi bu birimde sistem yöneticisince kapatıldı.' : 'Bu işlem yalnız birim yöneticisi ve sorumlu içindir.', 403);
     return $u;
 }
+/** Kişinin unvanını sorumlu ya da yönetici değiştirir; başka sorumlunun ve yöneticininkine sorumlu dokunamaz (5.16.0) */
+function can_set_title(array $me, array $u): bool
+{
+    if (!is_staff_mgr($me) || $u['status'] === 'left') return false;
+    if ($me['role'] === 'admin' || (int)$me['id'] === (int)$u['id']) return true;
+    return $u['role'] === 'member';
+}
+function a_staff_title(): void
+{
+    $me = need_staff();
+    $u = one('SELECT * FROM users WHERE id = ?', [(int)i('id')]) ?? fail('Kişi bulunamadı.', 404);
+    if (!can_set_title($me, $u)) fail('Bu kişinin unvanını yalnız birim yöneticisi değiştirebilir.', 403);
+    $t = one('SELECT id, name FROM titles WHERE id = ?', [(int)i('title_id')]) ?? fail('Unvan seçin.');
+    $old = (string)(val('SELECT name FROM titles WHERE id = ?', [(int)$u['title_id']]) ?? '');
+    if ((int)$t['id'] !== (int)$u['title_id']) {
+        q('UPDATE users SET title_id = ? WHERE id = ?', [(int)$t['id'], (int)$u['id']]);
+        audit($me, 'user.title', (string)$u['name'], ($old !== '' ? $old . ' → ' : '') . $t['name']);
+        if ((int)$u['id'] !== (int)$me['id'] && $u['status'] === 'active') notify_users([$u], 'account', 'Unvanınız değiştirildi', 'Yeni unvanınız: ' . $t['name'], '#/profil/bilgiler');
+    }
+    out(['title_id' => (int)$t['id'], 'title' => $t['name']]);
+}
 function staff_pending_count(array $me): int
 {
     return is_staff_mgr($me) ? (int)val("SELECT COUNT(*) FROM users WHERE status = 'pending' AND role = 'member'") : 0;
@@ -934,6 +955,7 @@ function brand_out(): array
 function a_brand_save(): void
 {
     $me = need_admin();
+    if (function_exists('nm_look_central') && nm_look_central() && !nm_sa_in()) fail('Logo ve simgeleri yalnız sistem yöneticisi değiştirir.', 403);
     global $IN;
     if (array_key_exists('logo_h', $IN)) set_setting('brand_logo_h', (string)max(20, min(96, (int)$IN['logo_h'])));
     foreach (BRAND_KINDS as $kind) {

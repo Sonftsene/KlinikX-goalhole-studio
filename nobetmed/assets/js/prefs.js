@@ -128,8 +128,7 @@ function prefsAppearanceHtml() {
       <div><div class="tiny faint" style="margin-bottom:6px">Köşeler</div>${seg('shape', [['round', 'Yuvarlak'], ['sharp', 'Keskin']])}</div>
       <div><div class="tiny faint" style="margin-bottom:6px">Yoğunluk</div>${seg('density', [['cozy', 'Ferah'], ['compact', 'Sıkı (daha çok bilgi)']])}</div>
       <div class="row wrap" style="gap:8px"><button type="button" class="btn ghost sm" data-act="pf-reset">${icon('history', 'sm')}Varsayılana dön</button><button type="button" class="btn ghost sm" data-act="tour">${icon('info', 'sm')}Kısa tanıtımı tekrar göster</button></div>
-    </div>
-    <div class="card card-pad stack" id="homeLayoutCard">${homeLayoutHtml()}</div>`;
+    </div>`;
 }
 function prefsAppearanceMount() { /* kartlar statik; olaylar ACT ile */ }
 
@@ -185,7 +184,7 @@ const HOME_BUILTIN = [
   { id: 'rosters', title: 'Nöbet listesi', place: 'side' },
   { id: 'tips', title: 'İpuçları', place: 'side' },
 ];
-/** Varsayılan kapalı kartlar: kişi Hesabım › Görünüm › Ana sayfam'dan açarsa görünür */
+/** Varsayılan kapalı kartlar: sistem yöneticisi ana sayfa düzeninden açarsa görünür */
 const HOME_OPTIN = ['countdown'];
 /** Bölümler (yukarıdan aşağı) ve modül kartlarının taşınabildiği bölümler (5.9.8) */
 const HL_GROUPS = ['hero', 'top', 'main', 'side'];
@@ -195,14 +194,10 @@ function homeNorm(h) {
   const place = {}; if (h.place && typeof h.place === 'object') Object.keys(h.place).forEach((k) => { if (HL_MOVE.includes(h.place[k])) place[k] = h.place[k]; });
   return { hidden: Array.isArray(h.hidden) ? h.hidden : [], shown: Array.isArray(h.shown) ? h.shown : [], order: Array.isArray(h.order) ? h.order : [], side_first: !!h.side_first, place };
 }
-/** Yöneticinin herkes için belirlediği düzen (kişi kendi düzenini yapmadıysa bu kullanılır) */
-function homeDefault() { const L = S.ui_layout; return homeNorm((L && L.home) || S.home_default); }
-/** Yönetici ana sayfayı kilitlediyse kişinin kendi düzeni kullanılmaz */
-function homeMine() { if (S.ui_layout && S.ui_layout.lock) return null; const u = S.my_prefs && S.my_prefs.ui; return u && u.home ? homeNorm(u.home) : null; }
-function homePrefs() { return homeMine() || homeDefault(); }
-/** Yöneticinin düzenlediği (henüz kaydedilmemiş) varsayılan */
-let HLD = null;
-const hlP = (scope) => (scope === 'lay' ? homeNorm(ulCur().home) : scope === 'def' ? HLD || (HLD = homeDefault()) : homePrefs());
+/** Ana sayfa düzeni herkeste aynıdır (5.16.0): ortak düzen, hiç kaydedilmediyse eski varsayılan */
+function homePrefs() { const L = S.ui_layout; return homeNorm((L && L.home) || S.home_default); }
+/** Düzenleyicideki (henüz kaydedilmemiş) düzen */
+const hlP = () => homeNorm(ulCur().home);
 /** Kart gizli mi (isteğe bağlı kartlar açılmadıkça gizli) */
 function homeOff(id, P = homePrefs()) { return HOME_OPTIN.includes(id) ? !P.shown.includes(id) : P.hidden.includes(id); }
 function homeItems(P = homePrefs()) {
@@ -218,8 +213,8 @@ function homeItems(P = homePrefs()) {
 }
 /** Kartın ana sayfadaki bölümü */
 function homePlaceOf(id, P = homePrefs()) { const x = homeItems(P).find((y) => y.id === id); return x ? x.place : null; }
-function homeListHtml(scope) {
-  const P = hlP(scope);
+function homeListHtml() {
+  const P = hlP();
   const items = homeItems(P);
   const groups = [['hero', 'Üst alan (karşılama ve kısayollar)'], ['top', 'Üst kartlar'], ['main', 'Orta alan'], ['side', 'Yan kartlar (telefonda altta)']];
   const hasExt = items.some((x) => x.ext);
@@ -230,66 +225,33 @@ function homeListHtml(scope) {
     const upOk = !first || (x.ext && gi > 0), downOk = !last || (x.ext && gi < HL_MOVE.length - 1);
     const movable = !x.fixed && (x.place === 'hero' || x.place === 'top' || x.place === 'side');
     return html`<div class="hl-item ${off ? 'off' : ''}" data-id="${x.id}" ${x.ext ? raw('data-ext="1"') : ''} ${x.fixed ? raw('data-fixed="1"') : ''}>
-      ${movable && (list.length > 1 || x.ext) ? html`<span class="hl-grip" data-hl-grip data-scope="${scope}" title="Sürükleyip taşıyın${x.ext ? ' (başka bölüme de)' : ''}" aria-hidden="true">${icon('menu', 'sm')}</span>` : ''}
+      ${movable && (list.length > 1 || x.ext) ? html`<span class="hl-grip" data-hl-grip title="Sürükleyip taşıyın${x.ext ? ' (başka bölüme de)' : ''}" aria-hidden="true">${icon('menu', 'sm')}</span>` : ''}
       <span class="hl-t">${x.title}${off && !x.fixed ? html` <span class="badge sm hl-off">Gizli</span>` : ''}${x.fixed ? html`<span class="hl-s">Her zaman görünür</span>` : HOME_OPTIN.includes(x.id) ? html`<span class="hl-s">Varsayılan kapalı · göz simgesiyle açın</span>` : ''}</span>
-      ${movable && (list.length > 1 || x.ext) ? html`<button type="button" class="btn ghost icon sm" data-act="hl-move" data-scope="${scope}" data-id="${x.id}" data-d="-1" ${upOk ? '' : raw('disabled')} aria-label="${first && upOk ? 'Üst bölüme taşı' : 'Yukarı taşı'}">${icon('up', 'sm')}</button>
-        <button type="button" class="btn ghost icon sm" data-act="hl-move" data-scope="${scope}" data-id="${x.id}" data-d="1" ${downOk ? '' : raw('disabled')} aria-label="${last && downOk ? 'Alt bölüme taşı' : 'Aşağı taşı'}">${icon('down', 'sm')}</button>` : ''}
-      ${x.fixed ? '' : html`<button type="button" class="btn ghost icon sm" data-act="hl-toggle" data-scope="${scope}" data-id="${x.id}" aria-label="${off ? 'Göster' : 'Gizle'}">${icon(off ? 'eyeOff' : 'eye', 'sm')}</button>`}
+      ${movable && (list.length > 1 || x.ext) ? html`<button type="button" class="btn ghost icon sm" data-act="hl-move" data-id="${x.id}" data-d="-1" ${upOk ? '' : raw('disabled')} aria-label="${first && upOk ? 'Üst bölüme taşı' : 'Yukarı taşı'}">${icon('up', 'sm')}</button>
+        <button type="button" class="btn ghost icon sm" data-act="hl-move" data-id="${x.id}" data-d="1" ${downOk ? '' : raw('disabled')} aria-label="${last && downOk ? 'Alt bölüme taşı' : 'Aşağı taşı'}">${icon('down', 'sm')}</button>` : ''}
+      ${x.fixed ? '' : html`<button type="button" class="btn ghost icon sm" data-act="hl-toggle" data-id="${x.id}" aria-label="${off ? 'Göster' : 'Gizle'}">${icon(off ? 'eyeOff' : 'eye', 'sm')}</button>`}
     </div>`;
   };
   return html`<p class="tiny faint" style="margin:0">${icon('menu', 'sm')} simgesinden sürükleyerek ya da oklarla sıralayın. Modül kartları (ör. Birim durumu) bir bölümün başından ya da sonundan üst / alt bölüme geçer.</p>
     ${groups.map(([g, label]) => { const list = items.filter((x) => x.place === g); return list.length || (hasExt && g === 'top') ? html`<div class="hl-group">${label}</div><div class="hl-list" data-g="${g}">${list.length ? list.map((x, i) => row(x, list, i)) : html`<div class="hl-empty">Kart yok. Buraya sürükleyebilirsiniz.</div>`}</div>` : ''; })}
-    <label class="row" style="gap:10px;cursor:pointer;margin-top:4px"><span class="switch"><input type="checkbox" data-change="hl-sidefirst" data-scope="${scope}" ${P.side_first ? raw('checked') : ''}><span class="track"></span></span>
+    <label class="row" style="gap:10px;cursor:pointer;margin-top:4px"><span class="switch"><input type="checkbox" data-change="hl-sidefirst" ${P.side_first ? raw('checked') : ''}><span class="track"></span></span>
       <span class="grow small">Telefonda kartları duyurulardan önce göster</span></label>`;
 }
-function homeLayoutHtml() {
-  if (S.ui_layout && S.ui_layout.lock) return html`<div><h3 class="ph">${icon('grid', 'sm')} Ana sayfam</h3><p class="tiny faint">${icon('lock', 'sm')} Ana sayfa düzenini yöneticiniz herkes için belirledi. Aradığınız her şeyi alttaki <b>Menü</b>’de bulabilirsiniz.</p></div>`;
-  const own = !!homeMine();
-  return html`<div><h3 class="ph">${icon('grid', 'sm')} Ana sayfam</h3><p class="tiny faint">Ana sayfada görmek istediğiniz kartları seçin ve sıralayın. Yalnız sizin ana sayfanızı etkiler.
-      ${own ? 'Kendi düzeninizi kullanıyorsunuz.' : 'Şu an biriminizin varsayılan düzeni kullanılıyor; değiştirdiğiniz anda sizin düzeniniz olur.'}</p></div>
-    ${homeListHtml('me')}
-    ${own ? html`<div><button type="button" class="btn ghost sm" data-act="hl-reset" data-scope="me">${icon('history', 'sm')}Birimin varsayılan düzenine dön</button></div>` : ''}`;
-}
-function homeDefHtml() {
-  return html`<div><h3 style="font-size:15px">${icon('grid', 'sm')} Herkesin ana sayfası (varsayılan düzen)</h3>
-      <p class="small muted">Kartların görünüp görünmeyeceğini ve sırasını herkes için belirleyin. Kendi düzenini değiştirmemiş herkes bu düzeni görür; kişiler isterse Hesabım › Görünüm › Ana sayfam’dan kendine göre değiştirebilir.</p></div>
-    ${homeListHtml('def')}
-    <label class="row" style="gap:10px;cursor:pointer"><span class="switch"><input type="checkbox" id="hldAll"><span class="track"></span></span>
-      <span class="grow small">Kendi düzenini yapmış kişileri de bu düzene döndür</span></label>
-    <div class="row wrap" style="gap:8px"><button type="button" class="btn primary" data-act="hld-save">${icon('check', 'sm')}Kaydet</button>
-      <button type="button" class="btn ghost sm" data-act="hl-reset" data-scope="def">${icon('history', 'sm')}Hepsini göster (ilk hâli)</button></div>`;
-}
-function saveHome(h, scope = 'me') {
-  if (scope === 'lay') { ulSet({ home: h === null ? homeNorm({}) : Object.assign({}, homeNorm(ulCur().home), h) }); return; }
-  if (scope === 'def') {
-    HLD = h === null ? homeNorm({}) : Object.assign({}, hlP('def'), h);
-    const c = $('#homeDefCard'); if (c) setHTML(c, homeDefHtml());
-    return;
-  }
-  S.my_prefs = S.my_prefs || { ui: {}, pay: {}, remind: null };
-  const ui = Object.assign({}, S.my_prefs.ui);
-  let home = null;
-  if (h === null) delete ui.home; // birimin varsayılanına dön
-  else { home = Object.assign({}, homePrefs(), h); ui.home = home; }
-  S.my_prefs.ui = ui;
-  api('me.prefs.save', { kind: 'ui', value: { home } }).catch((e) => toast(e.message, 'err'));
-  const c = $('#homeLayoutCard'); if (c) setHTML(c, homeLayoutHtml());
-}
+function saveHome(h) { ulSet({ home: Object.assign({}, hlP(), h) }); }
 ACT['hl-toggle'] = (el) => {
-  const sc = el.dataset.scope || 'me';
-  const id = el.dataset.id, P = hlP(sc);
-  if (HOME_OPTIN.includes(id)) saveHome({ shown: P.shown.includes(id) ? P.shown.filter((x) => x !== id) : [...P.shown, id] }, sc);
-  else saveHome({ hidden: P.hidden.includes(id) ? P.hidden.filter((x) => x !== id) : [...P.hidden, id] }, sc);
+  const id = el.dataset.id, P = hlP();
+  if (HOME_OPTIN.includes(id)) saveHome({ shown: P.shown.includes(id) ? P.shown.filter((x) => x !== id) : [...P.shown, id] });
+  else saveHome({ hidden: P.hidden.includes(id) ? P.hidden.filter((x) => x !== id) : [...P.hidden, id] });
 };
 /** Bölüm bölüm yeni dizilişi kaydeder: tüm sıra + modül kartlarının bölümü */
-function hlCommit(sc, by) {
+function hlCommit(by) {
   const order = [], place = {};
   HL_GROUPS.forEach((g) => (by[g] || []).forEach((x) => { order.push(x.id); if (x.ext) place[x.id] = g; }));
-  saveHome({ order, place }, sc);
+  saveHome({ order, place });
 }
 ACT['hl-move'] = (el) => {
-  const sc = el.dataset.scope || 'me', d = +el.dataset.d;
-  const items = homeItems(hlP(sc));
+  const d = +el.dataset.d;
+  const items = ulAll(() => homeItems(hlP()));
   const me = items.find((x) => x.id === el.dataset.id);
   if (!me) return;
   const by = {}; HL_GROUPS.forEach((g) => { by[g] = items.filter((x) => x.place === g); });
@@ -303,7 +265,7 @@ ACT['hl-move'] = (el) => {
     same.splice(i, 1);
     if (d < 0) by[g].push(me); else by[g].splice(by[g].length && by[g][0].fixed ? 1 : 0, 0, me);
   } else return;
-  hlCommit(sc, by);
+  hlCommit(by);
 };
 /* Sürükle-bırak (fare ve dokunmatik): kart kendi bölümünde, modül kartı başka bölüme de taşınır */
 let HLD_DRAG = null;
@@ -312,7 +274,7 @@ document.addEventListener('pointerdown', (e) => {
   if (!grip || (e.pointerType === 'mouse' && e.button !== 0)) return;
   const el = grip.closest('.hl-item'); if (!el) return;
   e.preventDefault();
-  HLD_DRAG = { el, home: el.parentElement, ext: el.dataset.ext === '1', sc: grip.dataset.scope || 'me', moved: false, pid: e.pointerId };
+  HLD_DRAG = { el, home: el.parentElement, ext: el.dataset.ext === '1', moved: false, pid: e.pointerId };
   try { grip.setPointerCapture(e.pointerId); } catch (x) { /* */ }
   el.classList.add('hl-drag'); document.body.classList.add('hl-dragging');
 });
@@ -340,29 +302,14 @@ function hlDragEnd(e) {
   $$('.hl-list.hl-to').forEach((l) => l.classList.remove('hl-to'));
   if (!D.moved) return;
   const root = D.el.closest('.hl-list') && D.el.closest('.hl-list').parentElement; if (!root) return;
-  const all = homeItems(hlP(D.sc)), byId = {}; all.forEach((x) => { byId[x.id] = x; });
+  const all = ulAll(() => homeItems(hlP())), byId = {}; all.forEach((x) => { byId[x.id] = x; });
   const by = {}; HL_GROUPS.forEach((g) => { by[g] = all.filter((x) => x.place === g); });
   root.querySelectorAll('.hl-list[data-g]').forEach((l) => { by[l.dataset.g] = [...l.querySelectorAll('.hl-item')].map((x) => byId[x.dataset.id]).filter(Boolean); });
-  hlCommit(D.sc, by);
+  hlCommit(by);
 }
 document.addEventListener('pointerup', hlDragEnd);
 document.addEventListener('pointercancel', hlDragEnd);
-CHANGE['hl-sidefirst'] = (el) => saveHome({ side_first: el.checked }, el.dataset.scope || 'me');
-ACT['hl-reset'] = (el) => saveHome(null, (el && el.dataset.scope) || 'me');
-ACT['hld-save'] = (el) => busy(el, async () => {
-  const all = !!($('#hldAll') || {}).checked;
-  if (all && !(await confirmDialog({ title: 'Herkesin düzeni bu düzene dönsün mü?', text: 'Kendi ana sayfa düzenini yapmış kişilerin düzeni de silinir ve bu düzen uygulanır.', ok: 'Herkese uygula', danger: true }))) return;
-  try {
-    const r = await api('home.default.save', { home: hlP('def'), reset_users: all });
-    S.home_default = r.home;
-    HLD = null;
-    if (all && S.my_prefs && S.my_prefs.ui) { S.my_prefs.ui = Object.assign({}, S.my_prefs.ui); delete S.my_prefs.ui.home; }
-    const c = $('#homeDefCard'); if (c) setHTML(c, homeDefHtml());
-    toast(all ? `Varsayılan düzen kaydedildi${r.reset ? ` · ${r.reset} kişinin düzeni sıfırlandı` : ''}` : 'Varsayılan düzen kaydedildi');
-  } catch (e) { toast(e.message, 'err'); }
-});
-// Eski “Herkesin ana sayfası” kartı yerine: Herkes için ana ekran (aşağıda)
-
+CHANGE['hl-sidefirst'] = (el) => saveHome({ side_first: el.checked });
 /** Ana sayfa çizildikten sonra: gizle / sırala (posts.js renderHome çağırır) */
 function applyHomeLayout() {
   const P = homePrefs();
@@ -404,7 +351,7 @@ function myBlockOn(date) {
 function mountCountdown(anchor, my) {
   clearInterval(_cdTimer);
   const old = $('#cdBox'); if (old) old.remove();
-  if (homeOff('countdown')) return; // varsayılan kapalı; Hesabım › Görünüm › Ana sayfam'dan açılır
+  if (homeOff('countdown')) return; // varsayılan kapalı; ortak ana sayfa düzeninden açılır
   const ent = (my && my.entries) || [];
   const cur = currentShift(ent);
   const nxt = cur ? null : nextShift(ent);
@@ -770,11 +717,12 @@ ACT['nl-link'] = (el) => busy(el, async () => {
 
 
 /* =================================================================== */
-/* Herkes için ana ekran (yönetici; 4.50.0) — inc/mod_duzen.php          */
+/* Ana sayfa düzeni: bütün birimlerde tek (5.16.0) — inc/mod_duzen.php   */
 /* =================================================================== */
 const UL_TOP = [['phone', 'phone', 'Telefon rehberi'], ['search', 'search', 'Arama'], ['chat', 'chat', 'Mesajlar'], ['compose', 'plus', 'Yeni içerik (bilgisayarda)'], ['theme', 'moon', 'Gece / gündüz (tema) düğmesi']];
 const UL_BOTTOM = [['nobet', 'calendar', 'Nöbet'], ['compose', 'plus', '“+” yeni içerik'], ['todo', 'checkCircle', 'Okunacaklar']];
-const UL = { d: null, scope: 'base', reset: false };
+const UL_MAX = 20;
+const UL = { d: null, q: '', open: false };
 /** Üst çubuk ve alt menü: yöneticinin gizlediği simgeler */
 function applyShellLayout() {
   const L = S.ui_layout, sh = $('#shell');
@@ -783,46 +731,36 @@ function applyShellLayout() {
   UL_BOTTOM.forEach(([k]) => sh.classList.toggle('bh-' + k, !!(L && (L.bottom_hide || []).includes(k))));
   sh.classList.toggle('bh-any', !!(L && (L.bottom_hide || []).length));
 }
-/** Hazır düzenler */
-function ulPreset(k) {
-  const std = { preset: 'standart', home: { hidden: [], shown: [], order: [], side_first: false }, lock: false, top_hide: [], bottom_hide: [], chips: null, chips_big: false, chips_size: 'm', chips_cols: 0, chips_own: true };
-  if (k === 'tam') return Object.assign({}, std, { preset: 'tam', home: { hidden: [], shown: ['countdown'], order: [], side_first: false } });
-  if (k === 'sade') {
-    const cat = chipCatalog().map((x) => x.id);
-    const want = ['todo', 'p:#/nobetim', 'rehber', 'p:#/istekler', 'telefon'].filter((x) => cat.includes(x)).slice(0, 4);
-    return { preset: 'sade', home: { hidden: ['feed', 'rosters', 'tips', ...NM_EXT.homeCards.map((c) => c.id)], shown: [], order: [], side_first: true },
-      lock: true, top_hide: ['phone', 'search', 'compose', 'theme'], bottom_hide: ['compose'], chips: want, chips_big: true, chips_size: 'l', chips_cols: 2, chips_own: false };
-  }
-  return std;
+const ulDef = () => ({ home: homeNorm(S.home_default), top_hide: [], bottom_hide: [], chips: CHIP_DEF.slice(), chips_big: true, chips_size: 'm', chips_cols: 0 });
+const ulCur = () => (UL.d && UL.d.base) || ulDef();
+function ulSet(patch) { UL.d.base = Object.assign({}, ulCur(), patch); UL.dirty = true; ulDraw(); }
+/** Şablonda bütün modüller açıkmış gibi: kart ve kısayol listesi eksiksiz olur (birimde kapalı olan orada görünmez) */
+function ulAll(fn) { const m = S.mods, p = S.perm; S.mods = null; S.perm = null; try { return fn(); } finally { S.mods = m; S.perm = p; } }
+/** Seçilebilecek kısayollar. Liste ve bölüm numaraları birime göre değiştiği için listeler sırasıyla seçilir (l1, l2…) */
+function ulCatalog() {
+  const o = ulAll(() => { const d = document.createElement('div'); setHTML(d, navHtml([])); return chipCatalog(d); }).filter((x) => !/^p:#\/(nobet|b)\//.test(x.id) && !/^[lt]\d$/.test(x.id));
+  for (let i = 1; i <= 6; i++) o.push({ id: 'l' + i, label: `${i}. nöbet listesi`, g: 'Nöbet listeleri (her birimin kendi listesi)', ic: 'table', href: '#/nobet' });
+  for (let i = 1; i <= 4; i++) o.push({ id: 't' + i, label: `${i}. ek tablo`, g: 'Nöbet listeleri (her birimin kendi listesi)', ic: 'clipboard', href: '#/nobet' });
+  return o;
 }
-const ulCur = () => { const d = UL.d || {}; return (UL.scope === 'publisher' ? d.publisher : d.base) || ulPreset('standart'); };
-function ulSet(patch, keepPreset) {
-  const cur = Object.assign({}, ulCur(), patch);
-  if (!keepPreset) cur.preset = 'ozel';
-  UL.d = UL.d || {};
-  if (UL.scope === 'publisher') UL.d.publisher = cur; else UL.d.base = cur;
-  UL.dirty = true;
-  ulDraw();
-}
+const ulEditable = () => !S.look_central || !!(S.sa_cfg && S.sa_cfg.scope === 'g');
 NM_EXT.settingsCards.push({
   sec: 'gorunum', admin: true,
-  html: () => html`<div class="card card-pad stack" data-sec="gorunum" id="ulCard"><h3 style="font-size:15px">${icon('grid', 'sm')} Herkes için ana sayfa</h3><div class="skel" style="height:14px;width:55%"></div></div>`,
-  mount: () => ulLoad(),
+  html: () => (ulEditable() ? html`<div class="card card-pad stack" data-sec="gorunum" id="ulCard"><h3 style="font-size:15px">${icon('grid', 'sm')} Ana sayfa düzeni</h3><div class="skel" style="height:14px;width:55%"></div></div>`
+    : S.sa_cfg ? html`<div class="card card-pad" data-sec="gorunum"><p class="small muted" style="margin:0">${icon('grid', 'sm')} Ana sayfa düzeni bütün birimlerde ortaktır: <a href="#/sistem/ortak/gorunum">Ortak ayarlar › Görünüm</a>, “Tüm birimler”.</p></div>` : ''),
+  mount: () => { if (ulEditable()) ulLoad(); },
 });
 async function ulLoad() {
-  try {
-    const r = await api('ui.layout.get');
-    UL.d = { base: r.base || Object.assign(ulPreset('standart'), { home: S.home_default ? homeNorm(S.home_default) : homeNorm({}) }), publisher: r.publisher || null, saved: !!r.base };
-    UL.dirty = false; UL.scope = 'base';
-  } catch (e) { const c = $('#ulCard'); if (c) setHTML(c, html`<p class="small muted">${e.message}</p>`); return; }
+  try { const r = await api('ui.layout.get'); UL.d = { base: r.base || ulDef(), saved: !!r.base }; if (!Array.isArray(UL.d.base.chips)) UL.d.base.chips = CHIP_DEF.slice(); UL.dirty = false; UL.q = ''; }
+  catch (e) { const c = $('#ulCard'); if (c) setHTML(c, html`<p class="small muted">${e.message}</p>`); return; }
   ulDraw();
 }
 function ulPreviewHtml(L) {
   const P = homeNorm(L.home);
-  const cat = chipCatalog();
-  const chips = (Array.isArray(L.chips) ? L.chips : CHIP_DEF).map((id) => cat.find((k) => k.id === id)).filter(Boolean);
+  const cat = ulCatalog();
+  const chips = L.chips.map((id) => cat.find((k) => k.id === id)).filter(Boolean);
   const ic = (k) => ({ todo: 'checkCircle', unread: 'bell', pend: 'inbox', rehber: 'users', telefon: 'phone' }[k.id] || k.ic || 'star');
-  const secs = homeItems(P).filter((x) => x.place !== 'hero' && !homeOff(x.id, P));
+  const secs = ulAll(() => homeItems(P)).filter((x) => x.place !== 'hero' && !homeOff(x.id, P));
   const top = UL_TOP.filter(([k]) => ['phone', 'search', 'chat'].includes(k) && !(L.top_hide || []).includes(k));
   const bot = [['home', 'home', 'Ana sayfa'], ...UL_BOTTOM.filter(([k]) => !(L.bottom_hide || []).includes(k)).map(([k, i, l]) => [k, i, k === 'compose' ? '' : l]), ['menu', 'grid', 'Menü']];
   return html`<div class="ul-phone" aria-label="Önizleme">
@@ -836,61 +774,49 @@ function ulPreviewHtml(L) {
 }
 function ulDraw() {
   const c = $('#ulCard'); if (!c || !UL.d) return;
-  const L = ulCur();
-  const pubOn = !!UL.d.publisher;
-  const cat = chipCatalog();
-  const sw = (on, ch, label, sub) => html`<label class="row" style="gap:10px;cursor:pointer;align-items:flex-start"><span class="switch"><input type="checkbox" data-change="${ch}" ${on ? raw('checked') : ''}><span class="track"></span></span><span class="grow small"><b>${label}</b>${sub ? html`<br><span class="tiny muted">${sub}</span>` : ''}</span></label>`;
-  const presets = [['sade', 'Sade', 'Bugünkü nöbet, okunacaklar, 4 büyük kısayol; kişiler değiştiremez. Hiç anlamayanlar için.'], ['standart', 'Standart', 'Bugünkü düzen; kişiler kendine göre değiştirebilir.'], ['tam', 'Tam', 'Her şey açık, geri sayım dahil.']];
-  const chipsOn = Array.isArray(L.chips);
+  const L = ulCur(); const cat = ulCatalog(); const full = L.chips.length >= UL_MAX;
+  const sw = (on, ch, label, sub) => html`<label class="row" style="gap:10px;cursor:pointer;align-items:flex-start"><span class="switch"><input type="checkbox" data-nodirty data-change="${ch}" ${on ? raw('checked') : ''}><span class="track"></span></span><span class="grow small"><b>${label}</b>${sub ? html`<br><span class="tiny muted">${sub}</span>` : ''}</span></label>`;
   const groups = [];
-  cat.filter((k) => !chipsOn || !L.chips.includes(k.id)).forEach((k) => { let g = groups.find((x) => x.g === k.g); if (!g) groups.push(g = { g: k.g, items: [] }); g.items.push(k); });
-  setHTML(c, html`<div class="row between wrap" style="gap:8px"><div><h3 style="font-size:15px;margin:0">${icon('grid', 'sm')} Herkes için ana sayfa</h3>
-      <p class="small muted" style="margin:4px 0 0">Ana sayfayı, kısayolları, üst simgeleri ve alt menüyü herkes için bir kez kurun. Kişiler ayar yapmadan hazır ve sade bir ekran görür.</p></div>
-      ${UL.d.saved ? html`<span class="badge success">Uygulanıyor · ${({ sade: 'Sade', standart: 'Standart', tam: 'Tam', ozel: 'Özel' })[UL.d.base.preset] || 'Özel'}</span>` : html`<span class="badge">Henüz uygulanmadı</span>`}</div>
-    <div class="seg ul-scope"><button type="button" class="${UL.scope === 'base' ? 'on' : ''}" data-act="ul-scope" data-s="base">${icon('users', 'sm')}Herkes</button><button type="button" class="${UL.scope === 'publisher' ? 'on' : ''}" data-act="ul-scope" data-s="publisher">${icon('shield', 'sm')}Sorumlular${pubOn ? '' : ' (aynı)'}</button></div>
-    ${UL.scope === 'publisher' ? html`<div class="mk-box">${sw(pubOn, 'ul-pub', 'Sorumlular ve yöneticiler için ayrı düzen', 'Kapalıyken sorumlular da herkesin düzenini görür. Açınca örneğin yönetim kısayollarını yalnız onlara verebilirsiniz.')}</div>` : ''}
-    ${UL.scope === 'publisher' && !pubOn ? '' : html`<div class="ul-wrap"><div class="stack" style="gap:14px;min-width:0">
-      <div><div class="ph-sec">Hazır düzen</div><div class="ul-presets">${presets.map(([k, l, d]) => html`<button type="button" class="ul-pre ${L.preset === k ? 'on' : ''}" data-act="ul-preset" data-k="${k}"><b>${l}</b><span class="tiny muted">${d}</span></button>`)}</div>
-        ${L.preset === 'ozel' ? html`<p class="tiny muted" style="margin:6px 0 0">${icon('edit', 'sm')} Özel düzen: hazır düzeni seçip aşağıdan değiştirdiniz.</p>` : ''}</div>
-      <div><div class="ph-sec">Ana sayfa bölümleri</div>${homeListHtml('lay')}
-        <div style="margin-top:8px">${sw(!L.lock, 'ul-lock', 'Kişiler kendi ana sayfasını değiştirebilsin', 'Kapalıyken herkes tam olarak bu düzeni görür (önerilen: karışıklık olmaz).')}</div></div>
-      <div><div class="ph-sec">Kısayollar</div>
-        ${sw(chipsOn, 'ul-chips', 'Kısayolları herkes için ben belirleyeyim', 'Kapalıyken herkes varsayılan kısayolları görür ve kendine göre düzenler.')}
-        ${chipsOn ? html`<div class="list ch-sel" style="margin-top:8px">${L.chips.length ? L.chips.map((id, i) => { const k = cat.find((x) => x.id === id); return html`<div class="list-row" style="gap:6px"><span class="grow small"><b>${k ? k.label : id}</b></span>
+  cat.filter((k) => !L.chips.includes(k.id)).forEach((k) => { let g = groups.find((x) => x.g === k.g); if (!g) groups.push(g = { g: k.g, items: [] }); g.items.push(k); });
+  setHTML(c, html`<div class="row between wrap" style="gap:8px"><div class="grow" style="min-width:0"><h3 style="font-size:15px;margin:0">${icon('grid', 'sm')} Ana sayfa düzeni</h3>
+      <p class="small muted" style="margin:4px 0 0">${S.look_central ? 'Bütün hastane ve birimlerde bu düzen görünür; yeni açılan birim de bununla başlar.' : 'Birimdeki herkes bu düzeni görür.'} Kişi yetkisi olmayan sayfanın kısayolunu görmez.</p></div>
+      ${UL.dirty ? html`<span class="badge warn">Kaydedilmedi</span>` : ''}</div>
+    <div class="ul-wrap"><div class="stack" style="gap:14px;min-width:0">
+      <div><div class="ph-sec">Ana sayfa bölümleri</div>${ulAll(() => homeListHtml())}</div>
+      <div><div class="ph-sec">Kısayollar <span class="tiny faint">${L.chips.length} / ${UL_MAX}</span></div>
+        <div class="list ch-sel">${L.chips.length ? L.chips.map((id, i) => { const k = cat.find((x) => x.id === id); return html`<div class="list-row" style="gap:6px"><span class="grow small"><b>${k ? k.label : id.replace(/^p:/, '')}</b></span>
             <button type="button" class="btn sm ghost icon" data-act="ul-chip" data-op="up" data-i="${i}" aria-label="Öne al" ${i ? '' : raw('disabled')}>${icon('up', 'sm')}</button>
             <button type="button" class="btn sm ghost icon" data-act="ul-chip" data-op="down" data-i="${i}" aria-label="Geri al" ${i < L.chips.length - 1 ? '' : raw('disabled')}>${icon('down', 'sm')}</button>
             <button type="button" class="btn sm ghost icon" data-act="ul-chip" data-op="del" data-i="${i}" aria-label="Çıkar">${icon('x', 'sm')}</button></div>`; }) : html`<div class="list-row small muted">Kısayol seçilmedi.</div>`}</div>
-          <details class="ul-add"><summary class="small">${icon('plus', 'sm')} Kısayol ekle</summary>${groups.map((g) => html`<div class="tiny faint" style="margin:8px 0 4px">${g.g}</div><div class="row wrap" style="gap:6px">${g.items.map((k) => html`<button type="button" class="chip-btn" data-act="ul-chip" data-op="add" data-id="${k.id}" ${L.chips.length >= 12 ? raw('disabled') : ''}>${icon('plus', 'sm')} ${k.label}</button>`)}</div>`)}</details>
-          <div class="stack" style="gap:8px;margin-top:8px">${sw(L.chips_big, 'ul-big', 'Büyük düğmeler', 'Simgeli büyük kutucuklar; okuması ve dokunması kolay.')}
+        <details class="ul-add" ${UL.open ? raw('open') : ''}><summary class="small">${icon('plus', 'sm')} Kısayol ekle</summary>
+          ${full ? html`<p class="small muted" style="margin:8px 0 0">En çok ${UL_MAX} kısayol olur. Yenisini eklemek için önce birini çıkarın.</p>` : html`<input class="input" type="search" id="ulQ" data-nodirty placeholder="Kısayol ara: takvim, eksik personel…" aria-label="Kısayol ara" value="${UL.q}" autocomplete="off" style="margin-top:8px">
+          ${groups.map((g) => html`<div class="ul-cg"><div class="tiny faint" style="margin:8px 0 4px">${g.g}</div><div class="row wrap" style="gap:6px">${g.items.map((k) => html`<button type="button" class="chip-btn" data-act="ul-chip" data-op="add" data-id="${k.id}" data-k="${mnKeys(k.label, k.href || '')}">${icon('plus', 'sm')} ${k.label}</button>`)}</div></div>`)}<p class="small muted hidden" id="ulNone">Bulunamadı.</p>`}</details>
+        <div class="stack" style="gap:8px;margin-top:8px">${sw(L.chips_big, 'ul-big', 'Büyük düğmeler', 'Simgeli büyük kutucuklar; okuması ve dokunması kolay.')}
           ${L.chips_big ? html`<div class="ul-size"><div class="tiny muted">Kutu boyutu</div>
             <div class="seg" role="group" aria-label="Kutu boyutu">${[['s', 'Küçük'], ['m', 'Orta'], ['l', 'Büyük'], ['xl', 'Çok büyük']].map(([k, l]) => html`<button type="button" class="${(L.chips_size || 'm') === k ? 'on' : ''}" data-act="ul-size" data-k="${k}" aria-pressed="${(L.chips_size || 'm') === k ? 'true' : 'false'}">${l}</button>`)}</div>
             <div class="tiny muted" style="margin-top:6px">Telefonda yan yana</div>
-            <div class="seg" role="group" aria-label="Telefonda yan yana kutu">${[[0, 'Otomatik'], [1, '1'], [2, '2'], [3, '3'], [4, '4']].map(([k, l]) => html`<button type="button" class="${(L.chips_cols || 0) === k ? 'on' : ''}" data-act="ul-cols" data-k="${k}" aria-pressed="${(L.chips_cols || 0) === k ? 'true' : 'false'}">${l}</button>`)}</div>
-            <p class="tiny muted" style="margin:6px 0 0">Önizlemede hemen görünür; “Herkese uygula” ile kaydedilir.</p></div>` : ''}
-          ${sw(L.chips_own, 'ul-own', 'Kişi yanına kendi kısayolunu ekleyebilsin', 'Sizin kısayollarınız sabit kalır; kişinin eklediği yanına gelir.')}</div>` : ''}</div>
+            <div class="seg" role="group" aria-label="Telefonda yan yana kutu">${[[0, 'Otomatik'], [1, '1'], [2, '2'], [3, '3'], [4, '4']].map(([k, l]) => html`<button type="button" class="${(L.chips_cols || 0) === k ? 'on' : ''}" data-act="ul-cols" data-k="${k}" aria-pressed="${(L.chips_cols || 0) === k ? 'true' : 'false'}">${l}</button>`)}</div></div>` : ''}</div></div>
       <div><div class="ph-sec">Üst çubuk simgeleri</div><div class="ul-tog">${UL_TOP.map(([k, i, l]) => html`<button type="button" class="chip-btn ${(L.top_hide || []).includes(k) ? '' : 'on'}" data-act="ul-top" data-k="${k}" aria-pressed="${(L.top_hide || []).includes(k) ? 'false' : 'true'}">${icon(i, 'sm')} ${l}</button>`)}</div>
         <p class="tiny muted" style="margin:6px 0 0">Bildirim zili ve profil her zaman görünür. Seçili olanlar görünür.</p></div>
       <div><div class="ph-sec">Alt menü (telefon)</div><div class="ul-tog">${UL_BOTTOM.map(([k, i, l]) => html`<button type="button" class="chip-btn ${(L.bottom_hide || []).includes(k) ? '' : 'on'}" data-act="ul-bot" data-k="${k}" aria-pressed="${(L.bottom_hide || []).includes(k) ? 'false' : 'true'}">${icon(i, 'sm')} ${l}</button>`)}</div>
         <p class="tiny muted" style="margin:6px 0 0">Ana sayfa ve Menü her zaman görünür.</p></div>
     </div>
-    <div class="ul-prev"><div class="small muted" style="margin-bottom:6px">${UL.scope === 'publisher' ? 'Sorumlu' : 'Üye'} böyle görecek</div>${ulPreviewHtml(L)}</div></div>`}
-    <label class="row" style="gap:10px;cursor:pointer"><span class="switch"><input type="checkbox" id="ulReset" ${UL.reset ? raw('checked') : ''}><span class="track"></span></span><span class="grow small">Kişilerin kendi ana sayfa ve kısayol değişikliklerini de sıfırla</span></label>
-    <div class="row wrap" style="gap:8px"><button type="button" class="btn primary" data-act="ul-save">${icon('check', 'sm')}Herkese uygula</button>
-      ${UL.d.saved ? html`<button type="button" class="btn ghost sm" data-act="ul-off">Herkes için düzeni kaldır</button>` : ''}</div>`);
-  const rs = $('#ulReset', c); if (rs) rs.addEventListener('change', () => { UL.reset = rs.checked; });
+    <div class="ul-prev"><div class="small muted" style="margin-bottom:6px">Önizleme</div>${ulPreviewHtml(L)}</div></div>
+    <div class="row wrap" style="gap:8px"><button type="button" class="btn primary" data-act="ul-save">${icon('check', 'sm')}${S.look_central ? 'Tüm birimlere uygula' : 'Kaydet'}</button></div>`);
+  const dt = $('.ul-add', c); dt.addEventListener('toggle', () => { UL.open = dt.open; });
+  const q = $('#ulQ', c); if (q) { q.addEventListener('input', () => { UL.q = q.value; ulFilter(c); }); if (UL.q) ulFilter(c); }
 }
-ACT['ul-scope'] = (el) => { UL.scope = el.dataset.s; ulDraw(); };
-CHANGE['ul-pub'] = (el) => { UL.d.publisher = el.checked ? JSON.parse(JSON.stringify(UL.d.base)) : null; UL.dirty = true; ulDraw(); };
-ACT['ul-preset'] = (el) => ulSet(ulPreset(el.dataset.k), true);
-CHANGE['ul-lock'] = (el) => ulSet({ lock: !el.checked });
-CHANGE['ul-chips'] = (el) => ulSet({ chips: el.checked ? chipList().filter((id) => chipCatalog().some((k) => k.id === id)).slice(0, 12) : null });
+function ulFilter(c) {
+  const v = UL.q.trim().toLocaleLowerCase('tr'); let any = false;
+  $$('.ul-cg', c).forEach((g) => { let n = 0; $$('[data-op=add]', g).forEach((b) => { const ok = !v || b.dataset.k.includes(v); b.classList.toggle('hidden', !ok); if (ok) n++; }); g.classList.toggle('hidden', !n); if (n) any = true; });
+  $('#ulNone', c).classList.toggle('hidden', any);
+}
 CHANGE['ul-big'] = (el) => ulSet({ chips_big: el.checked });
 ACT['ul-size'] = (el) => ulSet({ chips_size: el.dataset.k });
 ACT['ul-cols'] = (el) => ulSet({ chips_cols: +el.dataset.k });
-CHANGE['ul-own'] = (el) => ulSet({ chips_own: el.checked });
 ACT['ul-chip'] = (el) => {
-  const a = (ulCur().chips || []).slice(); const i = +el.dataset.i;
-  if (el.dataset.op === 'add' && a.length < 12 && !a.includes(el.dataset.id)) a.push(el.dataset.id);
+  const a = ulCur().chips.slice(); const i = +el.dataset.i;
+  if (el.dataset.op === 'add') { if (a.length >= UL_MAX) { toast(`En çok ${UL_MAX} kısayol olur. Önce birini çıkarın.`, 'err'); return; } if (!a.includes(el.dataset.id)) a.push(el.dataset.id); }
   if (el.dataset.op === 'del') a.splice(i, 1);
   if (el.dataset.op === 'up' && i > 0) [a[i - 1], a[i]] = [a[i], a[i - 1]];
   if (el.dataset.op === 'down' && i < a.length - 1) [a[i + 1], a[i]] = [a[i], a[i + 1]];
@@ -899,24 +825,16 @@ ACT['ul-chip'] = (el) => {
 const ulToggle = (key, k) => { const a = (ulCur()[key] || []).slice(); const j = a.indexOf(k); if (j >= 0) a.splice(j, 1); else a.push(k); ulSet({ [key]: a }); };
 ACT['ul-top'] = (el) => ulToggle('top_hide', el.dataset.k);
 ACT['ul-bot'] = (el) => ulToggle('bottom_hide', el.dataset.k);
-async function ulSaveNow(body, msg) {
-  const r = await api('ui.layout.save', body);
-  S.ui_layout = r.mine || null;
-  S.home_default = r.base && r.base.home ? r.base.home : null;
-  if (body.reset_users && S.my_prefs && S.my_prefs.ui) { S.my_prefs.ui = Object.assign({}, S.my_prefs.ui); delete S.my_prefs.ui.home; delete S.my_prefs.ui.chips; }
-  applyShellLayout();
-  UL.d = { base: r.base || ulPreset('standart'), publisher: r.publisher || null, saved: !!r.base }; UL.dirty = false; UL.reset = false;
-  ulDraw();
-  toast(msg + (r.reset ? ` · ${r.reset} kişinin kendi düzeni sıfırlandı` : ''));
-}
 ACT['ul-save'] = (el) => busy(el, async () => {
-  if (UL.reset && !(await confirmDialog({ title: 'Herkesin düzeni sıfırlansın mı?', text: 'Kendi ana sayfa ve kısayol düzenini yapmış kişilerin değişiklikleri silinir; herkes bu düzeni görür.', ok: 'Herkese uygula', danger: true }))) return;
-  try { await ulSaveNow({ base: UL.d.base, publisher: UL.d.publisher, reset_users: UL.reset }, 'Ana sayfa herkes için kaydedildi'); } catch (e) { toast(e.message, 'err'); }
+  try {
+    const r = await api('ui.layout.save', { base: UL.d.base });
+    S.ui_layout = r.mine || null;
+    applyShellLayout();
+    UL.d = { base: r.base, saved: true }; UL.dirty = false;
+    ulDraw();
+    toast(S.look_central ? 'Ana sayfa düzeni tüm birimlere uygulandı' : 'Ana sayfa düzeni kaydedildi');
+  } catch (e) { toast(e.message, 'err'); }
 });
-ACT['ul-off'] = async (el) => {
-  if (!(await confirmDialog({ title: 'Herkes için düzen kaldırılsın mı?', text: 'Kişiler yeniden kendi ana sayfa ve kısayollarını düzenleyebilir; üst simgeler ve alt menü eski hâline döner.', ok: 'Kaldır', danger: true }))) return;
-  try { await ulSaveNow({ base: null }, 'Herkes için düzen kaldırıldı'); } catch (e) { toast(e.message, 'err'); }
-};
 /** Yönetici düzeni değiştirince kişiye bir kez kısa not (ana sayfada) */
 function ulNoticeMount() {
   const L = S.ui_layout;
@@ -925,7 +843,7 @@ function ulNoticeMount() {
   let seen = ''; try { seen = localStorage.getItem('nm-ul-seen') || ''; } catch (e) { /* */ }
   if (seen === L.ver) return;
   const hero = $('#view .hero'); if (!hero) return;
-  hero.insertAdjacentHTML('afterend', fmtVal(html`<div class="mk-box info ul-note" id="ulNote">${icon('info', 'sm')}<div class="grow small"><b>Ana sayfanız sadeleştirildi.</b> Aradığınız her şey alttaki <b>Menü</b>’de; oradaki arama kutusuna “izin”, “takvim”, “telefon” gibi yazabilirsiniz.</div><button type="button" class="btn sm" data-act="ul-note-ok">Tamam</button></div>`));
+  hero.insertAdjacentHTML('afterend', fmtVal(html`<div class="mk-box info ul-note" id="ulNote">${icon('info', 'sm')}<div class="grow small"><b>Ana sayfa düzeni yenilendi.</b> Aradığınız her şey alttaki <b>Menü</b>’de; oradaki arama kutusuna “izin”, “takvim”, “telefon” gibi yazabilirsiniz.</div><button type="button" class="btn sm" data-act="ul-note-ok">Tamam</button></div>`));
 }
 ACT['ul-note-ok'] = () => { try { localStorage.setItem('nm-ul-seen', (S.ui_layout && S.ui_layout.ver) || ''); } catch (e) { /* */ } const n = $('#ulNote'); if (n) n.remove(); };
 

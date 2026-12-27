@@ -24,6 +24,11 @@ Bu dosya, önceki geliştirme sohbetinin özetidir. Yeni oturumda önce bunu, so
 
 ## Durum
 
+- **5.16.0 (2026-12-27): tek ana sayfa düzeni + ayar kopyalama + görünüm.**
+  - Düzen merkezde: `m_settings.ui_layout = {base, ver}` (`mod_duzen.php`; ilk okumada `ul_from_first()` ilk birimden taşır; liste kısayolları `l1…l9` / `t1…t9`). Yalnız sistem yöneticisi, `zzsg` şablonunda kaydeder (`ul_need`); tek birimli kurulumda birim yöneticisi. Hazır düzenler, sorumlu düzeni, `chips-edit`, kişisel `home/chips` ve `home.default.save` kaldırıldı.
+  - `sa.cfg.copy` {from, to: g|h|t, hid, units, groups, force, dry} ve `sa.cfg.copy.undo` (`mod_katman.php`; önceki değerler `m_settings.cfg_undo`). Dikkat: okuyan istekte oturum kapatıldığı için `nm_sa_in()` hep false döner; `sa_current()` kullan.
+  - Unvan: `title_locked()`, `staff.title` / `can_set_title()`. Damar & Enjeksiyon ayrı sayfa `#/atlas` (`KX_TOOLS … solo`). Test: `e2e-tekduzen.mjs`.
+
 - **5.15.0 (2026-12-26): NöbetMatik ile canlı çalışma.**
   - Liste: NöbetMatik'e konan ek `nobetmed-dev/nobetmatik-canli/dupcii-canli.js` (kurulum: aynı klasörde KURULUM.md, paket `dist/nobetmatik-canli-kurulum.zip`) ilk elle aktarımdan sonra her değişikliği `nmx.push`'a gönderir (dosya adı `…_canli.xlsx`). dupcii: ay zaten NöbetMatik'ten geliyorsa duyuru / toplu bildirim yenilenmez; değişen hücrelerin ilk hâli `nmx_ch_<liste>_<ay>` ayarında birikir, 5 dk durulunca (en geç 30 dk) yalnız nöbeti değişen kişiye gider (`nmx_change_flush`). Ara sürümler `nmx_thin_versions` ile azalır. dupcii'de değiştirilmiş aya `_canli` dosyası 409 alır.
   - İstekler: bağlantı ayarı `bk_pend` (“İstekleri onay beklemeden gönder”, varsayılan kapalı). JSON onayı olmayan 2xx yanıt (barındırma doğrulama sayfası) artık gönderildi sayılmaz; başarısızda en çok 15 dk bekleme, kişi işlem yapınca 20 sn. Tek kilit (`nmx_lock`), türü değişen ve yeniden onaylanan istek yeni `externalId` (`-2`), birleşik dönemde istek kişinin listesine göre bağlantısını bulur.

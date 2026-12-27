@@ -48,7 +48,7 @@ const enter = async (p, key) => { await call(p, 'sa.enter', { key }); await p.go
 try {
   const sa = JSON.parse(php(`$u = m_one('SELECT id, email, totp_secret FROM superadmins WHERE totp_on = 1'); $u['last'] = (int)m_setting('totp_last_' . $u['id'], '0'); $t = nm_tenant_default(); $u['tk'] = $t['tkey']; $u['hid'] = (int)$t['hospital_id']; echo json_encode($u);`));
   const SA = await ctx('sistem');
-  await SA.p.goto(BASE);
+  await SA.p.goto(BASE); await SA.p.waitForFunction(() => typeof api !== 'undefined' && typeof S !== 'undefined' && S.csrf);
   await call(SA.p, 'sa.login', { email: sa.email, password: 'SistemSifre123' });
   while (Math.floor(Date.now() / 30000) + 1 <= sa.last) await new Promise((r) => setTimeout(r, 1000));
   await call(SA.p, 'sa.totp', { code: totpAt(sa.totp_secret, Math.floor(Date.now() / 30000) + 1) });
@@ -182,7 +182,7 @@ try {
   if (peek(sa.tk, 'registration') !== reg0) fail('temizlik: kayıt ayarı geri alınamadı');
   await call(SA.p, 'sa.exit');
 } catch (e) {
-  fail('beklenmeyen hata: ' + e.message); for (const c of browser.contexts()) for (const q of c.pages()) await q.screenshot({ path: path.join(OUT, 'FAIL-ayar.png') }).catch(() => {});
+  fail('beklenmeyen hata: ' + e.stack); for (const c of browser.contexts()) for (const q of c.pages()) await q.screenshot({ path: path.join(OUT, 'FAIL-ayar.png') }).catch(() => {});
 }
 await browser.close();
 if (errors.length) { console.log('\nHATALAR:\n' + errors.join('\n')); process.exit(1); }

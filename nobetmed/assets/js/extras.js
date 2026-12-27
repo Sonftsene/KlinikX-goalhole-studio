@@ -159,27 +159,19 @@ function heroHtml() {
     <div class="hero-head"><div><h1>${greeting()}, ${first}${typeof proGreetHtml === 'function' ? proGreetHtml() : ''}<span class="hero-when" id="heroWhen"></span></h1><p>${now.getDate()} ${TR_MONTHS[now.getMonth()]} ${now.getFullYear()}, ${TR_DAYS[now.getDay()]}</p></div></div>
     <a class="hero-shift" id="heroShift" href="#/nobetim"><span class="hs-ico tone-slate">${icon('calendar')}</span><span class="grow"><span class="skel" style="display:block;height:18px;width:62%"></span><span class="skel" style="display:block;height:13px;width:40%;margin-top:8px"></span></span></a>
     <a class="hero-sum" id="heroSum" href="#/nobetim"></a>
+    ${typeof nmgRowHtml === 'function' ? nmgRowHtml() : ''}
     <div id="homeExtHeroA" class="home-ext-hero"></div>
-    ${heroChipsBig() ? html`<div class="hc-card"><div class="hc-head"><h2>Kısayollar</h2>${chipCanEdit() ? html`<button type="button" class="hc-edit" data-act="chips-edit">Düzenle</button>` : ''}</div>
+    ${heroChipsBig() ? html`<div class="hc-card"><div class="hc-head"><h2>Kısayollar</h2></div>
       <div class="${heroChipsCls()}" style="${heroChipsStyle()}" data-home="chips">${heroChipsHtml()}</div></div>`
     : html`<div class="${heroChipsCls()}" style="${heroChipsStyle()}" data-home="chips">${heroChipsHtml()}</div>`}
     <div id="homeExtHeroB" class="home-ext-hero"></div>
   </section>`;
 }
-/* ---------------- Ana sayfa kısayolları (kişiye özel; hesabına kaydedilir) ---------------- */
+/* ---------------- Ana sayfa kısayolları (ortak düzenden; herkeste aynı — 5.16.0) ---------------- */
 const CHIP_DEF = ['todo', 'unread', 'pend', 'rehber', 'telefon'];
-/** Kişinin kendi seçtiği kısayollar (yönetici herkes için belirlediyse yalnız kişinin eklediği fazlalar) */
-function chipOwn() { const u = (S.my_prefs && S.my_prefs.ui) || {}; return Array.isArray(u.chips) && u.chips.length ? u.chips : null; }
-/** Yönetici kısayolları herkes için belirlediyse (Ayarlar › Genel › Herkes için ana ekran) onlar önde, kişinin eklediği yanında */
-function chipList() {
-  const L = S.ui_layout, own = chipOwn();
-  if (L && Array.isArray(L.chips)) return L.chips_own && own ? [...L.chips, ...own.filter((x) => !L.chips.includes(x))].slice(0, 16) : L.chips;
-  return own || CHIP_DEF;
-}
-/** Kişi kısayolları düzenleyebilir mi */
-function chipCanEdit() { const L = S.ui_layout; if (!L) return true; return Array.isArray(L.chips) ? !!L.chips_own : !L.lock; }
+function chipList() { const L = S.ui_layout; return (L && Array.isArray(L.chips)) ? L.chips : CHIP_DEF; }
 /** Seçilebilecek kısayollar: durum kısayolları + yan menüdeki her sayfa (yetkisi olanlar) */
-function chipCatalog() {
+function chipCatalog(src) {
   const o = [
     { id: 'todo', label: 'Okunacaklar', g: 'Durum' }, { id: 'unread', label: 'Yeni içerikler', g: 'Durum' },
     ...(isPublisher() || canPublishPost() ? [{ id: 'pend', label: 'Onay bekleyenler', g: 'Durum' }] : []),
@@ -188,15 +180,19 @@ function chipCatalog() {
   ];
   let g = 'Genel';
   const seen = new Set(['#/', '#/rehber', '#/telefon', '#/okunacak']);
-  [...(($('#sidebar') || {}).children || [])].forEach((el) => {
+  [...((src || $('#sidebar') || {}).children || [])].forEach((el) => {
     if (el.classList.contains('nav-sec')) { g = el.textContent.trim(); return; }
     if (!el.classList.contains('nav-item')) return;
     const href = el.getAttribute('href');
     if (!href || seen.has(href) || !/^#\/[A-Za-z0-9/_-]{1,60}$/.test(href)) return;
     seen.add(href);
     const ic = el.firstElementChild;
-    o.push({ id: 'p:' + href, href, label: ((el.querySelector('.grow') || el).textContent || '').trim(), g, svg: ic && !ic.classList.contains('grow') ? ic.outerHTML : '' });
+    const label = ((el.querySelector('.grow') || el).textContent || '').trim();
+    o.push({ id: 'p:' + href, href, label: href === '#/eksik' && label === 'Eksik personel' ? 'Eksik personel çağır' : label, g, svg: ic && !ic.classList.contains('grow') ? ic.outerHTML : '' });
   });
+  // Birimin kendi listeleri sırasıyla (l1 = 1. nöbet listesi, t1 = 1. ek tablo): ortak düzen her birimde kendi listesini açar
+  const n = { l: 0, t: 0 };
+  if (modOn('nobet')) S.rosters.forEach((r) => { const k = r.kind === 'tablo' ? 't' : 'l'; n[k]++; if (n[k] < 10) o.push({ id: k + n[k], href: '#/nobet/' + r.id, label: r.name, g: 'Nöbet listeleri', ic: k === 't' ? 'clipboard' : 'table' }); });
   return o;
 }
 function heroChipsHtml() {
@@ -210,9 +206,10 @@ function heroChipsHtml() {
     if (id === 'pend') return (isPublisher() || canPublishPost()) && pend ? html`<a class="hchip danger" href="${c.pending_posts ? '#/yonetim/onaylar' : '#/yonetim/kullanicilar'}">${icon('inbox', 'sm')}<span>Onay bekleyen <b>${pend}</b></span></a>` : '';
     const x = cat.find((k) => k.id === id);
     if (!x || !x.href) return '';
+    if (id === 'p:#/eksik') { const n = (S.market && S.market.yes) || 0; return html`<button type="button" class="hchip danger" data-act="co-new">${icon('alert', 'sm')}<span>${x.label}${n ? html` <b>${n}</b>` : ''}</span></button>`; }
     return html`<a class="hchip" href="${x.href}">${x.svg ? raw(x.svg) : icon(x.ic || 'star', 'sm')}<span>${x.label}</span></a>`;
   };
-  return html`${chipList().map(one)}${chipCanEdit() ? html`<button type="button" class="hchip ghost" data-act="chips-edit" aria-label="Kısayolları düzenle" title="Kısayolları düzenle">${icon('edit', 'sm')}</button>` : ''}`;
+  return html`${chipList().map(one)}`;
 }
 /** Büyük kısayollar (4.62.0 tasarım): renkli simge kutusu + kısa ad; sayı simgenin köşesinde rozet */
 // 5.9.0: yönetici düzen kaydetmediyse renkli büyük simgeler varsayılan; “Standart” düzeni seçen birimde küçük düğmeler kalır
@@ -243,50 +240,15 @@ function heroTilesHtml(cat, pend) {
     if (id === 'pend') return (isPublisher() || canPublishPost()) && pend ? tile(c.pending_posts ? '#/yonetim/onaylar' : '#/yonetim/kullanicilar', '', icon('inbox'), 'Onay bekleyen', pend, 'o') : '';
     const x = cat.find((k) => k.id === id);
     if (!x || !x.href) return '';
+    if (id === 'p:#/eksik') return tile('', 'co-new', icon('alert'), x.label, (S.market && S.market.yes) || 0, 'r'); // doğrudan yeni çağrı; rozet = gönüllü yanıtı
     return tile(x.href, '', x.svg ? raw(x.svg) : icon(x.ic || 'star'), x.label, 0, hcTint(id, x.label));
   };
   return html`${chipList().map(one)}`;
 }
-/** Büyük kısayol kutuları: boyut (s/m/l/xl) ve telefonda yan yana kutu sayısı — yöneticinin “Herkes için ana sayfa” ayarı (4.56.0) */
+/** Büyük kısayol kutuları: boyut (s/m/l/xl) ve telefonda yan yana kutu sayısı — ortak ana sayfa düzeninden (4.56.0) */
 function heroChipsCls() { const L = S.ui_layout; return 'hero-chips' + (heroChipsBig() ? ' big hs-' + ((L && L.chips_size) || 'm') + (L && L.chips_cols ? ' hs-cols' : '') : ''); }
 function heroChipsStyle() { const L = S.ui_layout; return L && L.chips_big && L.chips_cols ? '--hc-cols:' + L.chips_cols : ''; }
 function heroChipsRefresh() { const el = $('[data-home="chips"]'); if (el) { el.className = heroChipsCls(); el.setAttribute('style', heroChipsStyle()); setHTML(el, heroChipsHtml()); } }
-ACT['chips-edit'] = () => {
-  if (!chipCanEdit()) return;
-  const L = S.ui_layout;
-  const fixed = L && Array.isArray(L.chips) ? L.chips : null; // yöneticinin herkes için belirledikleri (değişmez)
-  const cat = chipCatalog().filter((k) => !fixed || !fixed.includes(k.id));
-  let sel = (fixed ? chipOwn() || [] : chipList()).filter((id) => cat.some((k) => k.id === id));
-  const m = openModal({ title: 'Kısayollar', body: html`<div class="stack" id="chE"></div>`,
-    foot: html`<button class="btn ghost" id="chDef">Varsayılan</button><span class="grow"></span><button class="btn" data-close>Vazgeç</button><button class="btn primary" id="chSave">Kaydet</button>` });
-  const box = $('#chE', m.el);
-  const draw = () => {
-    const groups = [];
-    cat.filter((k) => !sel.includes(k.id)).forEach((k) => { let g = groups.find((x) => x.g === k.g); if (!g) groups.push(g = { g: k.g, items: [] }); g.items.push(k); });
-    const fx = fixed ? chipCatalog().filter((k) => fixed.includes(k.id)) : [];
-    setHTML(box, html`<p class="small muted" style="margin:0">${fixed ? 'Biriminizin kısayolları herkes için sabittir. Yanına kendi kısayollarınızı ekleyebilirsiniz.' : 'Ana sayfada üstte görünen düğmeler. Sırasını değiştirin, istemediğinizi çıkarın, menüdeki herhangi bir sayfayı ekleyin (en çok 12).'}</p>
-      ${fixed ? html`<div class="ph-sec">Biriminizin kısayolları</div><div class="row wrap" style="gap:6px">${fx.map((k) => html`<span class="chip-btn" style="opacity:.75">${icon('lock', 'sm')} ${k.label}</span>`)}</div>` : ''}
-      <div class="ph-sec">${fixed ? 'Sizin eklediğiniz' : 'Görünenler'}</div>
-      <div class="list ch-sel">${sel.length ? sel.map((id, i) => { const k = cat.find((x) => x.id === id); return html`<div class="list-row" style="gap:6px"><span class="grow small"><b>${k ? k.label : id}</b></span>
-        <button type="button" class="btn sm ghost icon" data-ch="up" data-i="${i}" aria-label="Yukarı" ${i ? '' : raw('disabled')}>${icon('chevL', 'sm')}</button>
-        <button type="button" class="btn sm ghost icon" data-ch="down" data-i="${i}" aria-label="Aşağı" ${i < sel.length - 1 ? '' : raw('disabled')}>${icon('chevR', 'sm')}</button>
-        <button type="button" class="btn sm ghost icon" data-ch="del" data-i="${i}" aria-label="Çıkar">${icon('x', 'sm')}</button></div>`; }) : html`<div class="list-row small muted">Hiç kısayol yok.</div>`}</div>
-      ${groups.map((g) => html`<div class="ph-sec">${g.g}</div><div class="row wrap" style="gap:6px">${g.items.map((k) => html`<button type="button" class="chip-btn" data-ch="add" data-id="${k.id}" ${sel.length >= 12 ? raw('disabled') : ''}>${icon('plus', 'sm')} ${k.label}</button>`)}</div>`)}`);
-  };
-  box.addEventListener('click', (ev) => {
-    const b = ev.target.closest('[data-ch]'); if (!b) return;
-    const i = +b.dataset.i;
-    if (b.dataset.ch === 'add' && sel.length < 12) sel.push(b.dataset.id);
-    if (b.dataset.ch === 'del') sel.splice(i, 1);
-    if (b.dataset.ch === 'up' && i > 0) [sel[i - 1], sel[i]] = [sel[i], sel[i - 1]];
-    if (b.dataset.ch === 'down' && i < sel.length - 1) [sel[i + 1], sel[i]] = [sel[i], sel[i + 1]];
-    draw();
-  });
-  draw();
-  const save = (v) => { prefsRemember({ chips: v }); m.close(); heroChipsRefresh(); toast('Kısayollar kaydedildi'); };
-  $('#chSave', m.el).addEventListener('click', () => save(fixed && !sel.length ? null : sel.slice(0, 12)));
-  $('#chDef', m.el).addEventListener('click', () => save(null));
-};
 /** Ay sonunda iki güne bölünmüş 24 saat (ör. 30’u 08-24 + 1’i 24-08 / 00-08): saatler iki güne ayrı sayılır,
  * ekranda tek nöbet gibi bağlanır. Dönen: { a: ilk gün parçası, b: gece yarısından sonraki parça } ya da null */
 const shEndsMid = (e) => !!e && e.kind === 'shift' && !!e.start && (e.end === '24:00' || (e.end === '00:00' && e.start !== '00:00'));
@@ -484,7 +446,7 @@ function hubLabel(k) {
 function hubHead(active, sub, actions) {
   const nav = hubTabs(active); // HUB_HREF’i de doldurur
   const lbl = hubLabel(active);
-  return html`<div class="page-head hub-head"><div><div class="hub-eyebrow">${uiL('@nobet', 'Nöbet')}</div><h1>${lbl === 'Liste' ? 'Nöbet listesi' : lbl}</h1><p>${sub}</p></div>${actions || ''}</div>${nav}`;
+  return html`<div class="page-head hub-head"><div><div class="hub-eyebrow">${uiL('@nobet', 'Nöbet')}</div><h1>${lbl === 'Liste' ? 'Nöbet listesi' : lbl}</h1><p>${sub}</p></div>${typeof nmgBtnHtml === 'function' ? nmgBtnHtml() : ''}${actions || ''}</div>${nav}`;
 }
 
 const CAL = { y: 0, m: 0, sel: null };
@@ -794,10 +756,10 @@ function profRows() {
   const me = S.me;
   const ext = NM_EXT.profileTabs.filter((t) => modOn(t.mod) && (!t.visible || t.visible())).map((t) => [t.key, t.label, t.icon || 'star', t.descr || '']);
   return [
-    ['bilgiler', 'Kişisel bilgiler', 'user', 'Ad, unvan, telefon, fotoğraf'],
+    ['bilgiler', 'Kişisel bilgiler', 'user', 'Ad, telefon, fotoğraf'],
     ['eposta', 'E-posta adresi', 'mail', me.email || ''],
     ['bildirim', 'Bildirimler', 'bell', 'Telefon bildirimi, e-posta, sessiz saatler'],
-    ['gorunum', 'Görünüm', 'sun', 'Yazı boyutu, koyu tema, ana sayfam'],
+    ['gorunum', 'Görünüm', 'sun', 'Yazı boyutu, koyu tema, renkler'],
     ['guvenlik', 'Güvenlik ve şifre', 'lock', 'Şifre, bağlı cihazlar, QR ile giriş'],
     ...ext,
     ['gonderiler', 'Gönderilerim', 'file', ''],
@@ -806,19 +768,22 @@ function profRows() {
 /** Hesabım özeti: fotoğraf, ad, yapılacaklar, kısa liste */
 function renderProfileHub(view) {
   const me = S.me;
-  setHTML(view, html`<div class="ph" id="profBody">
+  setHTML(view, html`<div class="ph ph-hub" id="profBody"><div class="ph-l">
     <div class="ph-top">
       <label class="prof-av ph-av" title="Profil fotoğrafını değiştir" aria-label="Profil fotoğrafını değiştir">${avatar(me.name, 'xl')}<span class="prof-av-edit">${icon('edit', 'sm')}</span><input type="file" accept="image/*" hidden data-change="av-file"></label>
       <h1 class="ph-name">${me.name}</h1>
       <div class="small muted">${[titleName(me.title_id), unitName(me.unit_id)].filter(Boolean).join(' · ') || me.email}</div>
       <span class="badge ${me.role === 'admin' ? 'brand' : me.role === 'editor' ? 'info' : ''}">${ROLE_LABEL[me.role]}</span>
     </div>
+    ${me.sa_virtual ? '' : html`<button type="button" class="ph-qr mobile-only" data-act="qr-scan"><span class="ph-qr-i">${icon('qr')}</span><span class="grow"><b>Bilgisayarda oturum aç</b><em>QR kodu okut, şifre yazma</em></span>${icon('chevR', 'sm')}</button>
+    <div class="ph-qr desk-only"><span class="ph-qr-i">${icon('qr')}</span><span class="grow"><b>Başka bilgisayarda QR ile giriş</b><em>Telefonda Hesabım’ı açın, “Bilgisayarda oturum aç”a dokunun ve giriş ekranındaki kodu okutun.</em></span></div>`}
+    </div><div class="ph-r">
     <div id="phTodo"></div>
     ${typeof proProfileHtml === 'function' ? proProfileHtml() : ''}
     <div class="card ph-list">${profRows().map(([k, l, ic, d]) => html`<a class="ph-row" href="#/profil/${k}"><span class="ph-ic">${icon(ic, 'sm')}</span><span class="grow" style="min-width:0"><b>${l}</b>${d ? html`<span class="tiny muted ellipsis" style="display:block">${d}</span>` : ''}</span>${k === 'bildirim' ? html`<span class="badge hidden" id="phPushB"></span>` : ''}${icon('chevR', 'sm')}</a>`)}</div>
     ${accessInfoHtml()}
     <button class="btn block ph-out" data-act="logout">${icon('logout', 'sm')}<span>Çıkış yap</span></button>
-  </div>`);
+  </div></div>`);
   phTodoFill();
 }
 /** Yapılacaklar kartları: bildirim kapalı, fotoğraf yok, şifre yok, telefon yok */
@@ -850,7 +815,7 @@ function renderProfile(view) {
   const tab = r;
   setHTML(view, html`
     <div class="prof-sub"><a class="prof-back" href="#/profil">${icon('chevL', 'sm')}<span>Hesabım</span></a><h1 class="prof-h">${row[1]}</h1></div>
-    <div class="prof-body" id="profBody">${profileTabHtml(tab)}</div>`);
+    <div class="prof-body pb-${tab}" id="profBody">${profileTabHtml(tab)}</div>`);
   if (tab === 'gonderiler') mountFeed($('#feedHost'), { filter: 'mine', fixed: true });
   if (tab === 'bildirim' || tab === 'guvenlik') mountProfileExtras();
   if (tab === 'gorunum' && typeof prefsAppearanceMount === 'function') prefsAppearanceMount();
@@ -887,7 +852,7 @@ function profileTabHtml(tab) {
         ${me.list_name ? html`<p class="hint">${icon('lock', 'sm')} Nöbet listesindeki <b>${me.list_name}</b> adına bağlı. Listedeki adınız düzeltilirse hesabınız da güncellenir; başka biri bu adı alamaz. Değişiklik için yöneticinize başvurun.</p>`
           : html`<p class="hint">Nöbet listesindeki yazılışla aynı olsun; nöbetleriniz adınıza göre eşleşir ve bir kez eşleşince kalıcı olarak bağlanır.</p>`}</div>
       <div class="grid2">
-        <div class="field"><label>Unvan</label><select class="select" name="title_id">${options(S.titles, me.title_id, '—')}</select></div>
+        <div class="field"><label>Unvan</label>${titleLocked() ? html`<input class="input" value="${titleName(me.title_id)}" disabled><p class="hint">${icon('lock', 'sm')} Değişiklik için sorumlunuza başvurun.</p>` : html`<select class="select" name="title_id">${options(S.titles, me.title_id, '—')}</select>${me.title_id || me.role !== 'member' ? '' : html`<p class="hint">Bir kez seçilir; sonra yalnız sorumlunuz değiştirebilir.</p>`}`}</div>
         <div class="field"><label>Birim</label><input class="input" value="${unitName(me.unit_id) || '—'}" disabled><p class="hint">Birimi yönetici değiştirir.</p></div>
       </div>
       <div class="grid2">
@@ -942,10 +907,13 @@ function refreshMeEverywhere() {
   const t = $('#topMe'); if (t) setHTML(t, avatar(S.me.name, 'sm'));
   if (currentRoute()[0] === 'profil') renderProfile($('#view'));
 }
+/** Üye unvanını bir kez seçer; sonra sorumlusu değiştirir (sunucuda title_locked) */
+function titleLocked() { return S.me.role === 'member' && !!titleName(S.me.title_id); }
 FORMS['me-profile'] = (f) => submitForm(f, async (d) => {
   const before = S.me.name;
-  await api('me.update', { name: d.name.trim(), title_id: d.title_id ? +d.title_id : null, phone: d.phone, extension: d.extension });
-  Object.assign(S.me, { name: d.name.trim(), title_id: d.title_id ? +d.title_id : null, phone: d.phone || null, extension: d.extension || null });
+  const tid = 'title_id' in d ? (d.title_id ? +d.title_id : null) : S.me.title_id;
+  await api('me.update', { name: d.name.trim(), ...('title_id' in d ? { title_id: tid } : {}), phone: d.phone, extension: d.extension });
+  Object.assign(S.me, { name: d.name.trim(), title_id: tid, phone: d.phone || null, extension: d.extension || null });
   if (before !== S.me.name) MY.at = 0;
   refreshMeEverywhere();
   toast('Profiliniz kaydedildi');
@@ -1506,7 +1474,7 @@ const AUDIT_LABEL = {
   login: 'Giriş', 'login.passkey': 'Parmak izi ile giriş', 'post.publish': 'İçerik yayımladı', 'post.submit': 'İçerik gönderdi', 'post.edit': 'İçerik düzenledi', 'post.delete': 'İçerik sildi',
   'post.approve': 'İçerik onayladı', 'post.reject': 'İçerik reddetti', 'roster.upload': 'Nöbet listesi yükledi', 'roster.restore': 'Liste sürümü geri yükledi', 'roster.rename': 'Liste adını değiştirdi',
   'roster.create': 'Liste oluşturdu', 'roster.delete': 'Liste sildi', 'chat.admin.delete': 'Sohbeti çöp kutusuna taşıdı', 'chat.admin.restore': 'Sohbeti çöp kutusundan geri yükledi', 'chat.admin.purge': 'Sohbeti kalıcı sildi', 'notif.retract': 'Bildirimi herkesten geri aldı', 'roster.primary': 'Listenin güncel ayını değiştirdi', 'roster.month.delete': 'Listeden ay kaldırdı', 'roster.parse': 'Listeden nöbetler okundu', 'roster.period': 'Liste ayını değiştirdi', 'user.create': 'Kullanıcı ekledi', 'user.edit': 'Kullanıcı düzenledi',
-  'user.approve': 'Üyelik onayladı', 'user.delete': 'Kullanıcı sildi', 'user.resetpw': 'Geçici şifre oluşturdu', 'settings.save': 'Ayarları değiştirdi', 'structure.save': 'Bölüm/birim kaydetti', 'structure.delete': 'Bölüm/birim sildi',
+  'user.title': 'Unvanı değiştirdi', 'user.approve': 'Üyelik onayladı', 'user.delete': 'Kullanıcı sildi', 'user.resetpw': 'Geçici şifre oluşturdu', 'settings.save': 'Ayarları değiştirdi', 'structure.save': 'Bölüm/birim kaydetti', 'structure.delete': 'Bölüm/birim sildi',
   'backup.create': 'Yedek aldı', 'backup.download': 'Yedek indirdi', 'backup.delete': 'Yedek sildi', 'invite.general': 'QR davet oluşturdu', 'invite.personal': 'Davet oluşturdu', 'invite.use': 'Davetle katıldı', 'invite.revoke': 'Davet iptal etti',
   'template.create': 'Şablon ekledi', 'template.delete': 'Şablon sildi', 'roster.sync': 'Google E-Tablolar’dan güncellendi', 'roster.link': 'Listeyi Google E-Tablolar’a bağladı', 'roster.unlink': 'Liste bağlantısını kaldırdı',
   'side.draw': 'Taraf kurası çekti', 'side.save': 'Taraf kaydı ekledi', 'side.delete': 'Taraf kaydı sildi', 'swap.request': 'Değişim / devir teklifi', 'swap.accept': 'Nöbet değişimini kabul etti', 'swap.decline': 'Nöbet değişimini reddetti', 'swap.cancel': 'Teklifi iptal etti', 'swap.done': 'Nöbet değişimini işlendi saydı', 'swap.delete': 'Değişim / devir teklifini sildi', 'phonebook.create': 'Rehbere numara ekledi', 'phonebook.save': 'Rehberde numara düzenledi', 'phonebook.delete': 'Rehberden numara sildi', 'phonebook.import': 'Rehbere liste ekledi', 'passkey.add': 'Parmak izi ekledi', 'passkey.delete': 'Parmak izi kaldırdı',
@@ -1539,7 +1507,7 @@ function settingsExtrasHtml(A) {
   const SWX = (name, on, title, hint) => html`<label class="switch"><input type="checkbox" name="${name}" ${on ? raw('checked') : ''}><span class="track"></span><span class="s-text"><b>${title}</b>${hint ? html`<span>${hint}</span>` : ''}</span></label>`;
   const hours = (name, v) => html`<select class="select" name="${name}" style="width:auto">${Array.from({ length: 24 }, (_, h) => html`<option value="${h}" ${h === v ? raw('selected') : ''}>${pad(h)}:00</option>`)}</select>`;
   return html`
-    ${brandCardHtml()}
+    ${S.look_central && !S.sa_cfg ? '' : brandCardHtml()}
     <div class="card card-pad stack" data-sec="bildirim">
       <div><h3 style="font-size:15px">${icon('clock', 'sm')} Hatırlatmalar ve sabah özeti</h3><p class="small muted">Kendiliğinden çalışır.${S.tenant && S.tenant.sys ? ' Zamanlanmış görevler sunucuda sistem yöneticisince tüm birimler için kuruludur; sizin bir şey yapmanız gerekmez.' : ' Tam saatinde gitmesi için hPanel’de zamanlanmış görev (Cron Jobs) kurun — Kurulum rehberi, 13. bölüm.'}</p></div>
       ${SWX('shift_remind_on', A.shift_remind_on, 'Nöbetten bir gün önce hatırlat', 'Nöbet listesinde adı geçen kişiye e-posta ve telefon bildirimi.')}

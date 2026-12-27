@@ -37,33 +37,20 @@ try {
   await A.p.click('#ulCard [data-act=hl-toggle][data-id=feed]');
   await A.p.click('#ulCard [data-act=hl-move][data-id=rosters][data-d="-1"]');
   await A.p.locator('#ulCard .hl-item.off', { hasText: 'Duyuru ve belge akışı' }).waitFor();
-  if (!(await A.p.locator('#ulCard [data-change=ul-lock]').isChecked())) fail('standart düzende kişiler değiştiremez görünüyor');
-  await A.p.evaluate(() => { const r = document.querySelector('#ulReset'); r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); });
   await A.p.click('[data-act=ul-save]');
-  await A.p.locator('.modal [data-ok]').click(); // "Herkesin düzeni sıfırlansın mı?"
-  await A.p.getByText('Ana sayfa herkes için kaydedildi').first().waitFor();
+  await A.p.getByText(/kaydedildi/).first().waitFor();
   await A.p.screenshot({ path: path.join(OUT, 'anasayfa-varsayilan.png'), fullPage: true });
-  const def = await A.p.evaluate(() => S.home_default);
+  await A.p.waitForFunction(() => S.ui_layout, null, { timeout: 6000 }).catch(() => {});
+  const def = await A.p.evaluate(() => S.ui_layout && S.ui_layout.home);
   if (!def || !def.hidden.includes('feed') || def.order.indexOf('rosters') > def.order.indexOf('today')) fail('varsayılan kaydı: ' + JSON.stringify(def));
 
-  // 2) Kişi (kendi düzeni sıfırlandı): varsayılanı görür; kendi değiştirince kendisininki geçerli olur
+  // 2) Kişi ortak düzeni görür (kişisel düzen 5.16.0'da kalktı)
   await M.p.reload(); await M.p.waitForFunction(() => typeof S !== 'undefined' && S.me);
   await homeReady(M.p);
   if (!(await M.p.locator('#feedHost.home-hidden').count())) fail('varsayılan düzen kişiye uygulanmadı (akış görünüyor)');
   const ord = await M.p.evaluate(() => [+document.querySelector('#rosterCard').style.order, +document.querySelector('#todayCard').style.order]);
   if (!(ord[0] < ord[1])) fail('varsayılan sıra uygulanmadı: ' + ord.join(','));
-  await M.p.goto(BASE + '#/profil/gorunum');
-  await M.p.locator('#homeLayoutCard').getByText('biriminizin varsayılan düzeni').waitFor();
-  await M.p.click('#homeLayoutCard [data-act=hl-toggle][data-id=feed]');
-  await M.p.waitForTimeout(400);
-  await homeReady(M.p);
-  if (await M.p.locator('#feedHost.home-hidden').count()) fail('kişinin kendi düzeni uygulanmadı');
-  await M.p.goto(BASE + '#/profil/gorunum');
-  await M.p.click('#homeLayoutCard [data-act=hl-reset]');
-  await M.p.waitForTimeout(400);
-  await homeReady(M.p);
-  if (!(await M.p.locator('#feedHost.home-hidden').count())) fail('“birimin varsayılan düzenine dön” çalışmadı');
-  step('yönetici herkesin ana sayfasını ayarladı (gizle + sırala, herkese uygula); kişi varsayılanı gördü, kendi düzenini yaptı, varsayılana döndü');
+  step('yönetici herkesin ana sayfasını ayarladı (gizle + sırala); üyede aynısı göründü');
 
   // 3) Bildirimler kapalı uyarısı: ana sayfada çıkar, "Daha sonra" → bugün yok, ertesi gün yine çıkar, ayarlardan kapatılır
   const fake = () => M.p.evaluate(() => { S.settings.push_ready = true; window.pushState = async () => 'off'; });
@@ -123,9 +110,9 @@ try {
 
   // Temizlik: varsayılanı kaldır
   await A.p.evaluate(() => api('ui.layout.save', { base: null }));
-  if ((await A.p.evaluate(() => api('boot'))).home_default !== null) fail('varsayılan kaldırılamadı');
+  if ((await A.p.evaluate(() => api('boot'))).ui_layout !== null) fail('varsayılan kaldırılamadı');
   // Üye varsayılan düzeni değiştiremez
-  const mErr = await M.p.evaluate(() => api('home.default.save', { home: { hidden: ['feed'] } }).then(() => 'kabul', (e) => e.status));
+  const mErr = await M.p.evaluate(() => api('ui.layout.save', { base: { home: { hidden: ['feed'] } } }).then(() => 'kabul', (e) => e.status));
   if (mErr === 'kabul') fail('üye herkesin ana sayfasını değiştirebildi');
   step('üye varsayılan düzeni değiştiremiyor (yalnız yönetici)');
 } catch (e) {

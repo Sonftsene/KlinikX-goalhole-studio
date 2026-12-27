@@ -385,7 +385,8 @@ async function openCalloutModal(opts = {}) {
       <div class="field"><label>Not <span class="faint">(isteğe bağlı, sorulan kişiler görür)</span></label><input class="input" data-co="note" maxlength="300" placeholder="Örn. yoğun bakıma 2 yatış geldi" value="${st.note}"></div>
     </div>`;
   };
-  m.setBody(html`${form()}<div class="co-panel" id="coModalPanel"></div>`);
+  const yes = (S.market && S.market.yes) || 0;
+  m.setBody(html`${yes ? html`<a class="mk-box ok co-yes" href="#/eksik" data-close>${icon('checkCircle', 'sm')}<span class="grow"><b>${yes} gönüllü yanıtı var.</b> Açık çağrılarınıza bakın.</span>${icon('chevR', 'sm')}</a>` : ''}${form()}<div class="co-panel" id="coModalPanel"></div>`);
   const host = $('#coModalPanel', m.el);
   const params = () => ({ date: st.date, shift: st.shift, side: st.side, roster_id: st.rid, other: st.other });
   const foot = () => {

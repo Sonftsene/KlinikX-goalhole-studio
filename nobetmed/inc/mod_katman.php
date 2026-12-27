@@ -126,6 +126,152 @@ function a_sa_cfg_force(): void
     out(['ortak' => nm_cfg_push($ch, [], true)]);
 }
 
+/* ---------------- Bir birimin ayarlarını diğer birimlere uygula (5.16.0) ----------------
+ * Kaynak birimin seçilen ayar grupları ortak ayara (tüm birimler / hastane) ya da yalnız seçilen birimlere yazılır.
+ * Kişiler, listeler, E-Tablolar / NöbetMatik bağlantıları, birim adı, logo ve e-posta sunucusu hiç kopyalanmaz.
+ */
+const KT_COPY = ['kurallar', 'kodlar', 'bildirim', 'genel', 'adlar', 'gorunurluk'];
+
+function a_sa_cfg_copy(): void
+{
+    $sa = need_sa();
+    unset($GLOBALS['NM_CFG_WATCH']); // birimlere yazmayı bu işlem kendisi yapar
+    global $IN;
+    $all = nm_tenants();
+    $src = null;
+    foreach ($all as $t) if ((int)$t['id'] === (int)(i('from') ?? 0)) $src = $t;
+    $sp = $src ? nm_tenant_peek($src) : null;
+    if (!$sp) fail('Kaynak birim bulunamadı ya da henüz hiç açılmadı.', 404);
+    $grps = array_values(array_intersect(array_filter((array)($IN['groups'] ?? []), 'is_string'), array_merge(KT_COPY, ['moduller'])));
+    if (!$grps) fail('En az bir ayar grubu seçin.');
+    $to = s('to', 4); $hid = (int)(i('hid') ?? 0);
+    $force = b('force'); $dry = b('dry');
+    $tpl = null;
+    if ($to === 'g' || $to === 'h') {
+        [$sc, $sid] = kt_scope();
+        if ($sc !== $to || ($to === 'h' && $sid !== $hid)) fail('Sayfayı yenileyip yeniden deneyin.', 409);
+        $tpl = nm_tenant();
+        $targets = nm_cfg_scope_units($tpl);
+    } elseif ($to === 't') {
+        $ids = array_map('intval', (array)($IN['units'] ?? []));
+        $targets = array_values(array_filter($all, fn($t) => in_array((int)$t['id'], $ids, true)));
+        if (!$targets) fail('En az bir birim seçin.');
+    } else fail('Nereye uygulanacağını seçin.');
+    $targets = array_values(array_filter($targets, fn($t) => (string)$t['tkey'] !== (string)$src['tkey']));
+
+    // Kaynağın değerleri: e-posta açık mı bilgisi sunucu ayarına bağlı olduğu için kopyalanmaz
+    $val = nm_cfg_read($sp);
+    $keys = [];
+    foreach ($grps as $g) foreach ($g === 'moduller' ? [] : nm_cfg_keys($g) as $k) if ($k !== 'mail_on') $keys[$k] = $g;
+    $old = $tpl ? nm_cfg_read(db()) : [];
+    $own = $tpl ? nm_cfg_own_layers($to) : [];
+    $undo = ['at' => now(), 'by' => (string)$sa['name'], 'src' => (string)$src['name'], 'set' => [], 'layers' => null, 'mods' => null];
+    $res = []; $plan = [];
+    foreach ($targets as $t) {
+        $pdo = nm_tenant_peek($t);
+        $real = (int)$t['id'] > 0;
+        $row = ['id' => (int)$t['id'], 'name' => (string)$t['name'], 'hospital' => (string)$t['hospital_name'], 'write' => [], 'keep' => [], 'new' => !$pdo];
+        if ($pdo && $keys) {
+            $cur = nm_cfg_read($pdo); $put = [];
+            $k1 = $real ? 't:' . (int)$t['id'] : 'h:' . (int)$t['hospital_id']; $k2 = $real ? 'h:' . (int)$t['hospital_id'] : '';
+            foreach ($keys as $k => $g) {
+                $c = nm_cfg_norm($k, $cur[$k] ?? null);
+                if ($c === nm_cfg_norm($k, $val[$k] ?? null)) continue;
+                if ($to === 't' || $force || ($c === nm_cfg_norm($k, $old[$k] ?? null) && !isset($own[$k1][$k]) && !isset($own[$k2][$k]))) { $put[$k] = $val[$k] ?? null; $row['write'][$g] = 1; }
+                else $row['keep'][$g] = 1;
+            }
+            if ($put) { $plan[] = [$t, $pdo, $put]; foreach ($put as $k => $_) $undo['set'][$t['tkey']][$k] = $cur[$k] ?? null; }
+        }
+        $res[] = $row;
+    }
+    // Modüller: merkezdeki kayıtlar; önizlemede işlem geri alınır
+    $mk = merkez();
+    if (in_array('moduller', $grps, true)) {
+        $undo['mods'] = m_all('SELECT * FROM module_cfg');
+        $before = []; foreach ($targets as $t) if ((int)$t['id'] > 0) $before[(int)$t['id']] = nm_mods_for($t);
+        $want = nm_mods_for($src);
+        $mk->beginTransaction();
+        $put = fn(string $s, int $i, string $m, bool $on) => m_q('INSERT INTO module_cfg (scope, sid, module, on_) VALUES (?, ?, ?, ?) ON CONFLICT(scope, sid, module) DO UPDATE SET on_ = excluded.on_', [$s, $i, $m, $on ? 1 : 0]);
+        foreach ($want as $m => $on) {
+            if ($tpl) {
+                $put($to, $to === 'g' ? 0 : $hid, $m, $on);
+                if ($force) foreach ($targets as $t) {
+                    if ((int)$t['id'] > 0) m_q("DELETE FROM module_cfg WHERE scope = 't' AND sid = ? AND module = ?", [(int)$t['id'], $m]);
+                    if ($to === 'g' && (int)$t['hospital_id'] !== (int)$src['hospital_id']) m_q("DELETE FROM module_cfg WHERE scope = 'h' AND sid = ? AND module = ?", [(int)$t['hospital_id'], $m]);
+                }
+            } else foreach ($targets as $t) if ($before[(int)$t['id']][$m] !== $on) $put('t', (int)$t['id'], $m, $on);
+        }
+        foreach ($res as &$row) {
+            if ($row['id'] <= 0) continue;
+            $t = array_values(array_filter($targets, fn($x) => (int)$x['id'] === $row['id']))[0];
+            $af = nm_mods_for($t);
+            if ($af !== $before[$row['id']]) $row['write']['moduller'] = 1;
+            if ($af !== $want) $row['keep']['moduller'] = 1;
+        }
+        unset($row);
+        if ($dry) $mk->rollBack(); else $mk->commit();
+    }
+    $names = fn(array $a) => array_map(fn($g) => $g === 'moduller' ? 'Modüller' : nm_cfg_groups()[$g][0], array_keys($a));
+    $o = [];
+    foreach ($res as $r) if ($r['id'] > 0) $o[] = ['name' => $r['name'], 'hospital' => $r['hospital'], 'write' => $names($r['write']), 'keep' => $names($r['keep']), 'new' => $r['new']];
+    if ($dry) out(['dry' => true, 'units' => $o]);
+
+    if ($tpl && $keys) {
+        $undo['layers'] = m_all('SELECT * FROM cfg_layer WHERE scope = ? AND sid = ?', [$to, $to === 'g' ? 0 : $hid]);
+        $new = [];
+        foreach ($keys as $k => $_) { $new[$k] = $val[$k] ?? null; $undo['set'][$tpl['tkey']][$k] = $old[$k] ?? null; }
+        nm_cfg_write(db(), $new);
+        foreach (array_unique(array_values($keys)) as $g) {
+            $r = m_one('SELECT data, locked FROM cfg_layer WHERE scope = ? AND sid = ? AND grp = ?', [$to, $to === 'g' ? 0 : $hid, $g]);
+            $vals = array_intersect_key($new, array_filter($keys, fn($x) => $x === $g));
+            nm_cfg_layer_put($to, $to === 'g' ? 0 : $hid, $g, $vals + ($r ? (json_decode((string)$r['data'], true) ?: []) : []), $r ? (int)$r['locked'] : 0, (string)$sa['name']);
+        }
+    }
+    $fail = [];
+    foreach ($plan as [$t, $pdo, $put]) {
+        try { $pdo->beginTransaction(); nm_cfg_write($pdo, $put); $pdo->commit(); }
+        catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); $fail[] = (string)$t['name']; error_log('[dupcii] ayar kopyalanamadı ' . $t['tkey'] . ': ' . $e->getMessage()); }
+    }
+    m_q("INSERT INTO m_settings (k, v) VALUES ('cfg_undo', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", [json_encode($undo, JSON_UNESCAPED_UNICODE)]);
+    $n = count(array_filter($o, fn($r) => $r['write'] || $r['new']));
+    sa_audit($sa, 'cfg.apply', (string)$src['name'] . ' → ' . ($to === 'g' ? 'Tüm birimler' : ($to === 'h' ? (string)$tpl['hospital_name'] : implode(', ', array_column($o, 'name')))),
+        implode(', ', $names(array_flip($grps))) . " · $n birim" . ($force ? ' · özel ayarlar dahil' : '') . ($fail ? ' · yazılamayan: ' . implode(', ', $fail) : ''));
+    out(['units' => $o, 'n' => $n, 'fail' => $fail]);
+}
+
+/** Son kopyalamayı geri al (bir kez) */
+function a_sa_cfg_copy_undo(): void
+{
+    $sa = need_sa();
+    unset($GLOBALS['NM_CFG_WATCH']);
+    $u = json_decode(m_setting('cfg_undo'), true);
+    if (!is_array($u) || empty($u['at'])) fail('Geri alınacak işlem yok.');
+    $by = [];
+    foreach (nm_tenants() as $t) $by[$t['tkey']] = $t;
+    foreach ((array)$u['set'] as $k => $vals) {
+        $t = $by[$k] ?? nm_cfg_tpl_tenant((string)$k);
+        if ($t && ($pdo = nm_tenant_peek($t))) nm_cfg_write($pdo, $vals);
+    }
+    if (is_array($u['layers'] ?? null)) {
+        $tk = array_values(array_filter(array_keys((array)$u['set']), fn($k) => strncmp((string)$k, 'zzs', 3) === 0));
+        $t = $tk ? nm_cfg_tpl_tenant((string)(in_array('zzsg', $tk, true) ? 'zzsg' : $tk[0])) : null;
+        if ($t) {
+            $sc = $t['tpl']; $sid = $sc === 'g' ? 0 : (int)$t['hospital_id'];
+            m_q('DELETE FROM cfg_layer WHERE scope = ? AND sid = ?', [$sc, $sid]);
+            foreach ($u['layers'] as $r) nm_cfg_layer_put($sc, $sid, (string)$r['grp'], json_decode((string)$r['data'], true) ?: [], (int)$r['locked'], (string)$r['by_name']);
+        }
+    }
+    if (is_array($u['mods'] ?? null)) {
+        $mk = merkez(); $mk->beginTransaction();
+        m_q('DELETE FROM module_cfg');
+        foreach ($u['mods'] as $r) m_q('INSERT INTO module_cfg (scope, sid, module, on_) VALUES (?, ?, ?, ?)', [$r['scope'], (int)$r['sid'], $r['module'], (int)$r['on_']]);
+        $mk->commit();
+    }
+    m_q("DELETE FROM m_settings WHERE k = 'cfg_undo'");
+    sa_audit($sa, 'cfg.apply', 'Geri alındı', (string)$u['src'] . ' ayarlarının kopyalanması (' . $u['at'] . ')');
+    out(['ok' => true]);
+}
+
 /** Tüm birimlerin kişileri: ad, e-posta, yetki, durum (içerik yok) */
 function a_sa_people(): void
 {
@@ -233,5 +379,7 @@ return [
     'sa.cfg.lock' => 'a_sa_cfg_lock',
     'sa.cfg.reset' => 'a_sa_cfg_reset',
     'sa.cfg.force' => 'a_sa_cfg_force',
+    'sa.cfg.copy' => 'a_sa_cfg_copy',
+    'sa.cfg.copy.undo' => 'a_sa_cfg_copy_undo',
     'sa.people' => 'a_sa_people',
 ];

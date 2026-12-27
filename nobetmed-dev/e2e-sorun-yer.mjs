@@ -105,37 +105,42 @@ try {
   await A.c.close();
   step('panoda en acil 3 bildirim yeri (yatak) ve notuyla; yönetici panodaki düğmeden 5 yaptı (4 açık göründü), 0 = yalnız sayaçlar; üye değiştiremiyor');
 
-  // Ana sayfam: oklarla bölüm değiştirme
-  await M.p.goto(BASE + '#/profil/gorunum');
-  const down = () => M.p.click('#homeLayoutCard .hl-item[data-id=sorun] [data-act=hl-move][data-d="1"]');
-  const up = () => M.p.click('#homeLayoutCard .hl-item[data-id=sorun] [data-act=hl-move][data-d="-1"]');
-  const grp = () => M.p.evaluate(() => { const x = document.querySelector('#homeLayoutCard .hl-item[data-id=sorun]'); return x && x.closest('.hl-list').dataset.g; });
-  await M.p.locator('#homeLayoutCard .hl-item[data-id=sorun]').waitFor();
+  // Ortak düzen (5.16.0): yönetici oklarla bölüm değiştirir, üyenin ana sayfası uyar
+  const Y = await ctx('ayse-duzen', false); await login(Y.p, 'ayse@test.com', 'Sifre1234'); const ED = Y.p;
+  const kaydet = async () => { await ED.click('#ulCard [data-act=ul-save]'); await ED.waitForTimeout(500); await M.p.goto(BASE + '#/'); await M.p.reload(); await M.p.waitForFunction(() => typeof S !== 'undefined' && S.me); };
+  await ED.goto(BASE + '#/yonetim/ayarlar/gorunum');
+  const down = () => ED.click('#ulCard .hl-item[data-id=sorun] [data-act=hl-move][data-d="1"]');
+  const up = () => ED.click('#ulCard .hl-item[data-id=sorun] [data-act=hl-move][data-d="-1"]');
+  const grp = () => ED.evaluate(() => { const x = document.querySelector('#ulCard .hl-item[data-id=sorun]'); return x && x.closest('.hl-list').dataset.g; });
+  await ED.locator('#ulCard .hl-item[data-id=sorun]').waitFor();
   if (await grp() !== 'hero') fail('editörde varsayılan bölüm: ' + await grp());
   await down(); // kısayolların altına
-  await M.p.waitForTimeout(300);
+  await ED.waitForTimeout(300);
+  await kaydet();
   if (await homeAt(M.p) !== 'kisayol-alti') fail('aşağı ok: kısayolların altına geçmedi');
-  await M.p.goto(BASE + '#/profil/gorunum'); await M.p.locator('#homeLayoutCard .hl-item[data-id=sorun]').waitFor();
+  await ED.goto(BASE + '#/yonetim/ayarlar/gorunum'); await ED.locator('#ulCard .hl-item[data-id=sorun]').waitFor();
   let g = await grp();
-  for (let k = 0; k < 4 && g === 'hero'; k++) { await down(); await M.p.waitForTimeout(250); g = await grp(); }
+  for (let k = 0; k < 4 && g === 'hero'; k++) { await down(); await ED.waitForTimeout(250); g = await grp(); }
   if (g !== 'top') fail('aşağı ok bölüm değiştirmedi: ' + g);
+  await kaydet();
   if (await homeAt(M.p) !== 'ust-kartlar') fail('ana sayfa üst kartlara uymadı');
-  await M.p.goto(BASE + '#/profil/gorunum'); await M.p.locator('#homeLayoutCard .hl-item[data-id=sorun]').waitFor();
-  await up(); await M.p.waitForTimeout(300);
+  await ED.goto(BASE + '#/yonetim/ayarlar/gorunum'); await ED.locator('#ulCard .hl-item[data-id=sorun]').waitFor();
+  await up(); await ED.waitForTimeout(300);
   if (await grp() !== 'hero') fail('yukarı ok üst alana geri taşımadı: ' + await grp());
   step('oklarla: kısayolların altı → üst kartlar → yeniden üst alan; ana sayfa her seferinde uydu');
 
   // Sürükleyerek yan kartlara
-  const grip = M.p.locator('#homeLayoutCard .hl-item[data-id=sorun] .hl-grip');
-  const target = M.p.locator('#homeLayoutCard .hl-list[data-g=side] .hl-item').last();
+  const grip = ED.locator('#ulCard .hl-item[data-id=sorun] .hl-grip');
+  const target = ED.locator('#ulCard .hl-list[data-g=side] .hl-item').last();
   const gb = await grip.boundingBox(); const tb = await target.boundingBox();
-  await M.p.mouse.move(gb.x + gb.width / 2, gb.y + gb.height / 2);
-  await M.p.mouse.down();
-  for (let k = 1; k <= 12; k++) await M.p.mouse.move(gb.x + gb.width / 2, gb.y + (tb.y + tb.height - 4 - gb.y) * (k / 12), { steps: 2 });
-  await M.p.mouse.up();
-  await M.p.waitForTimeout(400);
+  await ED.mouse.move(gb.x + gb.width / 2, gb.y + gb.height / 2);
+  await ED.mouse.down();
+  for (let k = 1; k <= 12; k++) await ED.mouse.move(gb.x + gb.width / 2, gb.y + (tb.y + tb.height - 4 - gb.y) * (k / 12), { steps: 2 });
+  await ED.mouse.up();
+  await ED.waitForTimeout(400);
   if (await grp() !== 'side') fail('sürükleme yan kartlara taşımadı: ' + await grp());
-  const saved = await M.p.evaluate(() => S.my_prefs.ui.home.place);
+  await kaydet();
+  const saved = await M.p.evaluate(() => S.ui_layout.home.place);
   if (!saved || saved.sorun !== 'side') fail('bölüm kaydedilmedi: ' + JSON.stringify(saved));
   if (await homeAt(M.p) !== 'yan') fail('ana sayfa yan kartlara uymadı');
   await M.p.reload(); await M.p.waitForFunction(() => S.me);
@@ -143,12 +148,12 @@ try {
   step('sürükleyerek yan kartlara taşındı; kaydedildi, yenileyince de yerinde');
 
   // Telefon: varsayılan düzene dönünce kısayolların üstü
-  await M.p.goto(BASE + '#/profil/gorunum');
-  await M.p.click('#homeLayoutCard [data-act=hl-reset]');
+  await ED.goto(BASE + '#/yonetim/ayarlar/gorunum');
+  await ED.evaluate(() => api('ui.layout.save', { base: null }));
   await M.p.waitForTimeout(300);
   const T = await ctx('elif-tel', true); await login(T.p, 'elif@test.com', 'YeniSifre99');
   if (await homeAt(T.p) !== 'kisayol-ustu') fail('telefonda varsayılan yer: ' + await where(T.p));
-  const ov = await T.p.evaluate(() => { const b = document.querySelector('.home-ext-sorun .is-chips'); return b.scrollWidth - b.clientWidth; });
+  const ov = await T.p.evaluate(() => { const b = document.querySelector('.home-ext-sorun .is-chips'); return document.documentElement.scrollWidth - innerWidth + (getComputedStyle(b).overflowX === 'auto' ? 0 : 99); }); // 5.16.0: telefonda etiketler yana kayar
   if (ov > 1) fail('telefonda sayaçlar taşıyor: ' + ov);
   await T.p.screenshot({ path: path.join(OUT, 'sorun-yer-telefon.png') });
   step('telefonda kısayolların üstünde; 5 sayaç taşmadan sığıyor');

@@ -18,7 +18,7 @@ let bad=0; const check=(ok,s,x)=>{console.log(ok?'✓':'✗',s,ok||x===undefined
 const no=(r)=>!r.ok&&r.s===403;
 const reload=async(p)=>{await p.reload();await p.waitForFunction(()=>typeof S!=='undefined'&&S.me);};
 // 1) Yalnız yöneticiye açık uçlar: üye ve sorumlu 403 alır, yönetici almaz
-const ADM=['admin.users','admin.user.save','admin.user.resetpw','admin.user.delete','admin.tfa.reset','tax.save','tax.delete','settings.get','settings.save','brand.save','audit.list','mail.log','home.default.save','notif.policy.get','notif.policy.save','presence.cfg','ui.labels.save','ui.layout.save','mail.design.save','phonebook.share','ku.stats','chat.admin.all','chat.admin.delete','issue.cfg','issue.cats','issue.log.del','tfa.policy','roles.list','roles.save','roles.delete','roles.assign','backup.list','backup.create','backup.delete','gsync.source.mask','move.release'];
+const ADM=['admin.users','admin.user.save','admin.user.resetpw','admin.user.delete','admin.tfa.reset','tax.save','tax.delete','settings.get','settings.save','brand.save','audit.list','mail.log','notif.policy.get','notif.policy.save','presence.cfg','ui.labels.save','ui.layout.save','mail.design.save','phonebook.share','ku.stats','chat.admin.all','chat.admin.delete','issue.cfg','issue.cats','issue.log.del','tfa.policy','roles.list','roles.save','roles.delete','roles.assign','backup.list','backup.create','backup.delete','gsync.source.mask','move.release'];
 const many=(p,L)=>p.evaluate(async(L)=>{const o={};for(const x of L)o[x]=await api(x,{}).then(()=>200,(e)=>e.status);return o;},L);
 const rm=await many(m,ADM), re=await many(e,ADM);
 check(ADM.every(x=>rm[x]===403),'üye: yönetici uçlarının hepsi kapalı',Object.entries(rm).filter(x=>x[1]!==403));

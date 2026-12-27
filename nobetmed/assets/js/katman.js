@@ -39,9 +39,9 @@ ACT['kt-switch'] = async () => {
 /* ---- Ayar ekranı (sistem paneli): ortak ayarlar ve birim sayfası ---- */
 const CFG = { st: null, t: 0, res: null };
 /** Bölümde görünen ayar grupları (kilitler) */
-const CFG_LOCK = { gorunum: ['marka', 'anasayfa', 'adlar'], nobet: ['kurallar', 'kodlar', 'resmi'], bildirim: ['bildirim', 'eposta', 'arama'], bant: ['bant'], guvenlik: ['genel', 'gorunurluk'] };
+const CFG_LOCK = { gorunum: ['adlar'], nobet: ['kurallar', 'kodlar', 'resmi'], bildirim: ['bildirim', 'eposta', 'arama'], bant: ['bant'], guvenlik: ['genel', 'gorunurluk'] };
 /** Ayarın ekrandaki yeri: ada göre alan ya da kendi kartı */
-const CFG_SEL = { swap_max_cont: '#swCont', swap_max_gap: '#swGap', rule_rest: '#swRest', rule_leave_wknd: '#swLw', shift_codes: '#codesBox', ui_layout: '#ulCard', home_default: '#ulCard', ui_labels: '#lbCard',
+const CFG_SEL = { swap_max_cont: '#swCont', swap_max_gap: '#swGap', rule_rest: '#swRest', rule_leave_wknd: '#swLw', shift_codes: '#codesBox', ui_labels: '#lbCard',
   plan_tpl: '#rsSetCard', plan_tpl_logo: '#rsSetCard', brand_logo: '#brandCard', brand_logo_dark: '#brandCard', brand_icon: '#brandCard', brand_logo_h: '#brandCard', calls_on: '#callCfg', turn_url: '#callCfg', turn_user: '#callCfg', turn_pass: '#callCfg',
   presence_pages: '#prPages', notif_policy: '#nbPolicy', mail_design: '#mdCard' };
 async function cfgDraw(box, base) {
@@ -126,6 +126,46 @@ ACT['cfg-force'] = async (el) => {
   busy(el, async () => { try { await api('sa.cfg.force', { keys: el.dataset.k.split(',') }); } catch (e) { toast(e.message, 'err'); } });
 };
 
+/* ---- Bir birimin ayarlarını diğer birimlere uygula (5.16.0) ---- */
+const CP_GROUPS = [['kurallar', 'Nöbet kuralları', 'Üst üste saat, dinlenme, boş gün, ay sonu bölme'], ['kodlar', 'Vardiya kodları', '8, 16, 24, Yİ gibi kodlar ve saatleri'], ['bildirim', 'Bildirimler', 'Hatırlatma, sabah özeti, hangi olayda haber gideceği'],
+  ['genel', 'Genel', 'Üyelik biçimi, otomatik duyuru, misafir bağlantısı'], ['adlar', 'Sayfa ve menü adları', 'Verdiğiniz özel adlar'], ['gorunurluk', 'Çevrimiçi görünürlük', ''], ['moduller', 'Modüller (açık / kapalı)', 'Yemek, kura, damar atlası gibi bölümler']];
+ACT['cfg-copy'] = async (el) => {
+  if (!(await sysLeaveOk())) return;
+  const all = SYS.data.hospitals.flatMap((h) => h.tenants.map((t) => ({ ...t, h: h.name })));
+  const from = +el.dataset.from || (all.find((t) => t.is_default) || all[0] || {}).id;
+  const m = openModal({ title: 'Bir birimin ayarlarını uygula', size: 'wide', body: html`<form class="stack cp-f" id="cpF">
+      <div class="grid2"><div class="field"><label for="cpFrom">Hangi birimin ayarları?</label><select class="select" id="cpFrom">${all.map((t) => html`<option value="${t.id}" ${t.id === from ? raw('selected') : ''}>${t.h} › ${t.name}</option>`)}</select></div>
+        <div class="field"><label for="cpTo">Nereye?</label><select class="select" id="cpTo"><option value="g">Tüm hastaneler ve birimler</option>${SYS.data.hospitals.map((h) => html`<option value="h:${h.id}">${h.name}: tüm birimleri</option>`)}<option value="t">Seçeceğim birimler</option></select></div></div>
+      <div class="cp-units hidden" id="cpUnits"></div>
+      <div><div class="ph-sec">Hangi ayarlar?</div><div class="cp-gs">${CP_GROUPS.map(([k, l, d]) => html`<label class="cp-g"><input type="checkbox" name="g" value="${k}" ${k === 'moduller' ? '' : raw('checked')}><span><b>${l}</b>${d ? html`<em>${d}</em>` : ''}</span></label>`)}</div></div>
+      <label class="switch" id="cpForceL"><input type="checkbox" id="cpForce"><span class="track"></span><span class="s-text"><b>Kendi özel ayarı olan birimlerinkini de değiştir</b><span>Kapalıyken o birimlerin özel ayarı korunur.</span></span></label>
+      <p class="tiny faint" style="margin:0">Kişiler, nöbet listeleri, E-Tablolar ve NöbetMatik bağlantıları, birim adı, logo ve e-posta sunucusu kopyalanmaz. Ana sayfa düzeni zaten bütün birimlerde ortaktır.</p>
+      <div id="cpRes"></div></form>`,
+  foot: html`<button class="btn" data-close>Vazgeç</button><button class="btn" id="cpDry">Ne değişecek?</button><button class="btn primary" id="cpGo" disabled>Uygula</button>` });
+  const $m = (s) => $(s, m.el);
+  const units = () => { const t = $m('#cpTo').value === 't'; $m('#cpUnits').classList.toggle('hidden', !t); $m('#cpForceL').classList.toggle('hidden', t);
+    if (t) setHTML($m('#cpUnits'), html`<div class="ph-sec">Birimler</div>${all.filter((x) => x.id !== +$m('#cpFrom').value).map((x) => html`<label class="cp-g"><input type="checkbox" name="u" value="${x.id}"><span><b>${x.name}</b><em>${x.h}</em></span></label>`)}`); };
+  const body = () => { const to = $m('#cpTo').value; return { from: +$m('#cpFrom').value, to: to[0], hid: to[0] === 'h' ? +to.slice(2) : 0, units: $$('[name=u]:checked', m.el).map((x) => +x.value), groups: $$('[name=g]:checked', m.el).map((x) => x.value), force: $m('#cpForce').checked && to !== 't' }; };
+  const call = async (dry) => { const b = body(); await sysUse(b.to === 'h' ? 'zzsh' + b.hid : 'zzsg'); return api('sa.cfg.copy', { ...b, dry }); };
+  $m('#cpF').addEventListener('change', (e) => { if (['cpFrom', 'cpTo'].includes(e.target.id)) units(); $m('#cpGo').disabled = true; setHTML($m('#cpRes'), ''); });
+  $m('#cpDry').addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    try {
+      const r = await call(true); const w = r.units.filter((u) => u.write.length || u.new), k = r.units.filter((u) => u.keep.length);
+      setHTML($m('#cpRes'), html`<div class="mk-box ${w.length ? 'info' : 'ok'}" style="display:block"><b>${w.length ? `${w.length} birim değişecek` : 'Değişecek bir şey yok; ayarlar zaten aynı.'}</b>
+        ${w.map((u) => html`<div class="small">• <b>${u.name}</b>: ${u.new ? 'ilk açılışında alacak' : u.write.join(', ')}</div>`)}
+        ${k.length ? html`<div class="small" style="margin-top:8px"><b>Özel ayarı korunacak:</b> ${k.map((u) => `${u.name} (${u.keep.join(', ')})`).join('; ')}</div>` : ''}</div>`);
+      $m('#cpGo').disabled = false; $m('#cpRes').scrollIntoView({ block: 'nearest' });
+    } catch (err) { toast(err.message, 'err'); }
+  }));
+  $m('#cpGo').addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    try { const r = await call(false); m.close(); SYS.booted = null; await sysOverview(true); sysLoad(); toast(r.fail.length ? `${r.n} birime uygulandı · yazılamayan: ${r.fail.join(', ')}` : `${r.n} birime uygulandı`, r.fail.length ? 'err' : undefined); } catch (err) { toast(err.message, 'err'); }
+  }));
+};
+ACT['cfg-copy-undo'] = async (el) => {
+  if (!(await confirmDialog({ title: 'Son kopyalama geri alınsın mı?', text: 'Birimlerin kopyalamadan önceki ayarları geri gelir. Sonradan bu ayarlarda yaptığınız değişiklikler de silinir.', ok: 'Geri al' }))) return;
+  busy(el, async () => { try { await api('sa.cfg.copy.undo'); SYS.booted = null; await sysOverview(true); sysLoad(); toast('Önceki ayarlar geri geldi'); } catch (e) { toast(e.message, 'err'); } });
+};
+
 /* ---- Birim yöneticisi: kilitli gruplar ---- */
 function ktLockedKeys() { const o = new Set(); (S.cfg_locks || []).forEach((g) => g.keys.forEach((k) => o.add(k))); return o; }
 /** Ayar ekranı çizildikten sonra: kilitli anahtarların alanları kapalı, üstte açıklama */
@@ -142,7 +182,7 @@ function ktApplyLocks(root) {
     if (lab) { lab.classList.add('kt-locked'); lab.title = 'Sistem yöneticisi belirledi'; }
   });
   // Kendi kartı olan gruplar
-  const CARD = { anasayfa: '#ulCard', adlar: '#lbCard', kodlar: '#codesBox', resmi: '#rsSetCard', marka: '#brandCard', arama: '#callCfg' };
+  const CARD = { adlar: '#lbCard', kodlar: '#codesBox', resmi: '#rsSetCard', marka: '#brandCard', arama: '#callCfg' };
   if (keys.has('swap_max_cont')) root.querySelectorAll('#swCont, #swGap, #swRest, #swLw').forEach((el) => { el.disabled = true; });
   L.forEach((g) => { const sel = CARD[g.key]; if (!sel) return; root.querySelectorAll(sel).forEach((c) => { c.classList.add('kt-card-locked'); c.setAttribute('inert', ''); if (!c.querySelector('.kt-lockchip')) c.insertAdjacentHTML('afterbegin', fmtVal(html`<div class="kt-lockchip">${icon('lock', 'sm')} Sistem yöneticisi belirledi</div>`)); }); });
 }

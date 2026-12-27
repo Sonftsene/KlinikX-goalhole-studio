@@ -34,7 +34,7 @@ const NM_MODULES = [
     'karar' => ['Karar Rehberi', 'Klinik Araçlar: ilaç ve akış kayıtları (ne zaman, kaçının, hazırlama, dikkat, izlem); genel / hastane / birim içerik, kurum notu ve değişikliği', null],
     'akademi' => ['Akademi', 'Klinik Araçlar: eğitim videoları (YouTube bağlantısı) alan › oynatma listesi › video; genel / hastane / birim içerik, izleme takibi bu cihazda', null],
     'kangazi' => ['Kan Gazı', 'Klinik Araçlar: kan gazı yorumu (asit-baz, kompanzasyon, anyon gap, oksijenasyon, DKA / HHS); hesap tarayıcıda, kaydedilmez. Görüntüden okumayı yalnız sistem yöneticisi açar', null],
-    'atlas' => ['Damar & Enjeksiyon', 'Klinik Araçlar: 3B vücut üzerinde damar yolu, IM ve SC bölgeleri; yaşa göre iğne, açı ve hacim. Seçimler kaydedilmez', null],
+    'atlas' => ['Damar & Enjeksiyon', '3B vücut üzerinde damar yolu, IM ve SC bölgeleri; yaşa göre iğne, açı ve hacim. Seçimler kaydedilmez', null],
 ];
 
 /** Yerleşik olarak kapalı başlayan modüller (çok birimli kurulumda sistem yöneticisi açar) */
@@ -146,15 +146,15 @@ const NM_PERM_CLASSES = ['admin' => 'Birim yöneticisi', 'editor' => 'Sorumlu', 
 const NM_ADMIN_CAPS = [
     'y_kisi' => ['Kişi yönetimi', 'Kişi ekleme, düzenleme, onaylama, şifre sıfırlama, silme; davet bağlantıları; birimden çıkarma / geri alma'],
     'y_rol' => ['Yetki ve rol verme', 'Kişiyi yönetici / sorumlu yapma, birim rolleri tanımlama ve atama'],
-    'y_ayar' => ['Birim ayarları', 'Ayarlar sayfasındaki birim ayarları, marka, vardiya kodları, kategoriler'],
+    'y_ayar' => ['Birim ayarları', 'Ayarlar sayfasındaki birim ayarları, vardiya kodları, kategoriler'],
 ];
 /** Eylem → yönetim yetkisi (tam ad ya da "." ile biten önek) */
 const NM_ADMIN_CAP_ACTIONS = [
-    'admin.user.' => 'y_kisi', 'invites.general' => 'y_kisi', 'invites.personal' => 'y_kisi', 'invites.revoke' => 'y_kisi', 'staff.decide' => 'y_kisi',
+    'admin.user.' => 'y_kisi', 'invites.general' => 'y_kisi', 'invites.personal' => 'y_kisi', 'invites.revoke' => 'y_kisi', 'staff.decide' => 'y_kisi', 'staff.title' => 'y_kisi',
     'move.release' => 'y_kisi', 'move.restore' => 'y_kisi', 'move.decide' => 'y_kisi',
     'roles.save' => 'y_rol', 'roles.delete' => 'y_rol', 'roles.assign' => 'y_rol',
     'settings.save' => 'y_ayar', 'brand.save' => 'y_ayar', 'shiftcodes.save' => 'y_ayar', 'tax.save' => 'y_ayar', 'tax.delete' => 'y_ayar',
-    'ui.layout.save' => 'y_ayar', 'ui.labels.save' => 'y_ayar', 'home.default.save' => 'y_ayar', 'notif.policy.save' => 'y_ayar', 'mail.design.save' => 'y_ayar',
+    'ui.layout.save' => 'y_ayar', 'ui.labels.save' => 'y_ayar', 'notif.policy.save' => 'y_ayar', 'mail.design.save' => 'y_ayar',
     'presence.cfg' => 'y_ayar', 'call.cfg' => 'y_ayar', 'side.settings' => 'y_ayar', 'swap.rules' => 'y_ayar', 'holidays.save' => 'y_ayar',
 ];
 

@@ -1,7 +1,7 @@
 <?php
 /**
  * dupcii — kişisel tercihler modülü
- *  - Görünüm tercihleri (tema, renk paleti, ana sayfa düzeni) cihazlar arası eşitlenir
+ *  - Görünüm tercihleri (tema, renk paleti) cihazlar arası eşitlenir
  *  - Kişisel fazla mesai ücretleri (yalnız kişinin kendisine görünür)
  *  - Kişisel nöbet hatırlatma saatleri
  *  - Resmî tatil / bayram listesi açılış verisinde (takvim işaretleri ve ücret hesabı için)
@@ -34,26 +34,21 @@ function prefs_clean_ui(array $in): array
     if (isset($in['nag_day']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$in['nag_day'])) $o['nag_day'] = (string)$in['nag_day'];
     if (array_key_exists('meal', $in) && in_array($in['meal'], ['', 'all', 'shift', 'off'], true)) $o['meal'] = $in['meal'];
     if (isset($in['contact']) && is_array($in['contact'])) $o['contact'] = ['phone' => !empty($in['contact']['phone']), 'email' => !empty($in['contact']['email'])];
-    // Ana sayfa kısayolları: yerleşik anahtarlar ya da uygulama içi sayfa (p:#/...), sıralı, en çok 12
-    if (array_key_exists('chips', $in)) {
-        $o['chips'] = null;
-        if (is_array($in['chips'])) {
-            $c = [];
-            foreach ($in['chips'] as $x) { $x = (string)$x; if ((preg_match('/^[a-z]{2,12}$/', $x) || preg_match('~^p:#/[A-Za-z0-9/_-]{1,60}$~', $x)) && !in_array($x, $c, true)) $c[] = $x; }
-            $o['chips'] = array_slice($c, 0, 12);
-        }
+    return $o;
+}
+
+/** Ana sayfa bölümleri: gizli / açık kartlar, sıra, bölüm (ortak düzenin parçası — inc/mod_duzen.php) */
+function prefs_clean_home(array $h): array
+{
+    $ids = fn($a) => array_slice(array_values(array_unique(array_filter(array_map(fn($x) => preg_replace('/[^a-z0-9_-]/', '', strtolower((string)$x)), is_array($a) ? $a : []), fn($x) => $x !== ''))), 0, 40);
+    $o = ['hidden' => $ids($h['hidden'] ?? []), 'shown' => $ids($h['shown'] ?? []), 'order' => $ids($h['order'] ?? []), 'side_first' => !empty($h['side_first'])];
+    // Kartın bölümü (5.9.8): hero = kısayolların olduğu üst alan, top = üst kartlar, side = yan kartlar
+    $pl = [];
+    foreach ((is_array($h['place'] ?? null) ? $h['place'] : []) as $k => $v) {
+        $k = preg_replace('/[^a-z0-9_-]/', '', strtolower((string)$k));
+        if ($k !== '' && in_array($v, ['hero', 'top', 'side'], true) && count($pl) < 40) $pl[$k] = $v;
     }
-    if (isset($in['home']) && is_array($in['home'])) {
-        $ids = fn($a) => array_values(array_unique(array_filter(array_map(fn($x) => preg_replace('/[^a-z0-9_-]/', '', strtolower((string)$x)), is_array($a) ? $a : []), fn($x) => $x !== '')));
-        $o['home'] = ['hidden' => array_slice($ids($in['home']['hidden'] ?? []), 0, 40), 'shown' => array_slice($ids($in['home']['shown'] ?? []), 0, 40), 'order' => array_slice($ids($in['home']['order'] ?? []), 0, 40), 'side_first' => !empty($in['home']['side_first'])];
-        // Kartın bölümü (5.9.8): hero = kısayolların olduğu üst alan, top = üst kartlar, side = yan kartlar
-        $pl = [];
-        foreach ((is_array($in['home']['place'] ?? null) ? $in['home']['place'] : []) as $k => $v) {
-            $k = preg_replace('/[^a-z0-9_-]/', '', strtolower((string)$k));
-            if ($k !== '' && in_array($v, ['hero', 'top', 'side'], true) && count($pl) < 40) $pl[$k] = $v;
-        }
-        if ($pl) $o['home']['place'] = $pl;
-    }
+    if ($pl) $o['place'] = $pl;
     return $o;
 }
 
@@ -90,7 +85,7 @@ function prefs_out(array $u): array
     $r = prefs_json($u['remind_prefs'] ?? null);
     unset($r['_d'], $r['_p']);
     return [
-        'ui' => (object)prefs_json($u['ui_prefs'] ?? null),
+        'ui' => (object)array_diff_key(prefs_json($u['ui_prefs'] ?? null), ['home' => 1, 'chips' => 1]), // kişisel ana sayfa düzeni 5.16.0'da kalktı
         'pay' => (object)prefs_json($u['pay_rates'] ?? null),
         'remind' => $r ? $r : null,
     ];

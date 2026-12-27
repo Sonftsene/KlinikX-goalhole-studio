@@ -256,24 +256,17 @@ ACT['ml-month'] = (el) => {
 function mlPrefHtml() {
   const p = mlPref(), def = (S.meal && S.meal.mode) === 'shift' ? 'yalnız nöbet günlerimde' : 'her gün';
   const opt = (v, t, s) => html`<label class="ml-opt"><input type="radio" name="mlPref" value="${v}" data-change="ml-pref" ${p === v ? raw('checked') : ''}><span><b>${t}</b><span class="tiny faint" style="display:block">${s}</span></span></label>`;
-  const homeOn = typeof homeOff === 'function' ? !homeOff('yemek') : true;
   return html`<div class="stack" style="gap:6px">
     ${opt('', 'Birimin ayarına uy', `Şu an: ${def}`)}
     ${opt('all', 'Her gün göster', 'Menü sol menüde ve ana sayfada her gün görünür.')}
     ${opt('shift', 'Yalnız nöbetlerimde göster', 'Ana sayfada yalnız nöbetin sürerken ya da 18 saat içinde başlayacakken, o nöbetin öğünleriyle görünür.')}
-    ${opt('off', 'Gizle', 'Yemek menüsü size hiç gösterilmez (istediğinizde yeniden açabilirsiniz).')}
-    <label class="row" style="gap:10px;cursor:pointer;margin-top:6px"><span class="switch"><input type="checkbox" data-change="ml-home" ${homeOn ? raw('checked') : ''}><span class="track"></span></span><span class="grow small">Ana sayfamda yemek kartını göster</span></label></div>`;
+    ${opt('off', 'Gizle', 'Yemek menüsü size hiç gösterilmez (istediğinizde yeniden açabilirsiniz).')}</div>`;
 }
 CHANGE['ml-pref'] = (el) => {
   if (typeof prefsRemember === 'function') prefsRemember({ meal: el.value });
   toast(el.value === 'off' ? 'Yemek menüsü gizlendi' : 'Kaydedildi');
   if (typeof renderNav === 'function') renderNav();
   if (location.hash.startsWith('#/yemek')) mlDraw();
-};
-CHANGE['ml-home'] = (el) => {
-  if (typeof saveHome !== 'function') return;
-  const P = homePrefs();
-  saveHome({ hidden: el.checked ? P.hidden.filter((x) => x !== 'yemek') : [...new Set([...P.hidden, 'yemek'])] });
 };
 function mlCfgHtml() {
   const T = mlTimes(), mode = (S.meal && S.meal.mode) || 'all', I = ML.info || {};

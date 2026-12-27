@@ -70,13 +70,12 @@ try {
   await M2.c.close();
 
   // 3) Ana sayfa düzeni: akışı gizle, kartı yukarı taşı, telefonda kartlar önce
-  await m.goto(BASE + '#/profil/gorunum');
-  await m.locator('#homeLayoutCard .hl-item').first().waitFor();
-  await m.click('[data-act=hl-toggle][data-id=feed]');
-  await m.click('[data-act=hl-move][data-id=rosters][data-d="-1"]');
-  await m.locator('[data-change=hl-sidefirst]').check({ force: true });
-  await m.waitForTimeout(500);
-  await m.goto(BASE + '#/');
+  // 5.16.0: düzen ortak; yönetici kaydeder, kişinin Görünüm sayfasında yalnız tema vardır
+  await m.goto(BASE + '#/profil/gorunum'); await m.waitForTimeout(400);
+  if (await m.locator('.hl-item').count()) fail('kişisel ana sayfa düzeni duruyor');
+  const Y = await ctx('ayse-duzen', false); await login(Y.p, 'ayse@test.com', 'Sifre1234');
+  const setHome = async (home) => { await apiCall(Y.p, 'ui.layout.save', { base: home ? { home, chips_big: true } : null }); await m.goto(BASE + '#/'); await m.reload(); await m.waitForFunction(() => typeof S !== 'undefined' && S.me); };
+  await setHome({ hidden: ['feed'], order: ['hero', 'rosters', 'today'], side_first: true });
   await m.locator('#heroShift .hs-t, #heroShift .hs2').waitFor();
   if (!(await m.locator('#feedHost.home-hidden').count())) fail('akış gizlenmedi');
   const ordR = await m.locator('#rosterCard').evaluate((e) => +e.style.order);
@@ -91,20 +90,11 @@ try {
   const my = await apiCall(m, 'shifts.my');
   const hasSoon = (my.entries || []).some((e) => e.kind === 'shift' && e.start && e.date >= new Date().toISOString().slice(0, 10));
   if (hasSoon) {
-    // Varsayılan kapalı: ana sayfada yok; Hesabım › Görünüm › Ana sayfam'dan açılınca görünür
+    // Varsayılan kapalı: ana sayfada yok; ortak düzende açılınca görünür
     await m.waitForTimeout(800);
     if (await m.locator('#cdBox').count()) fail('geri sayım varsayılan olarak açık');
-    const homeHash = await m.evaluate(() => location.hash);
-    await m.goto(BASE + '#/profil/gorunum');
-    const cdRow = m.locator('.hl-item', { hasText: 'Canlı geri sayım' });
-    await cdRow.waitFor();
-    if (!(await cdRow.innerText()).includes('Varsayılan kapalı')) fail('ayarda “varsayılan kapalı” açıklaması yok');
-    await cdRow.locator('[data-act=hl-toggle]').click();
-    await m.waitForFunction(() => S.my_prefs.ui.home.shown.includes('countdown'));
-    await m.goto(BASE + (homeHash || '#/'));
-    await m.locator('#cdBox .cd-u').first().waitFor({ timeout: 6000 }).catch(() => fail('geri sayım açılınca görünmedi'));
-    await m.reload();
-    await m.locator('#cdBox .cd-u').first().waitFor({ timeout: 8000 }).catch(() => fail('geri sayım tercihi yenileyince kayboldu (sunucuya kaydedilmedi)'));
+    await setHome({ hidden: ['feed'], shown: ['countdown'], order: ['hero', 'rosters', 'today'], side_first: true });
+    await m.locator('#cdBox .cd-u').first().waitFor({ timeout: 8000 }).catch(() => fail('geri sayım düzende açılınca görünmedi'));
     const t1 = await m.locator('#cdBox').innerText();
     await m.waitForTimeout(1300);
     const t2 = await m.locator('#cdBox').innerText();
@@ -113,7 +103,7 @@ try {
   } else step('geri sayım: yakın nöbet yok (atlandı)');
   await m.screenshot({ path: path.join(OUT, 'p-home.png') });
   // düzeni geri al
-  await apiCall(m, 'me.prefs.save', { kind: 'ui', value: { home: { hidden: [], order: [], side_first: false } } });
+  await setHome(null); await Y.c.close();
 
   // 5) Ücret: yalnız kişinin kendisi görür
   await m.goto(BASE + '#/profil/ucret');
