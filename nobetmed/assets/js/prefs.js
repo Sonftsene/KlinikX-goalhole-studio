@@ -731,7 +731,7 @@ function applyShellLayout() {
   UL_BOTTOM.forEach(([k]) => sh.classList.toggle('bh-' + k, !!(L && (L.bottom_hide || []).includes(k))));
   sh.classList.toggle('bh-any', !!(L && (L.bottom_hide || []).length));
 }
-const ulDef = () => ({ home: homeNorm(S.home_default), top_hide: [], bottom_hide: [], chips: CHIP_DEF.slice(), chips_big: true, chips_size: 'm', chips_cols: 0 });
+const ulDef = () => ({ home: homeNorm(S.home_default), top_hide: [], bottom_hide: [], chips: CHIP_DEF.slice(), chips_big: true, chips_size: 'm', chips_cols: 0, board_size: 100 });
 const ulCur = () => (UL.d && UL.d.base) || ulDef();
 function ulSet(patch) { UL.d.base = Object.assign({}, ulCur(), patch); UL.dirty = true; ulDraw(); }
 /** Şablonda bütün modüller açıkmış gibi: kart ve kısayol listesi eksiksiz olur (birimde kapalı olan orada görünmez) */
@@ -772,6 +772,10 @@ function ulPreviewHtml(L) {
     </div>
     <div class="ul-bot">${bot.map(([k, i, l]) => html`<span class="${k === 'compose' ? 'pl' : ''}">${icon(i, 'sm')}${l ? html`<i>${l}</i>` : ''}</span>`)}</div></div>`;
 }
+/** Birim durumu kartı örneği: boyut kaydırılırken gerçek kartın aynısı görünür */
+const ulBoardHtml = (v) => html`<div class="card is-board ul-bsp" id="ulBsp" style="${isBoardZoom(v)}" aria-hidden="true"><div class="is-bh"><h3>${icon('alert', 'sm')} Birim durumu</h3></div>
+  <div class="is-chips">${IS_OPEN_STS.map((k, i) => html`<span class="is-chip is-s-${k} ${i ? 'zero' : ''}"><b>${i ? 0 : 1}</b><span>${IS_ST_GEN[k]}</span></span>`)}</div>
+  <div class="is-top is-t-ariza"><span class="is-dot"></span><span class="grow is-top-t"><b class="is-top-b">Monitör ekranı açılmıyor</b><span class="is-plb">${icon('mapPin', 'sm')}<span>Yatak 3</span></span><em class="is-top-m"><span class="is-st is-s-${IS_OPEN_STS[0]}">Bildirildi</span><span class="is-top-who"><i>bugün 08:15</i></span></em></span></div></div>`;
 function ulDraw() {
   const c = $('#ulCard'); if (!c || !UL.d) return;
   const L = ulCur(); const cat = ulCatalog(); const full = L.chips.length >= UL_MAX;
@@ -796,6 +800,7 @@ function ulDraw() {
             <div class="seg" role="group" aria-label="Kutu boyutu">${[['s', 'Küçük'], ['m', 'Orta'], ['l', 'Büyük'], ['xl', 'Çok büyük']].map(([k, l]) => html`<button type="button" class="${(L.chips_size || 'm') === k ? 'on' : ''}" data-act="ul-size" data-k="${k}" aria-pressed="${(L.chips_size || 'm') === k ? 'true' : 'false'}">${l}</button>`)}</div>
             <div class="tiny muted" style="margin-top:6px">Telefonda yan yana</div>
             <div class="seg" role="group" aria-label="Telefonda yan yana kutu">${[[0, 'Otomatik'], [1, '1'], [2, '2'], [3, '3'], [4, '4']].map(([k, l]) => html`<button type="button" class="${(L.chips_cols || 0) === k ? 'on' : ''}" data-act="ul-cols" data-k="${k}" aria-pressed="${(L.chips_cols || 0) === k ? 'true' : 'false'}">${l}</button>`)}</div></div>` : ''}</div></div>
+      <div><div class="ph-sec">Birim durumu kartı</div><div class="ul-bs"><span class="small">Yazı boyutu</span><input type="range" id="ulBs" min="80" max="140" step="5" data-nodirty value="${L.board_size || 100}" aria-label="Birim durumu yazı boyutu"><output id="ulBsv">%${L.board_size || 100}</output></div>${ulBoardHtml(L.board_size)}</div>
       <div><div class="ph-sec">Üst çubuk simgeleri</div><div class="ul-tog">${UL_TOP.map(([k, i, l]) => html`<button type="button" class="chip-btn ${(L.top_hide || []).includes(k) ? '' : 'on'}" data-act="ul-top" data-k="${k}" aria-pressed="${(L.top_hide || []).includes(k) ? 'false' : 'true'}">${icon(i, 'sm')} ${l}</button>`)}</div>
         <p class="tiny muted" style="margin:6px 0 0">Bildirim zili ve profil her zaman görünür. Seçili olanlar görünür.</p></div>
       <div><div class="ph-sec">Alt menü (telefon)</div><div class="ul-tog">${UL_BOTTOM.map(([k, i, l]) => html`<button type="button" class="chip-btn ${(L.bottom_hide || []).includes(k) ? '' : 'on'}" data-act="ul-bot" data-k="${k}" aria-pressed="${(L.bottom_hide || []).includes(k) ? 'false' : 'true'}">${icon(i, 'sm')} ${l}</button>`)}</div>
@@ -803,6 +808,9 @@ function ulDraw() {
     </div>
     <div class="ul-prev"><div class="small muted" style="margin-bottom:6px">Önizleme</div>${ulPreviewHtml(L)}</div></div>
     <div class="row wrap" style="gap:8px"><button type="button" class="btn primary" data-act="ul-save">${icon('check', 'sm')}${S.look_central ? 'Tüm birimlere uygula' : 'Kaydet'}</button></div>`);
+  const bs = $('#ulBs', c);
+  bs.addEventListener('input', () => { $('#ulBsv', c).textContent = '%' + bs.value; $('#ulBsp', c).style.setProperty('--isz', bs.value / 100); });
+  bs.addEventListener('change', () => { ulSet({ board_size: +bs.value }); const n = $('#ulBs'); if (n) n.focus({ preventScroll: true }); });
   const dt = $('.ul-add', c); dt.addEventListener('toggle', () => { UL.open = dt.open; });
   const q = $('#ulQ', c); if (q) { q.addEventListener('input', () => { UL.q = q.value; ulFilter(c); }); if (UL.q) ulFilter(c); }
 }

@@ -153,3 +153,4 @@ Sırada: 5.0 planındaki modüllerin hepsi taşındı. Açık konular: premium k
 - **5.13.0 NöbetMatik ortak çalışma:** `inc/mod_nmortak.php` (liste gönderimi nmo_*, birim eşleme nmb_*), aynı e-posta `nmg.mail`/`nmg.fast`, `cron.php --ortak`. Karşı taraf: `nobetmatik-gecis/ortak*.php`, belge `NOBETMATIK-ORTAK.md`. Test: `e2e-nmortak.mjs` (çok birimli, site kopyasında cron.php da olmalı).
 
 - **5.16.1:** Damar & Enjeksiyon seçili sekmesi beyaz üstüne beyazdı (cam.css `.seg button.on` ezmesi); `.seg.de-modes button.on`.
+- **5.17.0:** Birim durumu kartı küçüldü (başlık 13 px); şablonda `board_size` (80–140), kartta `--isz` ile CSS zoom.

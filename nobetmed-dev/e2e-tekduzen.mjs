@@ -63,9 +63,19 @@ try {
   ok((await SA.locator('#ulCard .ul-chip').count()) >= 3, 'şablon düzenleyicisi ilk birimin kısayollarıyla açıldı');
   await SA.locator('#ulCard').screenshot({ path: path.join(OUT, 'td-sablon.png') });
   await SA.evaluate(() => { ulSet({ chips: [...ulCur().chips, 'istekler'] }); });
+  const olc = () => SA.evaluate(() => document.querySelector('#ulBsp .is-top-b').getBoundingClientRect().height);
+  const h100 = await olc();
+  await SA.locator('#ulBs').focus(); for (let i = 0; i < 6; i++) await SA.keyboard.press('ArrowRight');
+  const h130 = await olc();
+  ok((await SA.locator('#ulBsv').innerText()) === '%130' && h130 > h100 * 1.2, 'birim durumu boyutu kaydırıldı, örnek kart büyüdü', [h100, h130]);
+  await SA.locator('#ulBs').scrollIntoViewIfNeeded(); await SA.screenshot({ path: path.join(OUT, 'td-boyut.png') });
   await SA.click('#ulCard [data-act=ul-save]'); await SA.waitForTimeout(800);
   const nk = (await call(K, 'boot')).ui_layout;
   ok(nk.chips.includes('istekler') && nk.chips.length === 5, 'sistem yöneticisinin kaydı diğer birimde hemen geçerli', nk);
+  ok(nk.board_size === 130, 'birim durumu boyutu diğer birime geçti', nk.board_size);
+  const snr = []; for (const v of [999, 1, null]) snr.push((await call(SA, 'ui.layout.save', { base: { ...nk, board_size: v } })).base.board_size);
+  ok(snr[0] === 140 && snr[1] === 80, 'boyut sınırları 80–140', snr);
+  await call(SA, 'ui.layout.save', { base: { ...nk, board_size: 100 } });
 
   // ---- 2) Bir birimin ayarlarını diğerlerine uygula + geri al ----
   const units = (await call(SA, 'sa.overview')).hospitals.flatMap((h) => h.tenants.map((t) => ({ ...t, hid: h.id })));
@@ -141,7 +151,7 @@ try {
   await call(U, 'issue.add', { kind: 'ariza', title: 'Yatak 4’teki infüzyon pompası sürekli alarm veriyor, yedek pompa da çalışmıyor', place: 'Yatak 4 – izolasyon odası', note: 'Biyomedikale haber verildi, akşam vardiyasında yeniden bakılacak. Hasta yedek cihaza alındı.', urgent: true, keep: [], photos: [], status: 'open' });
   await go(U, '#/'); await U.locator('.is-top .is-top-b').first().waitFor();
   const c = await U.evaluate(() => { const t = document.querySelector('.is-top.is-urg') || document.querySelector('.is-top'), b = t.querySelector('.is-top-b'), i = t.querySelector('.is-top-who i'), r = i.getBoundingClientRect(); return { kesik: b.scrollHeight > b.clientHeight + 2, saat: i.scrollWidth <= i.clientWidth + 1 && r.right <= innerWidth && /\d\d:\d\d/.test(i.textContent), fs: getComputedStyle(b).fontSize }; });
-  ok(!c.kesik && c.saat && c.fs === '15px' && await over(U) <= 1, 'kartta başlık ve saat tam okunuyor, taşma yok', c);
+  ok(!c.kesik && c.saat && c.fs === '13px' && await over(U) <= 1, 'kartta başlık ve saat tam okunuyor, taşma yok', c);
   await U.locator('.is-board').scrollIntoViewIfNeeded(); await U.locator('.is-board').screenshot({ path: path.join(OUT, 'td-durum-tel.png') });
   await U.screenshot({ path: path.join(OUT, 'td-ana-tel.png'), fullPage: true });
   await U.click('.is-board [data-act=is-new]'); await U.locator('#isSaveF').waitFor(); await U.waitForTimeout(350);
@@ -151,6 +161,12 @@ try {
   ok(n0 >= 100 && n1[0] > n0 && n1[1] <= n1[0] + 4 && mb.height >= 840 && mb.width === 390, 'form telefonda tam ekran, not kutusu yazdıkça büyüyor', [n0, n1, mb]);
   await U.screenshot({ path: path.join(OUT, 'td-form-tel.png') });
   await go(E, '#/'); await E.locator('.is-board').waitFor(); await E.screenshot({ path: path.join(OUT, 'td-ana-pc.png'), fullPage: true });
+  for (const p of [U, E]) for (const v of [80, 140]) { // 5.17.0: uç oranlarda taşma yok
+    await p.evaluate((x) => document.querySelector('.is-board').style.setProperty('--isz', x / 100), v); await p.waitForTimeout(150);
+    const t = await p.evaluate(() => { const b = document.querySelector('.is-board').getBoundingClientRect(); return [...document.querySelectorAll('.is-board .is-top')].some((e) => { const r = e.getBoundingClientRect(); return r.right > b.right + 1 || r.left < b.left - 1; }) || (innerWidth > 480 && [...document.querySelectorAll('.is-board .is-chip')].some((e) => e.scrollWidth > e.clientWidth + 1)); });
+    ok(!t && await over(p) <= 1, `kart %${v}: taşma yok (${p === U ? 'telefon' : 'bilgisayar'})`);
+    await p.locator('.is-board').screenshot({ path: path.join(OUT, `td-kart-${p === U ? 'tel' : 'pc'}-${v}.png`) });
+  }
   await E.click('.is-board [data-act=is-new]'); await E.locator('#isSaveF').waitFor(); await E.waitForTimeout(350);
   ok((await E.locator('.modal.is-modal').boundingBox()).width > 700, 'form bilgisayarda 720 px'); await E.screenshot({ path: path.join(OUT, 'td-form-pc.png') });
 

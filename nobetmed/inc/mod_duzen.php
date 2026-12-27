@@ -38,6 +38,8 @@ function ul_clean(?array $L): ?array
         // Büyük kısayol kutularının boyutu ve telefonda yan yana kaç kutu (0 = kendiliğinden) (4.56.0)
         'chips_size' => in_array($L['chips_size'] ?? '', ['s', 'm', 'l', 'xl'], true) ? $L['chips_size'] : 'm',
         'chips_cols' => in_array((int)($L['chips_cols'] ?? 0), [0, 1, 2, 3, 4], true) ? (int)($L['chips_cols'] ?? 0) : 0,
+        // Birim durumu kartının yazı boyutu, yüzde (5.17.0)
+        'board_size' => max(80, min(140, (int)round((int)($L['board_size'] ?? 100) / 5) * 5)),
     ];
 }
 

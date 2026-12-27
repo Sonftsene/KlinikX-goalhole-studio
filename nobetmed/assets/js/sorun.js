@@ -53,6 +53,8 @@ function isNewBtn(big) {
 }
 
 /* ---------------- Ana sayfa: durum panosu ---------------- */
+/** Kartın boyut oranı (yüzde; şablondan) */
+const isBoardZoom = (v) => `--isz:${(+v || 100) / 100}`;
 async function isHomeCard(el) {
   let r;
   try { r = await api('issue.summary'); } catch (e) { el.innerHTML = ''; return; }
@@ -62,7 +64,7 @@ async function isHomeCard(el) {
     html`<a class="is-chip is-s-done ${c.done_month ? '' : 'zero'}" href="#/sorun/arsiv" title="Bu ay kapanan (çözülen, temin edilen, iptal)"><b>${c.done_month || 0}</b><span>Arşiv</span></a>`];
   const tops = r.tops || (r.top ? [r.top] : []);
   const more = (c.open || 0) - tops.length;
-  setHTML(el, html`<div class="card is-board">
+  setHTML(el, html`<div class="card is-board" style="${isBoardZoom((S.ui_layout || {}).board_size)}">
     <div class="is-bh"><h3><a href="#/sorun">${icon('alert', 'sm')} Birim durumu</a></h3>
       <a class="is-more" href="#/sorun">Tümü ${icon('chevR', 'sm')}</a>
       ${r.cfg ? html`<button class="btn ghost icon sm is-cfgb" data-act="is-cfg" aria-label="Birim sorunları ayarları" title="Ayarlar ve kategoriler">${icon('sliders', 'sm')}</button>` : ''}

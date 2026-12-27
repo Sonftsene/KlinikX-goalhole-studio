@@ -2039,3 +2039,7 @@ Aydınlatma metninize, sorumluların ad ve e-postası ile listedeki ad, unvan ve
 **Damar & Enjeksiyon** Klinik Araçlar'dan ayrıldı; menüde kendi satırı vardır (`#/atlas`). Modüller'deki açık / kapalı durumu aynen kaldı.
 
 **Görünüm:** Birim durumu kartında başlık ve saat tam okunur. Sorun bildirme formu genişledi, telefonda tam ekrandır. Hesabım bilgisayarda iki bölümlüdür; QR ile giriş telefonda adın hemen altındadır. “NöbetMatik'e geç” telefonda nöbet kartının altında, bilgisayarda Ana sayfa'nın altındadır.
+
+## 143. Birim durumu kartının yazı boyutu (5.17.0)
+
+Karttaki yazılar küçültüldü. Boyutu sistem yöneticisi ayarlar: Sistem › Ortak ayarlar › Görünüm › Ana sayfa düzeni › Birim durumu kartı (%80–%140), sonra “Tüm birimlere uygula”. Tek birimli kurulumda birim yöneticisi ayarlar.
